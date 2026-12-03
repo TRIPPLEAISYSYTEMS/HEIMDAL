@@ -3,6 +3,7 @@ import { Settings, X, RotateCcw, Check, AlertTriangle } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 
 import { PrimaryFocusCategory } from '../types/neuralTrack';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -257,6 +258,8 @@ export const SettingsModal: React.FC = () => {
               </label>
             </div>
           </section>
+
+          <PWAInstallButton variant="card" />
 
           {/* Footer: Reset + Save */}
           <footer className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-outline-variant">

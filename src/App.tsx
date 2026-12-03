@@ -14,6 +14,7 @@ import { TunnelVisionModal } from './components/TunnelVisionModal';
 import { SettingsModal } from './components/SettingsModal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { WeeklyReviewModal } from './components/WeeklyReviewModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { CommandCenterView } from './views/CommandCenterView';
 import { AcademicUnitsView } from './views/AcademicUnitsView';
 import { VenturesMetricsView } from './views/VenturesMetricsView';
@@ -274,6 +275,7 @@ const WorkspaceShell: React.FC = () => {
           })}
         </div>
       )}
+      <OfflineIndicator />
     </div>
   );
 };

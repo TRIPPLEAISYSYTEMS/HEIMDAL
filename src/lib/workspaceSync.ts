@@ -138,6 +138,19 @@ export function safeHttpsUrl(val: unknown, maxLen = 512): string {
   }
 }
 
+export function safeHttpUrl(val: unknown, maxLen = 512): string {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim().slice(0, maxLen);
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    return parsed.toString().slice(0, maxLen);
+  } catch {
+    return '';
+  }
+}
+
 export function sanitizeSettings(raw: unknown): WorkspaceSettings {
   const base = INITIAL_WORKSPACE_STATE.settings;
   const src = isPlainRecord(raw) ? raw : {};
@@ -192,15 +205,29 @@ function sanitizeReminders(raw: unknown): ReminderStep[] {
 function sanitizeAttachments(raw: unknown): AttachmentItem[] {
   if (!Array.isArray(raw)) return [];
   const out: AttachmentItem[] = [];
-  for (let i = 0; i < raw.length && out.length < 25; i += 1) {
+  for (let i = 0; i < raw.length && out.length < 30; i += 1) {
     const item = raw[i];
     if (!isPlainRecord(item)) continue;
-    out.push({
+    const type: AttachmentItem['type'] =
+      item.type === 'file' || item.type === 'media' ? item.type : 'link';
+    const rawMeta = clampStr(item.meta, '', 512);
+    const meta = type === 'link' ? safeHttpUrl(rawMeta, 512) || '' : rawMeta.slice(0, 300);
+    const entry: AttachmentItem = {
       id: clampId(item.id, 'att', i),
       name: clampStr(item.name, 'Attachment', 200),
-      meta: clampStr(item.meta, '', 300),
-      type: item.type === 'file' ? 'file' : 'link',
-    });
+      meta,
+      type,
+    };
+    if (typeof item.mimeType === 'string' && item.mimeType.trim()) {
+      entry.mimeType = clampStr(item.mimeType, '', 120);
+    }
+    if (typeof item.sizeBytes === 'number' && Number.isFinite(item.sizeBytes) && item.sizeBytes > 0) {
+      entry.sizeBytes = clampInt(item.sizeBytes, 0, 1, 50_000_000);
+    }
+    if (typeof item.storageKey === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(item.storageKey)) {
+      entry.storageKey = item.storageKey;
+    }
+    out.push(entry);
   }
   return out;
 }
@@ -260,6 +287,7 @@ function sanitizeAcademicUnits(raw: unknown): AcademicUnit[] {
       dueLabel: clampStr(item.dueLabel, 'TBD', 64),
       tone,
       assignments: sanitizeAssignments(item.assignments),
+      attachments: sanitizeAttachments(item.attachments),
     });
   }
   return out;
@@ -326,6 +354,7 @@ function sanitizeVentures(raw: unknown): VentureProduct[] {
       startedAt: clampStr(item.startedAt, fallbackDate, 32) || fallbackDate,
       tasks,
       tone: item.tone === 'success' ? 'success' : 'primary',
+      attachments: sanitizeAttachments(item.attachments),
     });
   }
   return out;
@@ -362,6 +391,7 @@ function sanitizeClientProjects(raw: unknown): ClientProject[] {
       effortHours: clampNum(item.effortHours, 0, 0, 10000),
       stage: asEnum(item.stage, VALID_PIPELINE_STAGES, 'Discovery'),
       statusLabel: clampStr(item.statusLabel, 'Active', 80),
+      attachments: sanitizeAttachments(item.attachments),
     };
     if (typeof item.signedOff === 'boolean') project.signedOff = item.signedOff;
     if (typeof item.progress === 'number' && Number.isFinite(item.progress)) {
@@ -502,6 +532,7 @@ function sanitizeWaitlistIdeas(raw: unknown): WaitlistIdea[] {
       impact: asEnum(item.impact, VALID_IMPACTS, 'High Impact'),
       effort: asEnum(item.effort, VALID_EFFORTS, 'Low Effort'),
       roiScore: clampNum(item.roiScore, 8, 0, 10),
+      attachments: sanitizeAttachments(item.attachments),
     };
     if (typeof item.statusBadge === 'string') {
       idea.statusBadge = clampStr(item.statusBadge, '', 48);

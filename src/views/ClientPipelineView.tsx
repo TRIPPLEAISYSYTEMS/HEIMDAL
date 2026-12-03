@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, ArrowRight, Plus, Pencil, Trash2, RotateCcw, Check, X } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { ClientProject, PipelineStage, ScopeCreepItem } from '../types/neuralTrack';
+import { ResourceAttachments } from '../components/attachments/ResourceAttachments';
 
 export const ClientPipelineView: React.FC = () => {
   const {
@@ -398,6 +399,12 @@ export const ClientPipelineView: React.FC = () => {
                         )}
                       </div>
                     )}
+                    <ResourceAttachments
+                      domain="client"
+                      entityId={proj.id}
+                      attachments={proj.attachments}
+                      compact
+                    />
                   </div>
                 );
               })}

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { WaitlistIdea } from '../types/neuralTrack';
+import { ResourceAttachments } from '../components/attachments/ResourceAttachments';
 
 export const WaitlistIncubatorView: React.FC = () => {
   const {
@@ -273,46 +274,54 @@ export const WaitlistIncubatorView: React.FC = () => {
             ) : (
               <div
                 key={idea.id}
-                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
               >
-                <div className="min-w-0">
-                  <span className="block font-title text-title-sm text-on-surface truncate">
-                    {idea.title}
-                  </span>
-                  <span className="text-body-sm text-on-surface-variant">{idea.summary}</span>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <span className="block font-title text-title-sm text-on-surface truncate">
+                      {idea.title}
+                    </span>
+                    <span className="text-body-sm text-on-surface-variant">{idea.summary}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idea.promoted}
+                      onClick={() => promoteIdeaToFocusSlot(idea.id)}
+                      className={`px-3 py-1.5 rounded font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                        idea.promoted
+                          ? 'bg-success-container text-on-success-container cursor-default'
+                          : idx === 0
+                          ? 'bg-primary text-on-primary hover:bg-on-primary-container'
+                          : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50'
+                      }`}
+                    >
+                      {idea.promoted ? 'Promoted ✓' : 'Promote to Focus Slot'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(idea)}
+                      aria-label={`Edit ${idea.title}`}
+                      className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-primary transition-opacity cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteWaitlistIdea(idea.id)}
+                      aria-label={`Delete ${idea.title}`}
+                      className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-warning transition-opacity cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={idea.promoted}
-                    onClick={() => promoteIdeaToFocusSlot(idea.id)}
-                    className={`px-3 py-1.5 rounded font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
-                      idea.promoted
-                        ? 'bg-success-container text-on-success-container cursor-default'
-                        : idx === 0
-                        ? 'bg-primary text-on-primary hover:bg-on-primary-container'
-                        : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50'
-                    }`}
-                  >
-                    {idea.promoted ? 'Promoted ✓' : 'Promote to Focus Slot'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(idea)}
-                    aria-label={`Edit ${idea.title}`}
-                    className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-primary transition-opacity cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteWaitlistIdea(idea.id)}
-                    aria-label={`Delete ${idea.title}`}
-                    className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-warning transition-opacity cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <ResourceAttachments
+                  domain="waitlist"
+                  entityId={idea.id}
+                  attachments={idea.attachments}
+                  compact
+                />
               </div>
             )
           )}
@@ -338,41 +347,49 @@ export const WaitlistIncubatorView: React.FC = () => {
             ) : (
               <div
                 key={idea.id}
-                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
               >
-                <div className="min-w-0">
-                  <span className="block font-title text-title-sm text-on-surface truncate">
-                    {idea.title}
-                  </span>
-                  <span className="text-body-sm text-on-surface-variant">{idea.summary}</span>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <span className="block font-title text-title-sm text-on-surface truncate">
+                      {idea.title}
+                    </span>
+                    <span className="text-body-sm text-on-surface-variant">{idea.summary}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <span
+                      className={`px-2.5 py-1 rounded-sm font-mono text-mono-sm ${
+                        idea.statusBadge === 'Parked'
+                          ? 'bg-warning-container text-on-warning-container'
+                          : 'bg-surface-container-highest text-on-surface-variant'
+                      }`}
+                    >
+                      {idea.statusBadge ?? 'Incubating'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(idea)}
+                      aria-label={`Edit ${idea.title}`}
+                      className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-primary transition-opacity cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteWaitlistIdea(idea.id)}
+                      aria-label={`Delete ${idea.title}`}
+                      className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-warning transition-opacity cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <span
-                    className={`px-2.5 py-1 rounded-sm font-mono text-mono-sm ${
-                      idea.statusBadge === 'Parked'
-                        ? 'bg-warning-container text-on-warning-container'
-                        : 'bg-surface-container-highest text-on-surface-variant'
-                    }`}
-                  >
-                    {idea.statusBadge ?? 'Incubating'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(idea)}
-                    aria-label={`Edit ${idea.title}`}
-                    className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-primary transition-opacity cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteWaitlistIdea(idea.id)}
-                    aria-label={`Delete ${idea.title}`}
-                    className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-warning transition-opacity cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <ResourceAttachments
+                  domain="waitlist"
+                  entityId={idea.id}
+                  attachments={idea.attachments}
+                  compact
+                />
               </div>
             )
           )}
@@ -401,74 +418,82 @@ export const WaitlistIncubatorView: React.FC = () => {
             ) : (
               <div
                 key={item.id}
-                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-wrap items-center justify-between gap-3"
+                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className={`font-mono text-mono-sm tabular-nums ${
-                      item.roiScore >= 9
-                        ? 'text-success'
-                        : item.roiScore >= 8
-                        ? 'text-primary'
-                        : 'text-on-surface-variant'
-                    }`}
-                  >
-                    {item.roiScore.toFixed(1)}
-                  </span>
-                  <span className="font-title text-title-sm text-on-surface truncate">
-                    {item.title}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`font-mono text-mono-sm tabular-nums ${
+                        item.roiScore >= 9
+                          ? 'text-success'
+                          : item.roiScore >= 8
+                          ? 'text-primary'
+                          : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {item.roiScore.toFixed(1)}
+                    </span>
+                    <span className="font-title text-title-sm text-on-surface truncate">
+                      {item.title}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded-sm font-label text-label-sm ${
+                        item.impact === 'High Impact'
+                          ? 'bg-success-container text-on-success-container'
+                          : 'bg-surface-container-highest text-on-surface-variant'
+                      }`}
+                    >
+                      {item.impact}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-sm font-label text-label-sm ${
+                        item.effort === 'Low Effort'
+                          ? 'bg-primary-container text-on-primary-container'
+                          : item.effort === 'High Effort'
+                          ? 'bg-warning-container text-on-warning-container'
+                          : 'bg-surface-container-highest text-on-surface-variant'
+                      }`}
+                    >
+                      {item.effort}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={item.promoted}
+                      onClick={() => promoteIdeaToFocusSlot(item.id)}
+                      className={`px-2.5 py-0.5 rounded font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
+                        item.promoted
+                          ? 'bg-success-container text-on-success-container cursor-default'
+                          : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                      }`}
+                    >
+                      {item.promoted ? 'Promoted ✓' : 'Promote'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(item)}
+                      aria-label={`Edit ${item.title}`}
+                      className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-primary transition-opacity cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteWaitlistIdea(item.id)}
+                      aria-label={`Delete ${item.title}`}
+                      className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-warning transition-opacity cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-2 py-0.5 rounded-sm font-label text-label-sm ${
-                      item.impact === 'High Impact'
-                        ? 'bg-success-container text-on-success-container'
-                        : 'bg-surface-container-highest text-on-surface-variant'
-                    }`}
-                  >
-                    {item.impact}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-sm font-label text-label-sm ${
-                      item.effort === 'Low Effort'
-                        ? 'bg-primary-container text-on-primary-container'
-                        : item.effort === 'High Effort'
-                        ? 'bg-warning-container text-on-warning-container'
-                        : 'bg-surface-container-highest text-on-surface-variant'
-                    }`}
-                  >
-                    {item.effort}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={item.promoted}
-                    onClick={() => promoteIdeaToFocusSlot(item.id)}
-                    className={`px-2.5 py-0.5 rounded font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
-                      item.promoted
-                        ? 'bg-success-container text-on-success-container cursor-default'
-                        : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
-                    }`}
-                  >
-                    {item.promoted ? 'Promoted ✓' : 'Promote'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(item)}
-                    aria-label={`Edit ${item.title}`}
-                    className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-primary transition-opacity cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteWaitlistIdea(item.id)}
-                    aria-label={`Delete ${item.title}`}
-                    className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-warning transition-opacity cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <ResourceAttachments
+                  domain="waitlist"
+                  entityId={item.id}
+                  attachments={item.attachments}
+                  compact
+                />
               </div>
             )
           )}

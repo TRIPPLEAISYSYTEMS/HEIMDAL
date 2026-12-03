@@ -24,6 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { DomainRoute } from '../types/neuralTrack';
 import { safeHttpsUrl } from '../lib/workspaceSync';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const MobileNavBar: React.FC = () => {
   const {
@@ -242,6 +243,10 @@ export const MobileNavBar: React.FC = () => {
                 <Settings className="w-4 h-4" />
                 <span>Settings</span>
               </button>
+              <PWAInstallButton
+                variant="mobile-action"
+                onAction={() => setMoreOpen(false)}
+              />
             </div>
 
             {/* Google Account Row */}

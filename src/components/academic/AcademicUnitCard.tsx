@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pencil, Trash2, X } from 'lucide-react';
 import { AcademicUnit } from '../../types/neuralTrack';
+import { ResourceAttachments } from '../attachments/ResourceAttachments';
 
 interface AcademicUnitCardProps {
   unit: AcademicUnit;
@@ -254,6 +255,13 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
               )}
             </form>
           </div>
+
+          <ResourceAttachments
+            domain="unit"
+            entityId={unit.id}
+            attachments={unit.attachments}
+            compact
+          />
         </>
       )}
     </article>

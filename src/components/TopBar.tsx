@@ -17,6 +17,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { safeHttpsUrl } from '../lib/workspaceSync';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const TopBar: React.FC = () => {
   const {
@@ -287,6 +288,8 @@ export const TopBar: React.FC = () => {
             </span>
           </button>
         )}
+
+        <PWAInstallButton variant="compact" />
 
         {/* Weekly Review Summary Button */}
         <button

@@ -25,7 +25,16 @@ import {
   LiftEntry,
   HabitItem,
   HabitKind,
+  AttachmentItem,
 } from '../types/neuralTrack';
+import {
+  clearAllAttachmentBlobs,
+  deleteAttachmentBlob,
+  deleteAttachmentBlobs,
+  normalizeExternalUrl,
+  saveAttachmentBlob,
+  validateUploadFile,
+} from '../lib/attachmentStorage';
 import { createInitialWorkspaceState, INITIAL_WORKSPACE_STATE } from '../data/initialState';
 import { useAuth } from './AuthContext';
 import {
@@ -48,6 +57,8 @@ import {
   CarryOverInput,
   countUnpromotedIdeas,
 } from './workspaceActions';
+
+export type AttachmentEntityDomain = 'venture' | 'waitlist' | 'client' | 'unit';
 
 interface WorkspaceContextValue {
   state: WorkspaceState;
@@ -153,6 +164,18 @@ interface WorkspaceContextValue {
   ) => void;
   updateWaitlistIdea: (ideaId: string, partial: Partial<WaitlistIdea>) => void;
   deleteWaitlistIdea: (ideaId: string) => void;
+  // Supporting Documents, Media & Links across Ventures, Waitlist, Clients, School Units
+  addEntityAttachment: (
+    domain: AttachmentEntityDomain,
+    entityId: string,
+    item: Omit<AttachmentItem, 'id'>,
+    file?: File
+  ) => Promise<boolean>;
+  deleteEntityAttachment: (
+    domain: AttachmentEntityDomain,
+    entityId: string,
+    attachmentId: string
+  ) => Promise<void>;
   // History & Global
   handleQuickCapture: (input: string) => void;
   acknowledgeNotification: (id: string) => void;
@@ -251,6 +274,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const resetWorkspace = useCallback(() => {
     const fresh = createInitialWorkspaceState();
     clearOfflineCache(true);
+    void clearAllAttachmentBlobs();
     setState(fresh);
     pushToast('Workspace reset to default state', 'warning');
   }, [pushToast]);
@@ -491,7 +515,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ...prev,
         academicUnits: [
           ...prev.academicUnits,
-          { ...unit, id: createId('unit'), assignments: [] },
+          {
+            ...unit,
+            id: createId('unit'),
+            assignments: [],
+            attachments: unit.attachments ?? [],
+          },
         ],
       }));
       pushToast(`Added course unit: ${unit.title}`, 'success');
@@ -514,6 +543,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const deleteAcademicUnit = useCallback(
     (unitId: string) => {
+      const target = stateRef.current.academicUnits.find((u) => u.id === unitId);
+      if (target?.attachments) {
+        void deleteAttachmentBlobs(target.attachments);
+      }
       setState((prev) => ({
         ...prev,
         academicUnits: prev.academicUnits.filter((u) => u.id !== unitId),
@@ -686,6 +719,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             id: createId('v'),
             startedAt: venture.startedAt || getTodayDateInput(),
             tasks: venture.tasks ?? [],
+            attachments: venture.attachments ?? [],
           },
         ],
       }));
@@ -707,6 +741,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const deleteVenture = useCallback(
     (ventureId: string) => {
+      const target = stateRef.current.ventures.find((v) => v.id === ventureId);
+      if (target?.attachments) {
+        void deleteAttachmentBlobs(target.attachments);
+      }
       setState((prev) => ({
         ...prev,
         ventures: prev.ventures.filter((v) => v.id !== ventureId),
@@ -822,7 +860,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (project: Omit<ClientProject, 'id'>) => {
       setState((prev) => ({
         ...prev,
-        clientProjects: [...prev.clientProjects, { ...project, id: createId('cp') }],
+        clientProjects: [
+          ...prev.clientProjects,
+          {
+            ...project,
+            id: createId('cp'),
+            attachments: project.attachments ?? [],
+          },
+        ],
       }));
       pushToast(`Added project: ${project.title}`, 'success');
     },
@@ -844,6 +889,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const deleteClientProject = useCallback(
     (projectId: string) => {
+      const target = stateRef.current.clientProjects.find((p) => p.id === projectId);
+      if (target?.attachments) {
+        void deleteAttachmentBlobs(target.attachments);
+      }
       setState((prev) => ({
         ...prev,
         clientProjects: prev.clientProjects.filter((p) => p.id !== projectId),
@@ -1262,6 +1311,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         roiScore: roi,
         statusBadge,
         promoted: false,
+        attachments: [],
       };
       setState((prev) => {
         const nextIdeas = [newIdea, ...prev.waitlistIdeas];
@@ -1295,6 +1345,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const deleteWaitlistIdea = useCallback(
     (ideaId: string) => {
+      const target = stateRef.current.waitlistIdeas.find((i) => i.id === ideaId);
+      if (target?.attachments) {
+        void deleteAttachmentBlobs(target.attachments);
+      }
       setState((prev) => {
         const nextIdeas = prev.waitlistIdeas.filter((i) => i.id !== ideaId);
         return {
@@ -1304,6 +1358,129 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         };
       });
       pushToast('Idea removed from waitlist', 'warning');
+    },
+    [pushToast]
+  );
+
+  const addEntityAttachment = useCallback(
+    async (
+      domain: AttachmentEntityDomain,
+      entityId: string,
+      item: Omit<AttachmentItem, 'id'>,
+      file?: File
+    ): Promise<boolean> => {
+      const trimmedName = item.name.trim().slice(0, 200);
+      if (!trimmedName) {
+        pushToast('Attachment name is required', 'warning');
+        return false;
+      }
+
+      let normalizedMeta = item.meta.trim();
+      if (item.type === 'link') {
+        const validUrl = normalizeExternalUrl(normalizedMeta);
+        if (!validUrl) {
+          pushToast('Please enter a valid http:// or https:// link URL', 'warning');
+          return false;
+        }
+        normalizedMeta = validUrl;
+      } else if (file) {
+        const validation = validateUploadFile(file);
+        if (!validation.ok) {
+          pushToast(validation.reason, 'warning');
+          return false;
+        }
+        if (item.storageKey) {
+          const saved = await saveAttachmentBlob(item.storageKey, file);
+          if (!saved) {
+            pushToast('Browser storage unavailable — could not save file', 'warning');
+            return false;
+          }
+        }
+      }
+
+      const attachment: AttachmentItem = {
+        ...item,
+        id: createId('att'),
+        name: trimmedName,
+        meta: normalizedMeta,
+      };
+
+      const appendToList = <T extends { id: string; attachments?: AttachmentItem[] }>(
+        list: T[]
+      ): T[] =>
+        list.map((entry) => {
+          if (entry.id !== entityId) return entry;
+          const existing = entry.attachments ?? [];
+          if (existing.length >= 30) return entry;
+          return { ...entry, attachments: [...existing, attachment] };
+        });
+
+      setState((prev) => {
+        if (domain === 'venture') {
+          return { ...prev, ventures: appendToList(prev.ventures) };
+        }
+        if (domain === 'waitlist') {
+          return { ...prev, waitlistIdeas: appendToList(prev.waitlistIdeas) };
+        }
+        if (domain === 'client') {
+          return { ...prev, clientProjects: appendToList(prev.clientProjects) };
+        }
+        return { ...prev, academicUnits: appendToList(prev.academicUnits) };
+      });
+
+      pushToast(`Attached "${trimmedName}"`, 'success');
+      return true;
+    },
+    [pushToast]
+  );
+
+  const deleteEntityAttachment = useCallback(
+    async (
+      domain: AttachmentEntityDomain,
+      entityId: string,
+      attachmentId: string
+    ): Promise<void> => {
+      const current = stateRef.current;
+      const list =
+        domain === 'venture'
+          ? current.ventures
+          : domain === 'waitlist'
+          ? current.waitlistIdeas
+          : domain === 'client'
+          ? current.clientProjects
+          : current.academicUnits;
+      const entity = list.find((e) => e.id === entityId);
+      const target = entity?.attachments?.find((a) => a.id === attachmentId);
+      if (target?.storageKey) {
+        await deleteAttachmentBlob(target.storageKey);
+      }
+
+      const removeFromList = <T extends { id: string; attachments?: AttachmentItem[] }>(
+        items: T[]
+      ): T[] =>
+        items.map((entry) =>
+          entry.id === entityId
+            ? {
+                ...entry,
+                attachments: (entry.attachments ?? []).filter((a) => a.id !== attachmentId),
+              }
+            : entry
+        );
+
+      setState((prev) => {
+        if (domain === 'venture') {
+          return { ...prev, ventures: removeFromList(prev.ventures) };
+        }
+        if (domain === 'waitlist') {
+          return { ...prev, waitlistIdeas: removeFromList(prev.waitlistIdeas) };
+        }
+        if (domain === 'client') {
+          return { ...prev, clientProjects: removeFromList(prev.clientProjects) };
+        }
+        return { ...prev, academicUnits: removeFromList(prev.academicUnits) };
+      });
+
+      pushToast('Attachment removed', 'warning');
     },
     [pushToast]
   );
@@ -1517,6 +1694,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       addWaitlistIdea,
       updateWaitlistIdea,
       deleteWaitlistIdea,
+      addEntityAttachment,
+      deleteEntityAttachment,
       handleQuickCapture,
       acknowledgeNotification,
       logMilestone,
@@ -1608,6 +1787,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       addWaitlistIdea,
       updateWaitlistIdea,
       deleteWaitlistIdea,
+      addEntityAttachment,
+      deleteEntityAttachment,
       handleQuickCapture,
       acknowledgeNotification,
       logMilestone,

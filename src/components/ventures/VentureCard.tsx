@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Calendar, CheckCircle2, Compass, Pencil, Plus, Target, Trash2, X } from 'lucide-react';
 import { VentureProduct } from '../../types/neuralTrack';
 import { computeVentureDaysActive, computeVentureTaskStats } from '../../lib/ventures';
+import { ResourceAttachments } from '../attachments/ResourceAttachments';
 
 interface VentureCardProps {
   venture: VentureProduct;
@@ -308,6 +309,12 @@ export const VentureCard: React.FC<VentureCardProps> = ({
             </button>
           </form>
         </div>
+
+        <ResourceAttachments
+          domain="venture"
+          entityId={venture.id}
+          attachments={venture.attachments}
+        />
       </div>
     </article>
   );

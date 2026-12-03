@@ -24,7 +24,10 @@ export interface AttachmentItem {
   id: string;
   name: string;
   meta: string;
-  type: 'file' | 'link';
+  type: 'file' | 'link' | 'media';
+  mimeType?: string;
+  sizeBytes?: number;
+  storageKey?: string;
 }
 
 export interface PriorityTask {
@@ -68,6 +71,7 @@ export interface AcademicUnit {
   dueLabel: string;
   tone: 'warning' | 'primary' | 'success';
   assignments: AssignmentItem[];
+  attachments?: AttachmentItem[];
 }
 
 export interface StudyBlock {
@@ -87,6 +91,7 @@ export interface VentureProduct {
   startedAt: string;
   tasks: SubtaskItem[];
   tone: 'success' | 'primary';
+  attachments?: AttachmentItem[];
 }
 
 export interface ShippedRelease {
@@ -110,6 +115,7 @@ export interface ClientProject {
   progress?: number;
   statusLabel: string;
   isLocked?: boolean;
+  attachments?: AttachmentItem[];
 }
 
 export interface ScopeCreepItem {
@@ -176,6 +182,7 @@ export interface WaitlistIdea {
   roiScore: number;
   statusBadge?: string;
   promoted?: boolean;
+  attachments?: AttachmentItem[];
 }
 
 export interface WorkHistoryEntry {
