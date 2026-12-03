@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -36,6 +37,7 @@ import {
   PendingGoogleConfirmation,
 } from '../components/GoogleConfirmDialog';
 import { safeHttpsUrl } from '../lib/workspaceSync';
+import { createId } from '../lib/id';
 
 export interface PlatformAlarm {
   id: string;
@@ -166,6 +168,9 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
   const selectedListRef = useRef(selectedTaskListId);
   selectedListRef.current = selectedTaskListId;
 
+  const alarmsRef = useRef(alarms);
+  alarmsRef.current = alarms;
+
   const handleApiError = useCallback(
     (err: unknown, fallbackMessage: string) => {
       if (err instanceof GoogleApiAuthError) {
@@ -253,25 +258,43 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
     };
   }, [selectedTaskListId, needsGoogleAuth, handleApiError]);
 
+  // Clear Google Workspace session & state when the primary Heimdal account signs out
+  useEffect(() => {
+    const handlePrimarySignOut = () => {
+      clearCachedGoogleAccessToken();
+      void signOutGoogleWorkspace().catch(() => {});
+      setGoogleUser(null);
+      setNeedsGoogleAuth(true);
+      setTaskLists([]);
+      setSelectedTaskListId('@default');
+      setTasks([]);
+      setEvents([]);
+      setAlarms([]);
+      setPendingConfirm(null);
+      setGoogleError(null);
+    };
+    window.addEventListener('heimdal:primary-signout', handlePrimarySignOut);
+    return () => window.removeEventListener('heimdal:primary-signout', handlePrimarySignOut);
+  }, []);
+
   // Platform alarm ticker (checks scheduled alarms every 5 seconds while app is open)
   useEffect(() => {
     const tick = () => {
       const nowMs = Date.now();
-      let triggeredTitle: string | null = null;
+      const dueAlarms = alarmsRef.current.filter((alarm) => {
+        if (alarm.status !== 'scheduled') return false;
+        const triggerMs = new Date(alarm.triggerAtIso).getTime();
+        return Number.isFinite(triggerMs) && triggerMs <= nowMs;
+      });
+      if (dueAlarms.length === 0) return;
+
+      const dueIds = new Set(dueAlarms.map((a) => a.id));
       setAlarms((prev) =>
-        prev.map((alarm) => {
-          if (alarm.status !== 'scheduled') return alarm;
-          const triggerMs = new Date(alarm.triggerAtIso).getTime();
-          if (Number.isFinite(triggerMs) && triggerMs <= nowMs) {
-            triggeredTitle = alarm.title;
-            return { ...alarm, status: 'ringing' };
-          }
-          return alarm;
-        })
+        prev.map((alarm) => (dueIds.has(alarm.id) ? { ...alarm, status: 'ringing' } : alarm))
       );
-      if (triggeredTitle) {
-        playSynthesizedChime();
-        pushToast(`Alarm: ${triggeredTitle}`, 'warning');
+      playSynthesizedChime();
+      for (const alarm of dueAlarms) {
+        pushToast(`Alarm: ${alarm.title}`, 'warning');
       }
     };
     const id = window.setInterval(tick, 5000);
@@ -302,14 +325,21 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
   }, [fetchAllWorkspaceData, pushToast]);
 
   const disconnectGoogleWorkspace = useCallback(async () => {
-    await signOutGoogleWorkspace();
-    setGoogleUser(null);
-    setNeedsGoogleAuth(true);
-    setTaskLists([]);
-    setTasks([]);
-    setEvents([]);
-    setGoogleError(null);
-    pushToast('Disconnected Google Tasks & Calendar', 'primary');
+    try {
+      await signOutGoogleWorkspace();
+    } catch {
+      clearCachedGoogleAccessToken();
+    } finally {
+      setGoogleUser(null);
+      setNeedsGoogleAuth(true);
+      setTaskLists([]);
+      setSelectedTaskListId('@default');
+      setTasks([]);
+      setEvents([]);
+      setPendingConfirm(null);
+      setGoogleError(null);
+      pushToast('Disconnected Google Tasks & Calendar', 'primary');
+    }
   }, [pushToast]);
 
   const refreshWorkspaceData = useCallback(async () => {
@@ -326,7 +356,7 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
       const trimmed = title.trim();
       if (!trimmed) return;
       const newAlarm: PlatformAlarm = {
-        id: `alarm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: createId('alarm'),
         title: trimmed,
         triggerAtIso,
         status: 'scheduled',
@@ -590,40 +620,72 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
     }
   }, [pendingConfirm, handleApiError]);
 
-  const ringingAlarms = alarms.filter((a) => a.status === 'ringing');
+  const ringingAlarms = useMemo(
+    () => alarms.filter((a) => a.status === 'ringing'),
+    [alarms]
+  );
+
+  const value = useMemo<GoogleWorkspaceContextValue>(
+    () => ({
+      googleUser,
+      needsGoogleAuth,
+      googleLoading,
+      googleMutating,
+      googleError,
+      taskLists,
+      selectedTaskListId,
+      setSelectedTaskListId,
+      tasks,
+      events,
+      alarms,
+      ringingAlarms,
+      connectGoogleWorkspace,
+      disconnectGoogleWorkspace,
+      refreshWorkspaceData,
+      addGoogleTask,
+      scheduleCalendarReminder,
+      addPlatformAlarm,
+      snoozeAlarm,
+      dismissAlarm,
+      removeAlarm,
+      playAlarmChime: playSynthesizedChime,
+      requestToggleGoogleTask,
+      requestEditGoogleTask,
+      requestDeleteGoogleTask,
+      requestUpdateCalendarEventReminders,
+      requestDeleteCalendarEvent,
+    }),
+    [
+      googleUser,
+      needsGoogleAuth,
+      googleLoading,
+      googleMutating,
+      googleError,
+      taskLists,
+      selectedTaskListId,
+      tasks,
+      events,
+      alarms,
+      ringingAlarms,
+      connectGoogleWorkspace,
+      disconnectGoogleWorkspace,
+      refreshWorkspaceData,
+      addGoogleTask,
+      scheduleCalendarReminder,
+      addPlatformAlarm,
+      snoozeAlarm,
+      dismissAlarm,
+      removeAlarm,
+      requestToggleGoogleTask,
+      requestEditGoogleTask,
+      requestDeleteGoogleTask,
+      requestUpdateCalendarEventReminders,
+      requestDeleteCalendarEvent,
+    ]
+  );
 
   return (
-    <GoogleWorkspaceContext.Provider
-      value={{
-        googleUser,
-        needsGoogleAuth,
-        googleLoading,
-        googleMutating,
-        googleError,
-        taskLists,
-        selectedTaskListId,
-        setSelectedTaskListId,
-        tasks,
-        events,
-        alarms,
-        ringingAlarms,
-        connectGoogleWorkspace,
-        disconnectGoogleWorkspace,
-        refreshWorkspaceData,
-        addGoogleTask,
-        scheduleCalendarReminder,
-        addPlatformAlarm,
-        snoozeAlarm,
-        dismissAlarm,
-        removeAlarm,
-        playAlarmChime: playSynthesizedChime,
-        requestToggleGoogleTask,
-        requestEditGoogleTask,
-        requestDeleteGoogleTask,
-        requestUpdateCalendarEventReminders,
-        requestDeleteCalendarEvent,
-      }}
-    >
+    <GoogleWorkspaceContext.Provider value={value}>
       {children}
       <GoogleConfirmDialog
         confirmation={pendingConfirm}

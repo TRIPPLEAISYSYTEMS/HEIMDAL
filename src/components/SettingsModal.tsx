@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Settings, X, RotateCcw, Check, AlertTriangle } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 
+import { PrimaryFocusCategory } from '../types/neuralTrack';
+
 export const SettingsModal: React.FC = () => {
   const {
     state,
@@ -12,43 +14,37 @@ export const SettingsModal: React.FC = () => {
   } = useWorkspace();
 
   const [lockedProjectTitle, setLockedProjectTitle] = useState(state.settings.lockedProjectTitle);
-  const [lockedProjectDomain, setLockedProjectDomain] = useState(state.settings.lockedProjectDomain);
-  const [pomodoroMinutes, setPomodoroMinutes] = useState(state.settings.pomodoroMinutes);
+  const [primaryFocusCategory, setPrimaryFocusCategory] = useState<PrimaryFocusCategory>(
+    state.settings.primaryFocusCategory
+  );
+  const [primaryFocusTime, setPrimaryFocusTime] = useState(state.settings.primaryFocusTime);
 
   const [degreeCreditsDone, setDegreeCreditsDone] = useState(state.settings.degreeCreditsDone);
   const [degreeCreditsTotal, setDegreeCreditsTotal] = useState(state.settings.degreeCreditsTotal);
   const [daysRemaining, setDaysRemaining] = useState(state.settings.daysRemaining);
   const [dailyStudyFloorMins, setDailyStudyFloorMins] = useState(state.settings.dailyStudyFloorMins);
 
-  const [activeUsersTarget, setActiveUsersTarget] = useState(state.settings.activeUsersTarget);
-  const [shippingVelocity, setShippingVelocity] = useState(state.settings.shippingVelocity);
   const [avgCycleTime, setAvgCycleTime] = useState(state.settings.avgCycleTime);
 
-  const [smokeFreeDays, setSmokeFreeDays] = useState(state.smokeFreeDays);
   const [gymRunStreakDays, setGymRunStreakDays] = useState(state.gymRunStreakDays);
   const [academicsStreakDays, setAcademicsStreakDays] = useState(state.academicsStreakDays);
-  const [cravingsBeaten, setCravingsBeaten] = useState(state.cravingsBeaten);
 
   const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
     if (!state.settingsOpen) return;
     setLockedProjectTitle(state.settings.lockedProjectTitle);
-    setLockedProjectDomain(state.settings.lockedProjectDomain);
-    setPomodoroMinutes(state.settings.pomodoroMinutes);
+    setPrimaryFocusCategory(state.settings.primaryFocusCategory);
+    setPrimaryFocusTime(state.settings.primaryFocusTime);
     setDegreeCreditsDone(state.settings.degreeCreditsDone);
     setDegreeCreditsTotal(state.settings.degreeCreditsTotal);
     setDaysRemaining(state.settings.daysRemaining);
     setDailyStudyFloorMins(state.settings.dailyStudyFloorMins);
-    setActiveUsersTarget(state.settings.activeUsersTarget);
-    setShippingVelocity(state.settings.shippingVelocity);
     setAvgCycleTime(state.settings.avgCycleTime);
-    setSmokeFreeDays(state.smokeFreeDays);
     setGymRunStreakDays(state.gymRunStreakDays);
     setAcademicsStreakDays(state.academicsStreakDays);
-    setCravingsBeaten(state.cravingsBeaten);
     setConfirmReset(false);
-  }, [state.settingsOpen, state.settings, state.smokeFreeDays, state.gymRunStreakDays, state.academicsStreakDays, state.cravingsBeaten]);
+  }, [state.settingsOpen, state.settings, state.gymRunStreakDays, state.academicsStreakDays]);
 
   useEffect(() => {
     if (!state.settingsOpen) return;
@@ -67,21 +63,18 @@ export const SettingsModal: React.FC = () => {
     e.preventDefault();
     updateSettings({
       lockedProjectTitle: lockedProjectTitle.trim() || 'Primary Focus',
-      lockedProjectDomain: lockedProjectDomain.trim() || 'Focus',
-      pomodoroMinutes: Math.max(5, Math.min(180, Number(pomodoroMinutes) || 25)),
+      lockedProjectDomain: primaryFocusCategory,
+      primaryFocusCategory,
+      primaryFocusTime: primaryFocusTime.trim(),
       degreeCreditsDone: Math.max(0, Number(degreeCreditsDone) || 0),
       degreeCreditsTotal: Math.max(1, Number(degreeCreditsTotal) || 120),
       daysRemaining: Math.max(0, Number(daysRemaining) || 0),
       dailyStudyFloorMins: Math.max(10, Number(dailyStudyFloorMins) || 90),
-      activeUsersTarget: Math.max(1, Number(activeUsersTarget) || 100),
-      shippingVelocity: shippingVelocity.trim() || '0 / wk',
       avgCycleTime: avgCycleTime.trim() || '—',
     });
     updateStreaks({
-      smokeFreeDays: Math.max(0, Number(smokeFreeDays) || 0),
       gymRunStreakDays: Math.max(0, Number(gymRunStreakDays) || 0),
       academicsStreakDays: Math.max(0, Number(academicsStreakDays) || 0),
-      cravingsBeaten: Math.max(0, Number(cravingsBeaten) || 0),
     });
     setSettingsOpen(false);
   };
@@ -123,61 +116,47 @@ export const SettingsModal: React.FC = () => {
         </header>
 
         <form onSubmit={handleSave} className="flex flex-col gap-5">
-          {/* Focus & Locked Project */}
+          {/* Primary Focus & Schedule */}
           <section className="flex flex-col gap-3">
             <h3 className="font-label text-label-sm text-primary uppercase tracking-wider">
-              Focus Lock &amp; Timer
+              Primary Focus &amp; Work Window
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label className="flex flex-col gap-1 sm:col-span-2">
-                <span className="text-body-sm text-on-surface-variant">Locked Project Name</span>
+              <label className="flex flex-col gap-1 sm:col-span-2 min-w-0">
+                <span className="text-body-sm text-on-surface-variant">Primary Focus Title</span>
                 <input
                   type="text"
                   value={lockedProjectTitle}
                   onChange={(e) => setLockedProjectTitle(e.target.value)}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 />
               </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-body-sm text-on-surface-variant">Project Domain</span>
-                <input
-                  type="text"
-                  value={lockedProjectDomain}
-                  onChange={(e) => setLockedProjectDomain(e.target.value)}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
-                />
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="text-body-sm text-on-surface-variant">Category</span>
+                <select
+                  value={primaryFocusCategory}
+                  onChange={(e) => setPrimaryFocusCategory(e.target.value as PrimaryFocusCategory)}
+                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                >
+                  <option value="Venture">Venture</option>
+                  <option value="School">School</option>
+                  <option value="Client">Client</option>
+                  <option value="Task">Task</option>
+                </select>
               </label>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-container-low border border-outline-variant rounded p-3">
+            <label className="flex flex-col gap-1 min-w-0">
               <span className="text-body-sm text-on-surface-variant">
-                Default Pomodoro Block (minutes)
+                Scheduled Work Time Window (optional)
               </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[15, 25, 45, 60].map((mins) => (
-                  <button
-                    key={mins}
-                    type="button"
-                    onClick={() => setPomodoroMinutes(mins)}
-                    className={`px-2.5 py-1 rounded-sm font-mono text-mono-sm cursor-pointer transition-colors ${
-                      pomodoroMinutes === mins
-                        ? 'bg-primary text-on-primary'
-                        : 'bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {mins}m
-                  </button>
-                ))}
-                <input
-                  type="number"
-                  min={5}
-                  max={180}
-                  value={pomodoroMinutes}
-                  onChange={(e) => setPomodoroMinutes(Number(e.target.value))}
-                  aria-label="Custom pomodoro minutes"
-                  className="w-16 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none tabular-nums"
-                />
-              </div>
-            </div>
+              <input
+                type="text"
+                value={primaryFocusTime}
+                onChange={(e) => setPrimaryFocusTime(e.target.value)}
+                placeholder="e.g. Today · 14:00–16:00"
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              />
+            </label>
           </section>
 
           {/* Academics Finish Line */}
@@ -229,60 +208,33 @@ export const SettingsModal: React.FC = () => {
             </div>
           </section>
 
-          {/* Ventures & Delivery KPIs */}
+          {/* Delivery Benchmark */}
           <section className="flex flex-col gap-3 pt-3 border-t border-outline-variant">
             <h3 className="font-label text-label-sm text-success uppercase tracking-wider">
-              Ventures &amp; Delivery Targets
+              Delivery Benchmark
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label className="flex flex-col gap-1">
-                <span className="text-body-sm text-on-surface-variant">Active Users Target</span>
-                <input
-                  type="number"
-                  min={10}
-                  step={10}
-                  value={activeUsersTarget}
-                  onChange={(e) => setActiveUsersTarget(Number(e.target.value))}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none tabular-nums"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-body-sm text-on-surface-variant">Ship Velocity</span>
-                <input
-                  type="text"
-                  value={shippingVelocity}
-                  onChange={(e) => setShippingVelocity(e.target.value)}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-body-sm text-on-surface-variant">Avg Cycle Time</span>
-                <input
-                  type="text"
-                  value={avgCycleTime}
-                  onChange={(e) => setAvgCycleTime(e.target.value)}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
-                />
-              </label>
-            </div>
+            <label className="flex flex-col gap-1 max-w-xs">
+              <span className="text-body-sm text-on-surface-variant">Avg Cycle Time</span>
+              <input
+                type="text"
+                value={avgCycleTime}
+                onChange={(e) => setAvgCycleTime(e.target.value)}
+                className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
+              />
+            </label>
           </section>
 
           {/* Wellness Streaks */}
           <section className="flex flex-col gap-3 pt-3 border-t border-outline-variant">
-            <h3 className="font-label text-label-sm text-warning uppercase tracking-wider">
-              Habit &amp; Wellness Streaks
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <label className="flex flex-col gap-1">
-                <span className="text-body-sm text-on-surface-variant">Smoke-Free (d)</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={smokeFreeDays}
-                  onChange={(e) => setSmokeFreeDays(Number(e.target.value))}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-warning focus:outline-none tabular-nums"
-                />
-              </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-label text-label-sm text-warning uppercase tracking-wider">
+                Training &amp; Study Streaks
+              </h3>
+              <span className="font-mono text-mono-sm text-on-surface-variant">
+                {state.habits.length} {state.habits.length === 1 ? 'habit' : 'habits'} tracked in Wellness
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1">
                 <span className="text-body-sm text-on-surface-variant">Gym+Run (d)</span>
                 <input
@@ -303,16 +255,6 @@ export const SettingsModal: React.FC = () => {
                   className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-warning focus:outline-none tabular-nums"
                 />
               </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-body-sm text-on-surface-variant">Cravings Beaten</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={cravingsBeaten}
-                  onChange={(e) => setCravingsBeaten(Number(e.target.value))}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-warning focus:outline-none tabular-nums"
-                />
-              </label>
             </div>
           </section>
 
@@ -328,9 +270,9 @@ export const SettingsModal: React.FC = () => {
                 <span>Reset Workspace</span>
               </button>
             ) : (
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-body-sm text-warning">
-                  <AlertTriangle className="w-3.5 h-3.5" />
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-body-sm text-warning whitespace-nowrap">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   Restore defaults?
                 </span>
                 <button
@@ -340,14 +282,14 @@ export const SettingsModal: React.FC = () => {
                     setConfirmReset(false);
                     setSettingsOpen(false);
                   }}
-                  className="px-2.5 py-1 rounded bg-warning text-on-warning font-label text-label-sm cursor-pointer"
+                  className="px-2.5 py-1 rounded bg-warning text-on-warning font-label text-label-sm cursor-pointer whitespace-nowrap"
                 >
                   Confirm Reset
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
+                  className="px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
                 >
                   Cancel
                 </button>

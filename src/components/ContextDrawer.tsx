@@ -15,6 +15,7 @@ import {
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { safeHttpsUrl } from '../lib/workspaceSync';
 
 function getTodayDateString(): string {
   const d = new Date();
@@ -363,14 +364,14 @@ export const ContextDrawer: React.FC = () => {
                   }}
                   className="bg-surface-container border border-success/40 rounded p-2.5 flex flex-col gap-2"
                 >
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-1 gap-1.5">
                     <input
                       type="date"
                       required
                       value={schedDate}
                       onChange={(e) => setSchedDate(e.target.value)}
                       aria-label="Reminder date"
-                      className="bg-surface-container-low border border-outline-variant rounded px-2 py-1 font-mono text-[11px] text-on-surface focus:border-success focus:outline-none"
+                      className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2 py-1 font-mono text-[11px] text-on-surface focus:border-success focus:outline-none"
                     />
                     <input
                       type="time"
@@ -378,22 +379,22 @@ export const ContextDrawer: React.FC = () => {
                       value={schedTime}
                       onChange={(e) => setSchedTime(e.target.value)}
                       aria-label="Reminder time"
-                      className="bg-surface-container-low border border-outline-variant rounded px-2 py-1 font-mono text-[11px] text-on-surface focus:border-success focus:outline-none"
+                      className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2 py-1 font-mono text-[11px] text-on-surface focus:border-success focus:outline-none"
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <select
                       value={schedLeadMins}
                       onChange={(e) => setSchedLeadMins(Number(e.target.value))}
                       aria-label="Popup reminder lead time"
-                      className="bg-surface-container-low border border-outline-variant rounded px-2 py-1 font-mono text-[11px] text-on-surface focus:border-success focus:outline-none"
+                      className="flex-1 min-w-[120px] bg-surface-container-low border border-outline-variant rounded px-2 py-1 font-mono text-[11px] text-on-surface focus:border-success focus:outline-none"
                     >
                       <option value={0}>Popup at time (0m)</option>
                       <option value={5}>Popup 5m before</option>
                       <option value={15}>Popup 15m before</option>
                       <option value={30}>Popup 30m before</option>
                     </select>
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant cursor-pointer shrink-0">
                       <input
                         type="checkbox"
                         checked={schedPlatformAlarm}
@@ -445,11 +446,11 @@ export const ContextDrawer: React.FC = () => {
               placeholder="Attachment label or filename..."
               className="bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
             />
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <select
                 value={attType}
                 onChange={(e) => setAttType(e.target.value as 'file' | 'link')}
-                className="bg-surface-container-low border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="bg-surface-container-low border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none shrink-0"
               >
                 <option value="link">Link</option>
                 <option value="file">File</option>
@@ -459,11 +460,11 @@ export const ContextDrawer: React.FC = () => {
                 value={attMeta}
                 onChange={(e) => setAttMeta(e.target.value)}
                 placeholder={attType === 'file' ? 'Size (e.g. 240KB)' : 'URL / note'}
-                className="flex-1 min-w-0 bg-surface-container-low border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                className="flex-1 min-w-[110px] bg-surface-container-low border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
               />
               <button
                 type="submit"
-                className="px-2.5 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+                className="px-2.5 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer shrink-0"
               >
                 Add
               </button>
@@ -476,31 +477,55 @@ export const ContextDrawer: React.FC = () => {
             No attachments linked to this task.
           </span>
         ) : (
-          selectedTask.attachments.map((att) => (
-            <div
-              key={att.id}
-              className="group flex items-center justify-between p-2.5 rounded bg-surface-container border border-outline-variant hover:border-primary/40 transition-colors"
-            >
-              <button
-                type="button"
-                onClick={() => pushToast(`Opened ${att.name}`, 'primary')}
-                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+          selectedTask.attachments.map((att) => {
+            const safeLink = att.type === 'link' ? safeHttpsUrl(att.meta) : '';
+            return (
+              <div
+                key={att.id}
+                className="group flex items-center justify-between p-2.5 rounded bg-surface-container border border-outline-variant hover:border-primary/40 transition-colors"
               >
-                {att.type === 'file' ? (
-                  <FileText className="w-4 h-4 text-primary shrink-0" />
+                {safeLink ? (
+                  <a
+                    href={safeLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 min-w-0 flex-1 text-left hover:text-primary transition-colors"
+                  >
+                    <Link2 className="w-4 h-4 text-primary shrink-0" />
+                    <span className="text-body-sm text-on-surface truncate">{att.name}</span>
+                  </a>
                 ) : (
-                  <Link2 className="w-4 h-4 text-on-surface-variant shrink-0" />
+                  <button
+                    type="button"
+                    onClick={() => pushToast(`${att.name} (${att.meta})`, 'primary')}
+                    className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    {att.type === 'file' ? (
+                      <FileText className="w-4 h-4 text-primary shrink-0" />
+                    ) : (
+                      <Link2 className="w-4 h-4 text-on-surface-variant shrink-0" />
+                    )}
+                    <span className="text-body-sm text-on-surface truncate">{att.name}</span>
+                  </button>
                 )}
-                <span className="text-body-sm text-on-surface truncate">{att.name}</span>
-              </button>
-              <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                {att.type === 'file' ? (
-                  <span className="font-mono text-mono-sm text-on-surface-variant">
-                    {att.meta}
-                  </span>
-                ) : (
-                  <ExternalLink className="w-3.5 h-3.5 text-on-surface-variant" />
-                )}
+                <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                  {att.type === 'file' ? (
+                    <span className="font-mono text-mono-sm text-on-surface-variant">
+                      {att.meta}
+                    </span>
+                  ) : safeLink ? (
+                    <a
+                      href={safeLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Open ${att.name}`}
+                      className="text-on-surface-variant hover:text-primary"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  ) : (
+                    <ExternalLink className="w-3.5 h-3.5 text-on-surface-variant" />
+                  )}
                 <button
                   type="button"
                   onClick={() => deleteAttachment(selectedTask.id, att.id)}
@@ -509,9 +534,10 @@ export const ContextDrawer: React.FC = () => {
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Box,
   ArrowRight,
   Loader2,
   Mail,
@@ -55,9 +54,11 @@ export const AuthGate: React.FC = () => {
     <div className="relative z-10 min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md bg-[#09132E]/95 border border-primary/35 rounded-xl p-6 sm:p-8 shadow-[0_0_50px_rgba(0,229,255,0.12)] flex flex-col gap-5">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-lg bg-primary-container border border-primary/45 flex items-center justify-center text-primary shrink-0">
-            <Box className="w-6 h-6" />
-          </div>
+          <img
+            src={`${import.meta.env.BASE_URL}assets/aistudio/image_c2112653.png`}
+            alt="Brand logo"
+            className="w-12 h-12 rounded-lg object-cover border border-primary/45 shadow-[0_0_18px_rgba(0,229,255,0.22)] shrink-0"
+          />
           <div>
             <h1 className="font-headline text-headline-lg text-on-surface tracking-tight">
               Heimdal

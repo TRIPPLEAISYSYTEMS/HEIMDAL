@@ -3,7 +3,9 @@ import * as THREE from 'three';
 
 const CONSTELLATION_NODE_COUNT = 108;
 const DISTANT_STAR_COUNT = 220;
+const YELLOW_PARTICLE_COUNT = 90;
 const MAX_NODE_CONNECTIONS = CONSTELLATION_NODE_COUNT * 14;
+const BG_IMAGE_URL = `${import.meta.env.BASE_URL}assets/aistudio/image_1cd938f3.png`;
 
 export const ConstellationBackground: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -250,6 +252,129 @@ export const ConstellationBackground: React.FC = () => {
     const nodePoints = new THREE.Points(nodeGeo, nodeMat);
     scene.add(nodePoints);
 
+    // 2b. Scattered Yellow Glowing & Flickering Moving Particles
+    const yellowPositions = new Float32Array(YELLOW_PARTICLE_COUNT * 3);
+    const yellowVelocities = new Float32Array(YELLOW_PARTICLE_COUNT * 3);
+    const yellowSizes = new Float32Array(YELLOW_PARTICLE_COUNT);
+    const yellowPhases = new Float32Array(YELLOW_PARTICLE_COUNT);
+    const yellowSpeeds = new Float32Array(YELLOW_PARTICLE_COUNT);
+    const yellowDriftFreqs = new Float32Array(YELLOW_PARTICLE_COUNT);
+    const yellowColors = new Float32Array(YELLOW_PARTICLE_COUNT * 3);
+
+    const yellowPalette = [
+      new THREE.Color('#FFE45E'),
+      new THREE.Color('#FFD026'),
+      new THREE.Color('#FFF099'),
+      new THREE.Color('#FFB703'),
+      new THREE.Color('#FFEA75'),
+    ];
+
+    for (let i = 0; i < YELLOW_PARTICLE_COUNT; i++) {
+      yellowPositions[i * 3] = (Math.random() * 2 - 1) * bounds.hHalf * 1.15;
+      yellowPositions[i * 3 + 1] = (Math.random() * 2 - 1) * bounds.vHalf * 1.15;
+      yellowPositions[i * 3 + 2] = -4.5 + Math.random() * 9.0;
+
+      yellowVelocities[i * 3] = (Math.random() - 0.5) * 0.85;
+      yellowVelocities[i * 3 + 1] = -0.2 + Math.random() * 0.78;
+      yellowVelocities[i * 3 + 2] = (Math.random() - 0.5) * 0.24;
+
+      const isBrightEmber = i % 5 === 0;
+      yellowSizes[i] = isBrightEmber ? 20 + Math.random() * 11 : 10 + Math.random() * 10;
+      yellowPhases[i] = Math.random() * Math.PI * 2;
+      yellowSpeeds[i] = 1.6 + Math.random() * 3.6;
+      yellowDriftFreqs[i] = 0.35 + Math.random() * 0.85;
+
+      const yc = yellowPalette[Math.floor(Math.random() * yellowPalette.length)];
+      yellowColors[i * 3] = yc.r;
+      yellowColors[i * 3 + 1] = yc.g;
+      yellowColors[i * 3 + 2] = yc.b;
+    }
+
+    const yellowGeo = new THREE.BufferGeometry();
+    const yellowPosAttr = new THREE.BufferAttribute(yellowPositions, 3);
+    yellowPosAttr.setUsage(THREE.DynamicDrawUsage);
+    yellowGeo.setAttribute('position', yellowPosAttr);
+    yellowGeo.setAttribute('aSize', new THREE.BufferAttribute(yellowSizes, 1));
+    yellowGeo.setAttribute('aPhase', new THREE.BufferAttribute(yellowPhases, 1));
+    yellowGeo.setAttribute('aSpeed', new THREE.BufferAttribute(yellowSpeeds, 1));
+    yellowGeo.setAttribute('aColor', new THREE.BufferAttribute(yellowColors, 3));
+
+    const yellowVertexShader = `
+      attribute float aSize;
+      attribute float aPhase;
+      attribute float aSpeed;
+      attribute vec3 aColor;
+
+      uniform float uTime;
+      uniform float uPixelRatio;
+      uniform vec3 uPointer;
+      uniform float uPointerActive;
+      uniform float uBoostRadius;
+
+      varying vec3 vColor;
+      varying float vFlicker;
+      varying float vProximity;
+
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        float w1 = sin(uTime * aSpeed + aPhase);
+        float w2 = cos(uTime * (aSpeed * 1.73) + aPhase * 2.3);
+        float spark = pow(0.5 + 0.5 * sin(uTime * (aSpeed * 2.4) + aPhase * 3.1), 2.2);
+        float flicker = clamp(0.42 + 0.38 * (0.6 * w1 + 0.4 * w2) + 0.35 * spark, 0.14, 1.35);
+
+        float distToPointer = distance(position.xy, uPointer.xy);
+        float prox = uPointerActive * (1.0 - smoothstep(0.0, uBoostRadius, distToPointer));
+
+        vColor = aColor;
+        vFlicker = clamp(flicker + prox * 0.45, 0.14, 1.45);
+        vProximity = prox;
+
+        float dynamicSize = aSize * (0.78 + 0.42 * flicker + prox * 0.55);
+        gl_PointSize = dynamicSize * uPixelRatio * (26.0 / max(1.0, -mvPosition.z));
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `;
+
+    const yellowFragmentShader = `
+      varying vec3 vColor;
+      varying float vFlicker;
+      varying float vProximity;
+
+      void main() {
+        vec2 centered = gl_PointCoord - vec2(0.5);
+        float dist = length(centered) * 2.0;
+        if (dist > 1.0) discard;
+
+        float core = exp(-dist * dist * 14.0);
+        float innerGlow = exp(-dist * dist * 4.5) * 0.72;
+        float outerHalo = exp(-dist * dist * 1.9) * 0.32;
+
+        float intensity = (core + innerGlow + outerHalo) * vFlicker;
+        vec3 warmCore = vec3(1.0, 0.97, 0.74);
+        vec3 finalColor = mix(vColor, warmCore, core * 0.72 + vProximity * 0.22);
+
+        gl_FragColor = vec4(finalColor * intensity, clamp(intensity, 0.0, 1.0));
+      }
+    `;
+
+    const yellowMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: renderer.getPixelRatio() },
+        uPointer: { value: pointerWorld },
+        uPointerActive: { value: 0 },
+        uBoostRadius: { value: 10.5 },
+      },
+      vertexShader: yellowVertexShader,
+      fragmentShader: yellowFragmentShader,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const yellowPoints = new THREE.Points(yellowGeo, yellowMat);
+    scene.add(yellowPoints);
+
     // 3. Constellation Lines (Node-to-Node + Pointer-to-Node)
     const linePositions = new Float32Array(MAX_NODE_CONNECTIONS * 6);
     const lineColors = new Float32Array(MAX_NODE_CONNECTIONS * 6);
@@ -330,6 +455,7 @@ export const ConstellationBackground: React.FC = () => {
       const pr = renderer.getPixelRatio();
       distantMat.uniforms.uPixelRatio.value = pr;
       nodeMat.uniforms.uPixelRatio.value = pr;
+      yellowMat.uniforms.uPixelRatio.value = pr;
       bounds = getWorldBounds();
     };
 
@@ -392,6 +518,8 @@ export const ConstellationBackground: React.FC = () => {
       distantMat.uniforms.uPointerActive.value = pointerFloat;
       nodeMat.uniforms.uTime.value = elapsed;
       nodeMat.uniforms.uPointerActive.value = pointerFloat;
+      yellowMat.uniforms.uTime.value = elapsed;
+      yellowMat.uniforms.uPointerActive.value = pointerFloat;
 
       // Move constellation nodes smoothly & apply gentle interactive ripple near pointer
       const maxX = bounds.hHalf;
@@ -513,6 +641,47 @@ export const ConstellationBackground: React.FC = () => {
       lineColAttr.needsUpdate = true;
       lineGeo.setDrawRange(0, segIdx * 2);
 
+      // Move scattered yellow glowing/flickering particles organically
+      const maxYellowX = maxX * 1.15;
+      const maxYellowY = maxY * 1.15;
+      for (let i = 0; i < YELLOW_PARTICLE_COUNT; i++) {
+        const idx = i * 3;
+        const phase = yellowPhases[i];
+        const freq = yellowDriftFreqs[i];
+
+        let x =
+          yellowPositions[idx] +
+          (yellowVelocities[idx] + Math.cos(elapsed * freq + phase) * 0.28) * dt;
+        let y =
+          yellowPositions[idx + 1] +
+          (yellowVelocities[idx + 1] + Math.sin(elapsed * freq * 0.85 + phase) * 0.22) * dt;
+        let z = yellowPositions[idx + 2] + yellowVelocities[idx + 2] * dt;
+
+        if (pointerActive) {
+          const dx = x - pointerWorld.x;
+          const dy = y - pointerWorld.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < 49.0 && dSq > 0.05) {
+            const dist = Math.sqrt(dSq);
+            const swirlForce = (1.0 - dist / 7.0) * (0.7 + pulseEnergy * 3.8) * dt;
+            x += (dx / dist) * swirlForce;
+            y += (dy / dist) * swirlForce;
+          }
+        }
+
+        if (x > maxYellowX) x = -maxYellowX;
+        else if (x < -maxYellowX) x = maxYellowX;
+        if (y > maxYellowY) y = -maxYellowY;
+        else if (y < -maxYellowY) y = maxYellowY;
+        if (z > 4.5) z = -4.5;
+        else if (z < -4.5) z = 4.5;
+
+        yellowPositions[idx] = x;
+        yellowPositions[idx + 1] = y;
+        yellowPositions[idx + 2] = z;
+      }
+      yellowPosAttr.needsUpdate = true;
+
       // Slowly rotate distant starfield for cosmic drift
       distantPoints.rotation.z = elapsed * 0.008;
     };
@@ -544,11 +713,13 @@ export const ConstellationBackground: React.FC = () => {
       document.removeEventListener('mouseleave', onPointerLeave);
       window.removeEventListener('resize', onResize);
 
-      scene.remove(distantPoints, nodePoints, constellationLines);
+      scene.remove(distantPoints, nodePoints, constellationLines, yellowPoints);
       distantGeo.dispose();
       distantMat.dispose();
       nodeGeo.dispose();
       nodeMat.dispose();
+      yellowGeo.dispose();
+      yellowMat.dispose();
       lineGeo.dispose();
       lineMat.dispose();
       renderer.dispose();
@@ -567,6 +738,19 @@ export const ConstellationBackground: React.FC = () => {
           'radial-gradient(ellipse at 18% 12%, #0B1B48 0%, #06102B 44%, #030716 100%)',
       }}
     >
+      <img
+        src={BG_IMAGE_URL}
+        alt=""
+        draggable={false}
+        className="absolute inset-0 w-full h-full object-cover object-center opacity-55 select-none"
+      />
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse at 50% 45%, rgba(4, 10, 28, 0.22) 0%, rgba(4, 9, 24, 0.54) 68%, rgba(3, 7, 22, 0.78) 100%)',
+        }}
+      />
       <div
         className="absolute inset-0 opacity-60"
         style={{

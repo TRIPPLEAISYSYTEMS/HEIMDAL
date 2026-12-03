@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
   getAuthRedirectUrl,
@@ -281,7 +281,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!user || !user.emailVerified) return;
     void syncUserProfileRow(user);
-  }, [user?.uid, user?.email, user?.displayName, user?.photoURL, user?.emailVerified]);
+  }, [user]);
 
   const requireClient = useCallback(() => {
     if (!supabase) {
@@ -336,7 +336,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         const mapped = mapSupabaseUser(data.user);
-        setUser(mapped);
+        setUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
         setGuestMode(false);
         setEmailConfirmedPrompt(false);
         scrubUrlAuthParams(false);
@@ -381,7 +381,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         if (data.session?.user) {
           const mapped = mapSupabaseUser(data.session.user);
-          setUser(mapped);
+          setUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
           setGuestMode(false);
           if (mapped) {
             await syncUserProfileRow(mapped);
@@ -509,7 +509,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return false;
       }
       const mapped = mapSupabaseUser(data.user);
-      setUser(mapped);
+      setUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
       if (mapped?.emailVerified) {
         await syncUserProfileRow(mapped);
         setAuthNotice('Email verified — cloud sync is now active.');
@@ -527,29 +527,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOutUser = useCallback(async () => {
     const currentUid = user?.uid ?? null;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('heimdal:primary-signout'));
+    }
+
     if (!supabase) {
-      if (currentUid) clearUserLocalData(currentUid);
+      clearUserLocalData(currentUid);
       setUser(null);
       setGuestMode(false);
+      setPasswordRecovery(false);
+      setEmailConfirmedPrompt(false);
       return;
     }
+
     setAuthLoading(true);
     setAuthError(null);
     setAuthNotice(null);
     try {
       const { error } = await supabase.auth.signOut();
       if (error) {
-        setAuthError('Unable to sign out right now.');
-        return;
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
       }
-      if (currentUid) {
-        clearUserLocalData(currentUid);
-      }
+    } catch {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    } finally {
+      clearUserLocalData(currentUid);
       setUser(null);
       setGuestMode(false);
-    } catch {
-      setAuthError('Unable to sign out right now.');
-    } finally {
+      setPasswordRecovery(false);
+      setEmailConfirmedPrompt(false);
       setAuthLoading(false);
     }
   }, [user?.uid]);
@@ -573,37 +579,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthNotice(null);
   }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        emailVerified: Boolean(user?.emailVerified),
-        authReady,
-        authLoading,
-        authError,
-        authNotice,
-        guestMode,
-        passwordRecovery,
-        emailConfirmedPrompt,
-        supabaseConfigured: isSupabaseConfigured,
-        signInWithGoogle,
-        signInWithEmail,
-        signUpWithEmail,
-        sendPasswordReset,
-        updatePassword,
-        dismissPasswordRecovery,
-        dismissEmailConfirmedPrompt,
-        resendVerificationEmail,
-        refreshVerificationStatus,
-        signOutUser,
-        enterGuestMode,
-        exitGuestMode,
-        clearAuthError,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      emailVerified: Boolean(user?.emailVerified),
+      authReady,
+      authLoading,
+      authError,
+      authNotice,
+      guestMode,
+      passwordRecovery,
+      emailConfirmedPrompt,
+      supabaseConfigured: isSupabaseConfigured,
+      signInWithGoogle,
+      signInWithEmail,
+      signUpWithEmail,
+      sendPasswordReset,
+      updatePassword,
+      dismissPasswordRecovery,
+      dismissEmailConfirmedPrompt,
+      resendVerificationEmail,
+      refreshVerificationStatus,
+      signOutUser,
+      enterGuestMode,
+      exitGuestMode,
+      clearAuthError,
+    }),
+    [
+      user,
+      authReady,
+      authLoading,
+      authError,
+      authNotice,
+      guestMode,
+      passwordRecovery,
+      emailConfirmedPrompt,
+      signInWithGoogle,
+      signInWithEmail,
+      signUpWithEmail,
+      sendPasswordReset,
+      updatePassword,
+      dismissPasswordRecovery,
+      dismissEmailConfirmedPrompt,
+      resendVerificationEmail,
+      refreshVerificationStatus,
+      signOutUser,
+      enterGuestMode,
+      exitGuestMode,
+      clearAuthError,
+    ]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export function useAuth() {

@@ -1,12 +1,17 @@
 import {
+  AcademicDeliverable,
+  AcademicDeliverableType,
   AcademicUnit,
   AssignmentItem,
   AttachmentItem,
   ClientProject,
   DomainRoute,
+  HabitItem,
+  HabitKind,
   HabitTrigger,
   LiftEntry,
   PipelineStage,
+  PrimaryFocusCategory,
   PriorityTask,
   ReminderStep,
   ScopeCreepItem,
@@ -21,6 +26,7 @@ import {
   WorkspaceState,
 } from '../types/neuralTrack';
 import { INITIAL_WORKSPACE_STATE } from '../data/initialState';
+import { getTodayDateInput } from './id';
 
 const VALID_ROUTES: readonly DomainRoute[] = [
   'command-center',
@@ -54,6 +60,8 @@ const VALID_SCOPE_STATUSES: readonly ScopeCreepItem['status'][] = [
   'deferred',
 ];
 const VALID_TRAINING_TYPES: readonly TrainingDay['type'][] = ['gym', 'run', 'recovery'];
+const VALID_HABIT_KINDS: readonly HabitKind[] = ['build', 'quit'];
+const VALID_HABIT_TONES: readonly HabitItem['tone'][] = ['success', 'primary', 'warning'];
 const VALID_QUADRANTS: readonly WaitlistIdea['quadrant'][] = ['quick-win', 'big-bet', 'queue'];
 const VALID_IMPACTS: readonly WaitlistIdea['impact'][] = ['High Impact', 'Med Impact'];
 const VALID_EFFORTS: readonly WaitlistIdea['effort'][] = [
@@ -69,6 +77,17 @@ const VALID_HISTORY_DOMAINS: readonly WorkHistoryEntry['domain'][] = [
   'Focus',
 ];
 const VALID_HISTORY_TIERS: readonly WorkHistoryEntry['tier'][] = ['legendary', 'epic', 'rare'];
+const VALID_DELIVERABLE_TYPES: readonly AcademicDeliverableType[] = [
+  'cat',
+  'report',
+  'assignment',
+];
+const VALID_PRIMARY_FOCUS_CATEGORIES: readonly PrimaryFocusCategory[] = [
+  'Venture',
+  'School',
+  'Client',
+  'Task',
+];
 
 const MAX_PAYLOAD_BYTES = 900_000;
 
@@ -125,13 +144,17 @@ export function sanitizeSettings(raw: unknown): WorkspaceSettings {
   return {
     lockedProjectTitle: clampStr(src.lockedProjectTitle, base.lockedProjectTitle, 160),
     lockedProjectDomain: clampStr(src.lockedProjectDomain, base.lockedProjectDomain, 80),
-    pomodoroMinutes: clampInt(src.pomodoroMinutes, base.pomodoroMinutes, 1, 240),
+    primaryFocusCategory: asEnum(
+      src.primaryFocusCategory,
+      VALID_PRIMARY_FOCUS_CATEGORIES,
+      base.primaryFocusCategory
+    ),
+    primaryFocusEntityId: clampStr(src.primaryFocusEntityId, base.primaryFocusEntityId, 128),
+    primaryFocusTime: clampStr(src.primaryFocusTime, base.primaryFocusTime, 120),
     degreeCreditsDone: clampInt(src.degreeCreditsDone, base.degreeCreditsDone, 0, 500),
     degreeCreditsTotal: clampInt(src.degreeCreditsTotal, base.degreeCreditsTotal, 1, 500),
     daysRemaining: clampInt(src.daysRemaining, base.daysRemaining, 0, 3650),
     dailyStudyFloorMins: clampInt(src.dailyStudyFloorMins, base.dailyStudyFloorMins, 0, 1440),
-    activeUsersTarget: clampInt(src.activeUsersTarget, base.activeUsersTarget, 0, 10000000),
-    shippingVelocity: clampStr(src.shippingVelocity, base.shippingVelocity, 60),
     avgCycleTime: clampStr(src.avgCycleTime, base.avgCycleTime, 60),
   };
 }
@@ -242,6 +265,25 @@ function sanitizeAcademicUnits(raw: unknown): AcademicUnit[] {
   return out;
 }
 
+function sanitizeAcademicDeliverables(raw: unknown): AcademicDeliverable[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AcademicDeliverable[] = [];
+  for (let i = 0; i < raw.length && out.length < 200; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'deliv', i),
+      type: asEnum(item.type, VALID_DELIVERABLE_TYPES, 'assignment'),
+      title: clampStr(item.title, 'Deliverable', 200),
+      unitCode: clampStr(item.unitCode, 'General', 64),
+      dueDate: clampStr(item.dueDate, '', 64),
+      notes: clampStr(item.notes, '', 400),
+      completed: Boolean(item.completed),
+    });
+  }
+  return out;
+}
+
 function sanitizeStudyBlocks(raw: unknown): StudyBlock[] {
   if (!Array.isArray(raw)) return [];
   const out: StudyBlock[] = [];
@@ -260,16 +302,29 @@ function sanitizeStudyBlocks(raw: unknown): StudyBlock[] {
 
 function sanitizeVentures(raw: unknown): VentureProduct[] {
   if (!Array.isArray(raw)) return [];
+  const fallbackDate = getTodayDateInput();
   const out: VentureProduct[] = [];
   for (let i = 0; i < raw.length && out.length < 50; i += 1) {
     const item = raw[i];
     if (!isPlainRecord(item)) continue;
+    const legacyMilestone = clampStr(item.milestoneTitle, '', 160);
+    const tasks = sanitizeSubtasks(item.tasks);
+    if (tasks.length === 0 && legacyMilestone) {
+      tasks.push({
+        id: clampId(undefined, `vt-${i}`, 0),
+        title: legacyMilestone,
+        completed: typeof item.milestonePct === 'number' && item.milestonePct >= 100,
+      });
+    }
     out.push({
       id: clampId(item.id, 'v', i),
       name: clampStr(item.name, 'Venture', 160),
-      activeUsers: clampInt(item.activeUsers, 0, 0, 100000000),
-      milestoneTitle: clampStr(item.milestoneTitle, 'Launch', 160),
-      milestonePct: clampInt(item.milestonePct, 0, 0, 100),
+      shortDescription: clampStr(item.shortDescription, '', 320),
+      vision: clampStr(item.vision, '', 500),
+      estimatedTimeline: clampStr(item.estimatedTimeline, '', 160),
+      successCriteria: clampStr(item.successCriteria, '', 400),
+      startedAt: clampStr(item.startedAt, fallbackDate, 32) || fallbackDate,
+      tasks,
       tone: item.tone === 'success' ? 'success' : 'primary',
     });
   }
@@ -289,20 +344,6 @@ function sanitizeShippedReleases(raw: unknown): ShippedRelease[] {
       impact: clampStr(item.impact, '+1 milestone', 120),
       tone: item.tone === 'success' ? 'success' : 'primary',
       date: clampStr(item.date, '', 48),
-    });
-  }
-  return out;
-}
-
-function sanitizeGrowthHistory(raw: unknown): { month: string; value: number }[] {
-  if (!Array.isArray(raw)) return [];
-  const out: { month: string; value: number }[] = [];
-  for (let i = 0; i < raw.length && out.length < 60; i += 1) {
-    const item = raw[i];
-    if (!isPlainRecord(item)) continue;
-    out.push({
-      month: clampStr(item.month, `M${i + 1}`, 32),
-      value: clampInt(item.value, 0, 0, 100000000),
     });
   }
   return out;
@@ -398,19 +439,50 @@ function sanitizeLifts(raw: unknown): LiftEntry[] {
   return out;
 }
 
+function sanitizeHabits(raw: unknown): HabitItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HabitItem[] = [];
+  for (let i = 0; i < raw.length && out.length < 100; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    const streakDays = clampInt(item.streakDays, 0, 0, 100000);
+    const bestStreakDays = Math.max(streakDays, clampInt(item.bestStreakDays, streakDays, 0, 100000));
+    const habit: HabitItem = {
+      id: clampId(item.id, 'hab', i),
+      name: clampStr(item.name, 'Habit', 160),
+      kind: asEnum(item.kind, VALID_HABIT_KINDS, 'build'),
+      streakDays,
+      bestStreakDays,
+      winsCount: clampInt(item.winsCount, 0, 0, 1000000),
+      cravingsResisted: clampInt(item.cravingsResisted, 0, 0, 1000000),
+      lastCheckedDate: clampStr(item.lastCheckedDate, '', 32),
+      tone: asEnum(item.tone, VALID_HABIT_TONES, 'success'),
+    };
+    if (typeof item.targetLabel === 'string' && item.targetLabel.trim()) {
+      habit.targetLabel = clampStr(item.targetLabel, '', 120);
+    }
+    out.push(habit);
+  }
+  return out;
+}
+
 function sanitizeHabitTriggers(raw: unknown): HabitTrigger[] {
   if (!Array.isArray(raw)) return [];
   const out: HabitTrigger[] = [];
   for (let i = 0; i < raw.length && out.length < 100; i += 1) {
     const item = raw[i];
     if (!isPlainRecord(item)) continue;
-    out.push({
+    const entry: HabitTrigger = {
       id: clampId(item.id, 'ht', i),
       title: clampStr(item.title, 'Habit Trigger', 200),
       replacement: clampStr(item.replacement, 'Redirected cleanly', 240),
       badgeText: clampStr(item.badgeText, 'Resisted', 48),
       tone: item.tone === 'success' ? 'success' : 'primary',
-    });
+    };
+    if (typeof item.habitName === 'string' && item.habitName.trim()) {
+      entry.habitName = clampStr(item.habitName, '', 160);
+    }
+    out.push(entry);
   }
   return out;
 }
@@ -468,14 +540,13 @@ export interface PersistedWorkspacePayload {
   settings: WorkspaceSettings;
   priorityTasks: WorkspaceState['priorityTasks'];
   academicUnits: WorkspaceState['academicUnits'];
+  academicDeliverables: WorkspaceState['academicDeliverables'];
   studyBlocks: WorkspaceState['studyBlocks'];
   ventures: WorkspaceState['ventures'];
   shippedReleases: WorkspaceState['shippedReleases'];
-  growthHistory: WorkspaceState['growthHistory'];
   clientProjects: WorkspaceState['clientProjects'];
   scopeCreepItems: WorkspaceState['scopeCreepItems'];
-  smokeFreeDays: number;
-  cravingsBeaten: number;
+  habits: WorkspaceState['habits'];
   gymRunStreakDays: number;
   academicsStreakDays: number;
   trainingDays: WorkspaceState['trainingDays'];
@@ -527,31 +598,41 @@ export function sanitizePersistedPayload(raw: unknown): PersistedWorkspacePayloa
     .map((id) => id.slice(0, 128))
     .slice(0, 50);
 
+  const waitlistIdeas = sanitizeWaitlistIdeas(src.waitlistIdeas);
+  const priorityTasks = sanitizePriorityTasks(src.priorityTasks);
+  const rawSelectedTaskId = clampStr(
+    src.selectedTaskId,
+    INITIAL_WORKSPACE_STATE.selectedTaskId,
+    128
+  );
+  const selectedTaskId = priorityTasks.some((t) => t.id === rawSelectedTaskId)
+    ? rawSelectedTaskId
+    : priorityTasks[0]?.id ?? '';
+
   const sanitized: PersistedWorkspacePayload = {
     activeRoute: asEnum(src.activeRoute, VALID_ROUTES, INITIAL_WORKSPACE_STATE.activeRoute),
     focusLockActive:
       typeof src.focusLockActive === 'boolean'
         ? src.focusLockActive
         : INITIAL_WORKSPACE_STATE.focusLockActive,
-    selectedTaskId: clampStr(src.selectedTaskId, INITIAL_WORKSPACE_STATE.selectedTaskId, 128),
+    selectedTaskId,
     settings: sanitizeSettings(src.settings),
-    priorityTasks: sanitizePriorityTasks(src.priorityTasks),
+    priorityTasks,
     academicUnits: sanitizeAcademicUnits(src.academicUnits),
+    academicDeliverables: sanitizeAcademicDeliverables(src.academicDeliverables),
     studyBlocks: sanitizeStudyBlocks(src.studyBlocks),
     ventures: sanitizeVentures(src.ventures),
     shippedReleases: sanitizeShippedReleases(src.shippedReleases),
-    growthHistory: sanitizeGrowthHistory(src.growthHistory),
     clientProjects: sanitizeClientProjects(src.clientProjects),
     scopeCreepItems: sanitizeScopeCreepItems(src.scopeCreepItems),
-    smokeFreeDays: clampInt(src.smokeFreeDays, 0, 0, 100000),
-    cravingsBeaten: clampInt(src.cravingsBeaten, 0, 0, 1000000),
+    habits: sanitizeHabits(src.habits),
     gymRunStreakDays: clampInt(src.gymRunStreakDays, 0, 0, 100000),
     academicsStreakDays: clampInt(src.academicsStreakDays, 0, 0, 100000),
     trainingDays: sanitizeTrainingDays(src.trainingDays),
     lifts: sanitizeLifts(src.lifts),
     habitTriggers: sanitizeHabitTriggers(src.habitTriggers),
-    waitlistIdeas: sanitizeWaitlistIdeas(src.waitlistIdeas),
-    parkedIdeaCount: clampInt(src.parkedIdeaCount, 0, 0, 10000),
+    waitlistIdeas,
+    parkedIdeaCount: waitlistIdeas.filter((idea) => !idea.promoted).length,
     acknowledgedNotifications,
     workHistory: sanitizeWorkHistory(src.workHistory),
   };

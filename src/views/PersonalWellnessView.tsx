@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  CigaretteOff,
+  Flame,
   Footprints,
   GraduationCap,
   Plus,
@@ -12,11 +12,13 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { LiftEntry, TrainingDay } from '../types/neuralTrack';
+import { HabitTrackerSection } from '../components/wellness/HabitTrackerSection';
+import { getTodayDateInput } from '../lib/id';
 
 export const PersonalWellnessView: React.FC = () => {
   const {
     state,
-    logCravingResisted,
+    logHabitWin,
     updateStreaks,
     toggleTrainingDay,
     updateTrainingDay,
@@ -30,10 +32,9 @@ export const PersonalWellnessView: React.FC = () => {
 
   // Streaks editor
   const [editingStreaks, setEditingStreaks] = useState(false);
-  const [smokeInput, setSmokeInput] = useState(String(state.smokeFreeDays));
   const [gymInput, setGymInput] = useState(String(state.gymRunStreakDays));
   const [acadInput, setAcadInput] = useState(String(state.academicsStreakDays));
-  const [cravingsInput, setCravingsInput] = useState(String(state.cravingsBeaten));
+  const [openAddHabitFromHero, setOpenAddHabitFromHero] = useState(false);
 
   // Training split editor
   const [editSplitMode, setEditSplitMode] = useState(false);
@@ -54,8 +55,15 @@ export const PersonalWellnessView: React.FC = () => {
   const [triggerTitle, setTriggerTitle] = useState('');
   const [triggerReplacement, setTriggerReplacement] = useState('');
   const [triggerBadge, setTriggerBadge] = useState('Resisted');
+  const [triggerHabitName, setTriggerHabitName] = useState('');
 
-  const cigsAvoided = state.smokeFreeDays * 20;
+  const today = getTodayDateInput();
+  const totalHabitWins = state.habits.reduce((sum, h) => sum + h.winsCount, 0);
+  const totalCravingsBeaten = state.habits.reduce((sum, h) => sum + h.cravingsResisted, 0);
+  const bestHabitStreak = state.habits.reduce((max, h) => Math.max(max, h.streakDays), 0);
+  const checkedTodayCount = state.habits.filter((h) => h.lastCheckedDate === today).length;
+  const leadHabit = state.habits.find((h) => h.lastCheckedDate !== today) ?? state.habits[0];
+
   const activeTrainingDays = state.trainingDays.filter((d) => d.type !== 'recovery');
   const doneTrainingDays = activeTrainingDays.filter((d) => d.completed);
   const gymTargetCount = Math.max(1, activeTrainingDays.length);
@@ -71,10 +79,8 @@ export const PersonalWellnessView: React.FC = () => {
   const handleSaveStreaks = (e: React.FormEvent) => {
     e.preventDefault();
     updateStreaks({
-      smokeFreeDays: Math.max(0, Number(smokeInput) || 0),
       gymRunStreakDays: Math.max(0, Number(gymInput) || 0),
       academicsStreakDays: Math.max(0, Number(acadInput) || 0),
-      cravingsBeaten: Math.max(0, Number(cravingsInput) || 0),
     });
     setEditingStreaks(false);
   };
@@ -90,10 +96,8 @@ export const PersonalWellnessView: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setSmokeInput(String(state.smokeFreeDays));
               setGymInput(String(state.gymRunStreakDays));
               setAcadInput(String(state.academicsStreakDays));
-              setCravingsInput(String(state.cravingsBeaten));
               setEditingStreaks((prev) => !prev);
             }}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/40 font-label text-label-sm transition-colors cursor-pointer"
@@ -106,51 +110,31 @@ export const PersonalWellnessView: React.FC = () => {
         {editingStreaks && (
           <form
             onSubmit={handleSaveStreaks}
-            className="bg-surface-container border border-primary/40 rounded-md p-3.5 grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end"
+            className="bg-surface-container border border-primary/40 rounded-md p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end"
           >
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-label text-on-surface-variant">Smoke-Free (d)</span>
-              <input
-                type="number"
-                min={0}
-                value={smokeInput}
-                onChange={(e) => setSmokeInput(e.target.value)}
-                className="bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1 min-w-0">
               <span className="text-[11px] font-label text-on-surface-variant">Gym+Run (d)</span>
               <input
                 type="number"
                 min={0}
                 value={gymInput}
                 onChange={(e) => setGymInput(e.target.value)}
-                className="bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1 min-w-0">
               <span className="text-[11px] font-label text-on-surface-variant">Academics (d)</span>
               <input
                 type="number"
                 min={0}
                 value={acadInput}
                 onChange={(e) => setAcadInput(e.target.value)}
-                className="bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-label text-on-surface-variant">Cravings Beaten</span>
-              <input
-                type="number"
-                min={0}
-                value={cravingsInput}
-                onChange={(e) => setCravingsInput(e.target.value)}
-                className="bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
             </label>
             <button
               type="submit"
-              className="py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+              className="w-full py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Save Streaks
             </button>
@@ -158,32 +142,47 @@ export const PersonalWellnessView: React.FC = () => {
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
-          {/* Smoke-Free Streak Hero Card */}
+          {/* Habit Tracker Summary Hero Card */}
           <article className="bg-surface-container border border-success/40 rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
-                <CigaretteOff className="w-3.5 h-3.5" />
-                SMOKE-FREE STREAK
+                <Flame className="w-3.5 h-3.5" />
+                HABIT TRACKER
               </span>
               <span className="font-mono text-mono-sm text-success tabular-nums">
-                {state.cravingsBeaten} urges beaten
+                {totalCravingsBeaten} cravings beaten
               </span>
             </div>
-            <div className="flex items-baseline justify-between">
+            <div className="flex items-baseline justify-between gap-2">
               <span className="font-display text-display-sm text-on-surface font-mono tabular-nums">
-                {state.smokeFreeDays} Days
+                {bestHabitStreak} Days Best
               </span>
               <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                {cigsAvoided} cigs avoided
+                {checkedTodayCount}/{state.habits.length} today · {totalHabitWins} wins
               </span>
             </div>
-            <button
-              type="button"
-              onClick={logCravingResisted}
-              className="w-full min-h-[44px] py-2 rounded bg-success text-on-success font-label text-label-lg hover:opacity-90 transition-opacity cursor-pointer"
-            >
-              Log Craving Resisted (+1)
-            </button>
+            {leadHabit ? (
+              <button
+                type="button"
+                onClick={() => logHabitWin(leadHabit.id)}
+                className="w-full min-h-[44px] py-2 px-3 rounded bg-success text-on-success font-label text-label-lg hover:opacity-90 transition-opacity cursor-pointer truncate"
+              >
+                Log Win: {leadHabit.name}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenAddHabitFromHero(true);
+                  document
+                    .getElementById('habit-tracker-section')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="w-full min-h-[44px] py-2 px-3 rounded bg-success text-on-success font-label text-label-lg hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                + Add First Habit
+              </button>
+            )}
           </article>
 
           {/* Gym + Run Streak */}
@@ -245,6 +244,12 @@ export const PersonalWellnessView: React.FC = () => {
         </div>
       </section>
 
+      {/* Multi-Habit Tracker */}
+      <HabitTrackerSection
+        externalAddOpen={openAddHabitFromHero}
+        onExternalAddHandled={() => setOpenAddHabitFromHero(false)}
+      />
+
       {/* Weekly 3x Gym + 3x Run Cadence */}
       <section className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
@@ -258,7 +263,7 @@ export const PersonalWellnessView: React.FC = () => {
                 : '3 Strength Sessions + 3 Run Sessions + 1 Recovery Day (click a day to toggle)'}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono text-mono-sm text-success tabular-nums">
               {totalRunKm.toFixed(1)} km run · {totalLiftLb.toLocaleString()} lb lifted
             </span>
@@ -268,7 +273,7 @@ export const PersonalWellnessView: React.FC = () => {
                 setEditSplitMode((prev) => !prev);
                 setEditingDayId(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-label text-label-sm transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
                 editSplitMode
                   ? 'bg-primary text-on-primary border-primary'
                   : 'bg-surface-container-high border-outline-variant text-on-surface hover:border-primary/40 hover:text-primary'
@@ -287,28 +292,28 @@ export const PersonalWellnessView: React.FC = () => {
               updateTrainingDay(editingDayId, editDayForm);
               setEditingDayId(null);
             }}
-            className="bg-surface-container-low border border-primary/40 rounded p-3 grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-center"
+            className="bg-surface-container-low border border-primary/40 rounded p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-center"
           >
             <input
               type="text"
               value={editDayForm.title ?? ''}
               onChange={(e) => setEditDayForm((f) => ({ ...f, title: e.target.value }))}
               placeholder="Session title"
-              className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
             />
             <input
               type="text"
               value={editDayForm.subtitle ?? ''}
               onChange={(e) => setEditDayForm((f) => ({ ...f, subtitle: e.target.value }))}
               placeholder="Subtitle"
-              className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
             />
             <select
               value={editDayForm.type ?? 'gym'}
               onChange={(e) =>
                 setEditDayForm((f) => ({ ...f, type: e.target.value as TrainingDay['type'] }))
               }
-              className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
             >
               <option value="gym">Strength / Gym</option>
               <option value="run">Run / Cardio</option>
@@ -324,7 +329,7 @@ export const PersonalWellnessView: React.FC = () => {
                   setEditDayForm((f) => ({ ...f, distanceKm: Math.max(0, Number(e.target.value) || 0) }))
                 }
                 placeholder="Distance (km)"
-                className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
             ) : editDayForm.type === 'gym' ? (
               <input
@@ -336,22 +341,22 @@ export const PersonalWellnessView: React.FC = () => {
                   setEditDayForm((f) => ({ ...f, volumeLb: Math.max(0, Number(e.target.value) || 0) }))
                 }
                 placeholder="Volume (lb)"
-                className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
             ) : (
               <span className="text-body-sm text-on-surface-variant px-2">Rest / Mobility</span>
             )}
-            <div className="flex items-center gap-1.5">
+            <div className="sm:col-span-2 flex items-center gap-1.5">
               <button
                 type="submit"
-                className="flex-1 py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+                className="flex-1 py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
               >
                 Save Day
               </button>
               <button
                 type="button"
                 onClick={() => setEditingDayId(null)}
-                className="py-1.5 px-2.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
+                className="py-1.5 px-2.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
@@ -422,14 +427,14 @@ export const PersonalWellnessView: React.FC = () => {
       {/* Progressive Overload + Bad Habit Trigger Log */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
         <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
-          <header className="flex items-center justify-between gap-2">
+          <header className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-headline text-headline-md text-on-surface">
               Progressive Overload Tracker
             </h2>
             <button
               type="button"
               onClick={() => setShowAddLift((prev) => !prev)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-primary/50 hover:text-primary cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-primary/50 hover:text-primary cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Lift</span>
@@ -445,14 +450,14 @@ export const PersonalWellnessView: React.FC = () => {
                 setNewLiftName('');
                 setShowAddLift(false);
               }}
-              className="bg-surface-container-low border border-primary/30 rounded p-2.5 grid grid-cols-2 sm:grid-cols-5 gap-2"
+              className="bg-surface-container-low border border-primary/30 rounded p-2.5 grid grid-cols-2 sm:grid-cols-6 gap-2"
             >
               <input
                 type="text"
                 value={newLiftName}
                 onChange={(e) => setNewLiftName(e.target.value)}
                 placeholder="Exercise name..."
-                className="col-span-2 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 col-span-2 sm:col-span-3 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
               <input
                 type="number"
@@ -460,7 +465,7 @@ export const PersonalWellnessView: React.FC = () => {
                 value={newLiftWeight}
                 onChange={(e) => setNewLiftWeight(e.target.value)}
                 placeholder="lb"
-                className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
               <input
                 type="number"
@@ -468,11 +473,11 @@ export const PersonalWellnessView: React.FC = () => {
                 value={newLiftReps}
                 onChange={(e) => setNewLiftReps(e.target.value)}
                 placeholder="reps"
-                className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
               <button
                 type="submit"
-                className="py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+                className="col-span-2 sm:col-span-1 w-full py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
               >
                 Add
               </button>
@@ -616,16 +621,16 @@ export const PersonalWellnessView: React.FC = () => {
         <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
           <header className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-headline text-headline-md text-on-surface">
-              Bad Habit Recovery &amp; Trigger Log
+              Habit Triggers &amp; Urge Log
             </h2>
-            <div className="flex items-center gap-2.5">
-              <span className="font-mono text-mono-sm text-success tabular-nums">
-                {state.cravingsBeaten} cravings beaten
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-mono-sm text-success tabular-nums whitespace-nowrap">
+                {totalCravingsBeaten} cravings beaten
               </span>
               <button
                 type="button"
                 onClick={() => setShowAddTrigger((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-success/50 hover:text-success cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-success/50 hover:text-success cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Log Trigger</span>
@@ -638,27 +643,55 @@ export const PersonalWellnessView: React.FC = () => {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!triggerTitle.trim()) return;
-                addHabitTrigger(triggerTitle, triggerReplacement, triggerBadge);
+                addHabitTrigger(
+                  triggerTitle,
+                  triggerReplacement,
+                  triggerBadge,
+                  triggerHabitName || undefined
+                );
                 setTriggerTitle('');
                 setTriggerReplacement('');
+                setTriggerHabitName('');
                 setShowAddTrigger(false);
               }}
-              className="bg-surface-container-low border border-success/30 rounded p-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2"
+              className="bg-surface-container-low border border-success/30 rounded p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
             >
               <input
                 type="text"
                 value={triggerTitle}
                 onChange={(e) => setTriggerTitle(e.target.value)}
                 placeholder="Trigger context..."
-                className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
+                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
               />
               <input
                 type="text"
                 value={triggerReplacement}
                 onChange={(e) => setTriggerReplacement(e.target.value)}
                 placeholder="Replacement action..."
-                className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
+                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
               />
+              {state.habits.length > 0 ? (
+                <select
+                  value={triggerHabitName}
+                  onChange={(e) => setTriggerHabitName(e.target.value)}
+                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
+                >
+                  <option value="">Habit (optional)</option>
+                  {state.habits.map((h) => (
+                    <option key={h.id} value={h.name}>
+                      {h.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={triggerHabitName}
+                  onChange={(e) => setTriggerHabitName(e.target.value)}
+                  placeholder="Habit (optional)"
+                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
+                />
+              )}
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
@@ -669,7 +702,7 @@ export const PersonalWellnessView: React.FC = () => {
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 rounded bg-success text-on-success font-label text-label-sm cursor-pointer"
+                  className="px-3 py-1.5 rounded bg-success text-on-success font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Save
                 </button>
@@ -681,7 +714,7 @@ export const PersonalWellnessView: React.FC = () => {
             {state.habitTriggers.length === 0 ? (
               <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
                 <span className="text-body-sm text-on-surface-variant">
-                  No habit triggers logged yet. Use &ldquo;Log Trigger&rdquo; above to capture urge contexts and replacements.
+                  No habit triggers logged yet. Use &ldquo;Log Trigger&rdquo; above or click &ldquo;Craving Beaten&rdquo; on any habit to log urges and wins.
                 </span>
               </div>
             ) : (
@@ -691,9 +724,16 @@ export const PersonalWellnessView: React.FC = () => {
                 className="group bg-surface-container-low border border-outline-variant rounded p-3 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <span className="block font-title text-title-sm text-on-surface truncate">
-                    {item.title}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-title text-title-sm text-on-surface truncate">
+                      {item.title}
+                    </span>
+                    {item.habitName && (
+                      <span className="px-1.5 py-0.5 rounded-sm bg-surface-container border border-outline-variant font-mono text-[10px] text-primary">
+                        {item.habitName}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-body-sm text-on-surface-variant">{item.replacement}</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">

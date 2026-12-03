@@ -45,6 +45,18 @@ export interface AssignmentItem {
   completed: boolean;
 }
 
+export type AcademicDeliverableType = 'cat' | 'report' | 'assignment';
+
+export interface AcademicDeliverable {
+  id: string;
+  type: AcademicDeliverableType;
+  title: string;
+  unitCode: string;
+  dueDate: string;
+  notes: string;
+  completed: boolean;
+}
+
 export interface AcademicUnit {
   id: string;
   code: string;
@@ -68,9 +80,12 @@ export interface StudyBlock {
 export interface VentureProduct {
   id: string;
   name: string;
-  activeUsers: number;
-  milestoneTitle: string;
-  milestonePct: number;
+  shortDescription: string;
+  vision: string;
+  estimatedTimeline: string;
+  successCriteria: string;
+  startedAt: string;
+  tasks: SubtaskItem[];
   tone: 'success' | 'primary';
 }
 
@@ -126,12 +141,28 @@ export interface LiftEntry {
   accent?: 'success' | 'primary' | 'muted';
 }
 
+export type HabitKind = 'build' | 'quit';
+
+export interface HabitItem {
+  id: string;
+  name: string;
+  kind: HabitKind;
+  streakDays: number;
+  bestStreakDays: number;
+  winsCount: number;
+  cravingsResisted: number;
+  lastCheckedDate: string;
+  targetLabel?: string;
+  tone: 'success' | 'primary' | 'warning';
+}
+
 export interface HabitTrigger {
   id: string;
   title: string;
   replacement: string;
   badgeText: string;
   tone: 'success' | 'primary';
+  habitName?: string;
 }
 
 export interface WaitlistIdea {
@@ -163,16 +194,18 @@ export interface ToastMessage {
   tone: 'primary' | 'success' | 'warning';
 }
 
+export type PrimaryFocusCategory = 'Venture' | 'School' | 'Client' | 'Task';
+
 export interface WorkspaceSettings {
   lockedProjectTitle: string;
   lockedProjectDomain: string;
-  pomodoroMinutes: number;
+  primaryFocusCategory: PrimaryFocusCategory;
+  primaryFocusEntityId: string;
+  primaryFocusTime: string;
   degreeCreditsDone: number;
   degreeCreditsTotal: number;
   daysRemaining: number;
   dailyStudyFloorMins: number;
-  activeUsersTarget: number;
-  shippingVelocity: string;
   avgCycleTime: string;
 }
 
@@ -186,14 +219,13 @@ export interface WorkspaceState {
   settings: WorkspaceSettings;
   priorityTasks: PriorityTask[];
   academicUnits: AcademicUnit[];
+  academicDeliverables: AcademicDeliverable[];
   studyBlocks: StudyBlock[];
   ventures: VentureProduct[];
   shippedReleases: ShippedRelease[];
-  growthHistory: { month: string; value: number }[];
   clientProjects: ClientProject[];
   scopeCreepItems: ScopeCreepItem[];
-  smokeFreeDays: number;
-  cravingsBeaten: number;
+  habits: HabitItem[];
   gymRunStreakDays: number;
   academicsStreakDays: number;
   trainingDays: TrainingDay[];

@@ -2,7 +2,6 @@ import React, {
   createContext,
   useContext,
   useState,
-  useEffect,
   useCallback,
   useMemo,
   useRef,
@@ -12,11 +11,11 @@ import {
   WorkspaceSettings,
   DomainRoute,
   ToastMessage,
-  PipelineStage,
   WaitlistIdea,
   WorkHistoryEntry,
   PriorityTask,
   AcademicUnit,
+  AcademicDeliverable,
   StudyBlock,
   VentureProduct,
   ShippedRelease,
@@ -24,30 +23,31 @@ import {
   ScopeCreepItem,
   TrainingDay,
   LiftEntry,
+  HabitItem,
+  HabitKind,
 } from '../types/neuralTrack';
-import { INITIAL_WORKSPACE_STATE } from '../data/initialState';
+import { createInitialWorkspaceState, INITIAL_WORKSPACE_STATE } from '../data/initialState';
 import { useAuth } from './AuthContext';
-import { supabase } from '../lib/supabase';
-import {
-  hydrateWorkspaceFromDoc,
-  safeHttpsUrl,
-  sanitizeWorkspacePayload,
-} from '../lib/workspaceSync';
 import {
   clearOfflineCache,
   getOfflineCache,
-  isTransientOfflineError,
-  mergeOfflinePayloadWithRemote,
   readLocalWorkspaceMirror,
-  saveLocalWorkspaceMirror,
-  saveOfflineCache,
   stateFromPayload,
 } from '../lib/offlineCache';
-
-const INITIAL_PAYLOAD_JSON = JSON.stringify(sanitizeWorkspacePayload(INITIAL_WORKSPACE_STATE));
-
-const formatTodayShort = () =>
-  new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+import { createId, formatTodayShort, getTodayDateInput } from '../lib/id';
+import { computeVentureDaysActive } from '../lib/ventures';
+import { useToasts } from '../hooks/useToasts';
+import { useWorkspaceSync } from '../hooks/useWorkspaceSync';
+import {
+  buildAdvanceClientProjectState,
+  buildCarryOverFocusState,
+  buildDeferredWaitlistState,
+  buildPromoteIdeaState,
+  buildTogglePriorityTaskState,
+  buildToggleStudyBlockState,
+  CarryOverInput,
+  countUnpromotedIdeas,
+} from './workspaceActions';
 
 interface WorkspaceContextValue {
   state: WorkspaceState;
@@ -56,6 +56,10 @@ interface WorkspaceContextValue {
   toggleDrawer: () => void;
   setTunnelVisionOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
+  commandPaletteOpen: boolean;
+  setCommandPaletteOpen: (open: boolean) => void;
+  weeklyReviewOpen: boolean;
+  setWeeklyReviewOpen: (open: boolean) => void;
   updateSettings: (partial: Partial<WorkspaceSettings>) => void;
   resetWorkspace: () => void;
   // Tasks & Context Drawer
@@ -64,6 +68,9 @@ interface WorkspaceContextValue {
   addPriorityTask: (title: string, tag: PriorityTask['tag'], duration: string) => void;
   updatePriorityTask: (taskId: string, partial: Partial<PriorityTask>) => void;
   deletePriorityTask: (taskId: string) => void;
+  deferTaskToWaitlist: (taskId: string) => void;
+  carryOverToFocus: (input: CarryOverInput) => void;
+  clearCompletedPriorityTasks: () => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
   addSubtask: (taskId: string, title: string) => void;
   deleteSubtask: (taskId: string, subtaskId: string) => void;
@@ -78,6 +85,10 @@ interface WorkspaceContextValue {
   toggleAssignment: (unitId: string, assignmentId: string) => void;
   addAssignment: (unitId: string, title: string) => void;
   deleteAssignment: (unitId: string, assignmentId: string) => void;
+  addAcademicDeliverable: (item: Omit<AcademicDeliverable, 'id'>) => void;
+  toggleAcademicDeliverable: (deliverableId: string) => void;
+  updateAcademicDeliverable: (deliverableId: string, partial: Partial<AcademicDeliverable>) => void;
+  deleteAcademicDeliverable: (deliverableId: string) => void;
   toggleStudyBlock: (blockId: string) => void;
   addStudyBlock: (title: string, minutes: number) => void;
   updateStudyBlock: (blockId: string, partial: Partial<StudyBlock>) => void;
@@ -86,6 +97,9 @@ interface WorkspaceContextValue {
   addVenture: (venture: Omit<VentureProduct, 'id'>) => void;
   updateVenture: (ventureId: string, partial: Partial<VentureProduct>) => void;
   deleteVenture: (ventureId: string) => void;
+  addVentureTask: (ventureId: string, title: string) => void;
+  toggleVentureTask: (ventureId: string, taskId: string) => void;
+  deleteVentureTask: (ventureId: string, taskId: string) => void;
   logRelease: (release: string, venture: string, impact: string) => void;
   updateRelease: (releaseId: string, partial: Partial<ShippedRelease>) => void;
   deleteRelease: (releaseId: string) => void;
@@ -98,13 +112,21 @@ interface WorkspaceContextValue {
   addScopeCreep: (title: string, client: string, hours: number) => void;
   updateScopeCreep: (itemId: string, partial: Partial<ScopeCreepItem>) => void;
   deleteScopeCreep: (itemId: string) => void;
-  // Personal Wellness
-  logCravingResisted: () => void;
+  // Personal Wellness & Habit Tracker
+  addHabit: (input: {
+    name: string;
+    kind: HabitKind;
+    targetLabel?: string;
+    tone?: HabitItem['tone'];
+  }) => void;
+  updateHabit: (habitId: string, partial: Partial<HabitItem>) => void;
+  deleteHabit: (habitId: string) => void;
+  logHabitWin: (habitId: string) => void;
+  logHabitCravingResisted: (habitId: string) => void;
+  resetHabitStreak: (habitId: string) => void;
   updateStreaks: (partial: {
-    smokeFreeDays?: number;
     gymRunStreakDays?: number;
     academicsStreakDays?: number;
-    cravingsBeaten?: number;
   }) => void;
   toggleTrainingDay: (dayId: string) => void;
   updateTrainingDay: (dayId: string, partial: Partial<TrainingDay>) => void;
@@ -112,7 +134,12 @@ interface WorkspaceContextValue {
   addLift: (name: string, weightLb: number, reps: number) => void;
   updateLift: (liftId: string, partial: Partial<LiftEntry>) => void;
   deleteLift: (liftId: string) => void;
-  addHabitTrigger: (title: string, replacement: string, badgeText: string) => void;
+  addHabitTrigger: (
+    title: string,
+    replacement: string,
+    badgeText: string,
+    habitName?: string
+  ) => void;
   deleteHabitTrigger: (triggerId: string) => void;
   // Waitlist
   promoteIdeaToFocusSlot: (ideaId: string) => void;
@@ -138,17 +165,14 @@ interface WorkspaceContextValue {
   ) => void;
   updateWorkHistoryEntry: (entryId: string, partial: Partial<WorkHistoryEntry>) => void;
   deleteWorkHistoryEntry: (entryId: string) => void;
-  // Pomodoro timer
-  secondsLeft: number;
-  timerRunning: boolean;
-  toggleTimer: () => void;
-  resetTimer: (minutes?: number) => void;
   // Computed metrics
   lockedProjectProgress: number;
   pendingScopeCount: number;
   pendingScopeHours: number;
   activePipelineHours: number;
-  totalActiveUsers: number;
+  longestVentureDaysActive: number;
+  totalVentureTasksDone: number;
+  totalVentureTasksCount: number;
   // Toasts
   toasts: ToastMessage[];
   pushToast: (message: string, tone?: ToastMessage['tone']) => void;
@@ -160,7 +184,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const { user, emailVerified, authReady } = useAuth();
 
   const [state, setState] = useState<WorkspaceState>(() => {
-    const offline = getOfflineCache(user?.uid ?? null);
+    const uid = user?.uid ?? null;
+    const offline = getOfflineCache(uid);
     if (offline) {
       return stateFromPayload(offline.payload, {
         drawerOpen: INITIAL_WORKSPACE_STATE.drawerOpen,
@@ -168,534 +193,39 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         settingsOpen: INITIAL_WORKSPACE_STATE.settingsOpen,
       });
     }
-    const mirrored = readLocalWorkspaceMirror(user?.uid ?? null);
-    return mirrored ?? INITIAL_WORKSPACE_STATE;
+    const mirrored = readLocalWorkspaceMirror(uid);
+    return mirrored ?? createInitialWorkspaceState();
   });
 
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine
-  );
-  const [secondsLeft, setSecondsLeft] = useState<number>(
-    (state.settings?.pomodoroMinutes || 25) * 60
-  );
-  const [timerRunning, setTimerRunning] = useState<boolean>(false);
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
 
   const stateRef = useRef<WorkspaceState>(state);
   stateRef.current = state;
 
-  const userRefObj = useRef(user);
-  userRefObj.current = user;
+  const { toasts, pushToast } = useToasts();
 
-  const emailVerifiedRef = useRef(emailVerified);
-  emailVerifiedRef.current = emailVerified;
-
-  const cloudHydratedRef = useRef(false);
-  const applyingRemoteRef = useRef(false);
-  const lastSyncedJsonRef = useRef<string>('');
-  const syncTimerRef = useRef<number | null>(null);
-  const offlineNotifiedRef = useRef(false);
-  const cloudErrorNotifiedRef = useRef(false);
-  const flushingOfflineRef = useRef(false);
-  const prevUidRef = useRef<string | null>(null);
-  const syncUidRef = useRef<string | null | undefined>(undefined);
-
-  const pushToast = useCallback((message: string, tone: ToastMessage['tone'] = 'primary') => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
-  }, []);
-
-  // Flush any buffered offline edits to Supabase and clear the offline cache once confirmed online
-  const flushOfflineQueue = useCallback(
-    async (uid: string) => {
-      if (!supabase) return;
-      if (flushingOfflineRef.current) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      if (!emailVerifiedRef.current && !userRefObj.current?.emailVerified) return;
-
-      const offlineRecord = getOfflineCache(uid);
-      if (!offlineRecord) return;
-
-      flushingOfflineRef.current = true;
-
-      try {
-        const { data: existingRow, error: fetchError } = await supabase
-          .from('workspaces')
-          .select('payload')
-          .eq('user_id', uid)
-          .maybeSingle();
-
-        if (fetchError) throw fetchError;
-
-        let payloadToUpload = sanitizeWorkspacePayload(
-          stateFromPayload(offlineRecord.payload, {
-            drawerOpen: stateRef.current.drawerOpen,
-            tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
-            settingsOpen: stateRef.current.settingsOpen,
-          })
-        );
-
-        const currentUser = userRefObj.current;
-        if (!existingRow && currentUser?.email) {
-          const { error: profileError } = await supabase.from('profiles').upsert(
-            {
-              id: uid,
-              email: currentUser.email.slice(0, 254),
-              display_name: (
-                currentUser.displayName ??
-                currentUser.email.split('@')[0] ??
-                'Operator'
-              ).slice(0, 120),
-              avatar_url: safeHttpsUrl(currentUser.photoURL, 512),
-            },
-            { onConflict: 'id' }
-          );
-          if (profileError) throw profileError;
-        }
-
-        if (existingRow && existingRow.payload && typeof existingRow.payload === 'object') {
-          const remoteHydrated = hydrateWorkspaceFromDoc(
-            existingRow.payload as Record<string, unknown>,
-            {
-              drawerOpen: stateRef.current.drawerOpen,
-              tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
-              settingsOpen: stateRef.current.settingsOpen,
-            }
-          );
-          if (offlineRecord.ownerUid === null) {
-            payloadToUpload = mergeOfflinePayloadWithRemote(
-              remoteHydrated,
-              offlineRecord.payload
-            );
-          }
-        }
-
-        const { error: upsertError } = await supabase.from('workspaces').upsert(
-          {
-            user_id: uid,
-            schema_version: 2,
-            payload: payloadToUpload,
-          },
-          { onConflict: 'user_id' }
-        );
-        if (upsertError) throw upsertError;
-
-        const syncedJson = JSON.stringify(payloadToUpload);
-        lastSyncedJsonRef.current = syncedJson;
-        cloudHydratedRef.current = true;
-
-        const nextState = stateFromPayload(payloadToUpload, {
-          drawerOpen: stateRef.current.drawerOpen,
-          tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
-          settingsOpen: stateRef.current.settingsOpen,
-        });
-        if (JSON.stringify(sanitizeWorkspacePayload(stateRef.current)) !== syncedJson) {
-          applyingRemoteRef.current = true;
-          setState(nextState);
-        }
-        saveLocalWorkspaceMirror(uid, nextState);
-        clearOfflineCache(true);
-        offlineNotifiedRef.current = false;
-        cloudErrorNotifiedRef.current = false;
-        pushToast(
-          `Synced ${offlineRecord.pendingCount} offline update${
-            offlineRecord.pendingCount === 1 ? '' : 's'
-          } online — offline cache cleared`,
-          'success'
-        );
-      } catch (err) {
-        if (!isTransientOfflineError(err)) {
-          console.error('Supabase offline flush failed:', err);
-          if (!cloudErrorNotifiedRef.current) {
-            cloudErrorNotifiedRef.current = true;
-            pushToast(
-              'Cloud sync paused — verify supabase/schema.sql is applied. Changes stay saved locally.',
-              'warning'
-            );
-          }
-        }
-      } finally {
-        flushingOfflineRef.current = false;
-      }
-    },
-    [pushToast]
-  );
-
-  // Track browser online/offline transitions
-  useEffect(() => {
-    const handleOnline = () => {
-      setIsOnline(true);
-      offlineNotifiedRef.current = false;
-      const currentUser = userRefObj.current;
-      if (
-        currentUser?.uid &&
-        (emailVerifiedRef.current || currentUser.emailVerified) &&
-        getOfflineCache(currentUser.uid)
-      ) {
-        void flushOfflineQueue(currentUser.uid);
-      }
-    };
-    const handleOffline = () => {
-      setIsOnline(false);
-      if (!offlineNotifiedRef.current) {
-        offlineNotifiedRef.current = true;
-        pushToast(
-          'Offline mode active — edits are cached locally and will auto-sync when online.',
-          'warning'
-        );
-      }
-    };
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, [flushOfflineQueue, pushToast]);
-
-  // Retry flushing offline cache periodically while online if a previous sync deferred
-  useEffect(() => {
-    if (!authReady || !user || !emailVerified || !isOnline) return;
-    if (!getOfflineCache(user.uid)) return;
-
-    void flushOfflineQueue(user.uid);
-    const interval = window.setInterval(() => {
-      if (getOfflineCache(user.uid) && navigator.onLine) {
-        void flushOfflineQueue(user.uid);
-      }
-    }, 10000);
-    return () => window.clearInterval(interval);
-  }, [authReady, user, emailVerified, isOnline, flushOfflineQueue]);
-
-  // Mirror state locally for fast offline startup
-  useEffect(() => {
-    saveLocalWorkspaceMirror(user?.uid ?? null, state);
-  }, [state, user?.uid]);
-
-  // Real-time Supabase sync & initial hydration for signed-in user's workspace
-  useEffect(() => {
-    if (!authReady) return;
-    if (!user) {
-      cloudHydratedRef.current = false;
-      lastSyncedJsonRef.current = '';
-      if (syncTimerRef.current !== null) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
-      if (prevUidRef.current !== null) {
-        prevUidRef.current = null;
-        applyingRemoteRef.current = true;
-        setState(INITIAL_WORKSPACE_STATE);
-      }
-      return;
-    }
-
-    const uid = user.uid;
-    prevUidRef.current = uid;
-
-    if (!emailVerified || !supabase) {
-      cloudHydratedRef.current = false;
-      const pendingOffline = getOfflineCache(uid);
-      if (pendingOffline) {
-        applyingRemoteRef.current = true;
-        setState(
-          stateFromPayload(pendingOffline.payload, {
-            drawerOpen: stateRef.current.drawerOpen,
-            tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
-            settingsOpen: stateRef.current.settingsOpen,
-          })
-        );
-      } else {
-        const mirrored = readLocalWorkspaceMirror(uid);
-        if (mirrored) {
-          applyingRemoteRef.current = true;
-          setState(mirrored);
-        }
-      }
-      return;
-    }
-
-    const client = supabase;
-    let cancelled = false;
-    cloudHydratedRef.current = false;
-
-    // Immediately hydrate local UI from any pending offline cache or user mirror
-    const pendingOffline = getOfflineCache(uid);
-    if (pendingOffline) {
-      const restored = stateFromPayload(pendingOffline.payload, {
-        drawerOpen: stateRef.current.drawerOpen,
-        tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
-        settingsOpen: stateRef.current.settingsOpen,
-      });
-      applyingRemoteRef.current = true;
-      setState(restored);
-    } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      const mirrored = readLocalWorkspaceMirror(uid);
-      if (mirrored) {
-        applyingRemoteRef.current = true;
-        setState(mirrored);
-      }
-    }
-
-    const applyRemotePayload = (rawPayload: unknown) => {
-      if (cancelled || !rawPayload || typeof rawPayload !== 'object') return;
-      const prev = stateRef.current;
-      const hydrated = hydrateWorkspaceFromDoc(rawPayload as Record<string, unknown>, {
-        drawerOpen: prev.drawerOpen,
-        tunnelVisionOpen: prev.tunnelVisionOpen,
-        settingsOpen: prev.settingsOpen,
-      });
-      const remotePayloadJson = JSON.stringify(sanitizeWorkspacePayload(hydrated));
-      if (remotePayloadJson !== lastSyncedJsonRef.current) {
-        lastSyncedJsonRef.current = remotePayloadJson;
-        applyingRemoteRef.current = true;
-        setState(hydrated);
-      }
-      cloudHydratedRef.current = true;
-      cloudErrorNotifiedRef.current = false;
-    };
-
-    const loadInitial = async () => {
-      try {
-        if (getOfflineCache(uid)) {
-          await flushOfflineQueue(uid);
-          return;
-        }
-
-        const { data: existingRow, error: fetchError } = await client
-          .from('workspaces')
-          .select('payload')
-          .eq('user_id', uid)
-          .maybeSingle();
-
-        if (cancelled) return;
-        if (fetchError) throw fetchError;
-
-        if (!existingRow) {
-          const payload = sanitizeWorkspacePayload(stateRef.current);
-          if (user.email) {
-            const { error: profileError } = await client.from('profiles').upsert(
-              {
-                id: uid,
-                email: user.email.slice(0, 254),
-                display_name: (
-                  user.displayName ??
-                  user.email.split('@')[0] ??
-                  'Operator'
-                ).slice(0, 120),
-                avatar_url: safeHttpsUrl(user.photoURL, 512),
-              },
-              { onConflict: 'id' }
-            );
-            if (profileError) throw profileError;
-          }
-
-          const { error: insertError } = await client.from('workspaces').upsert(
-            {
-              user_id: uid,
-              schema_version: 2,
-              payload,
-            },
-            { onConflict: 'user_id' }
-          );
-          if (insertError) throw insertError;
-
-          if (!cancelled) {
-            lastSyncedJsonRef.current = JSON.stringify(payload);
-            cloudHydratedRef.current = true;
-            clearOfflineCache(true);
-          }
-        } else {
-          applyRemotePayload(existingRow.payload);
-        }
-      } catch (err) {
-        saveOfflineCache(uid, stateRef.current);
-        if (!isTransientOfflineError(err) && !cancelled) {
-          console.error('Supabase initial workspace load failed:', err);
-          if (!cloudErrorNotifiedRef.current) {
-            cloudErrorNotifiedRef.current = true;
-            pushToast(
-              'Cloud sync unavailable — verify supabase/schema.sql is applied. Using local workspace.',
-              'warning'
-            );
-          }
-        }
-      }
-    };
-
-    void loadInitial();
-
-    const channel = client
-      .channel(`heimdal-workspace:${uid}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'workspaces',
-          filter: `user_id=eq.${uid}`,
-        },
-        (change) => {
-          if (cancelled || getOfflineCache(uid)) return;
-          const nextRow = change.new as { payload?: unknown } | null;
-          if (nextRow?.payload) {
-            applyRemotePayload(nextRow.payload);
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      cancelled = true;
-      void client.removeChannel(channel);
-      if (syncTimerRef.current !== null) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
-    };
-  }, [authReady, user, emailVerified, flushOfflineQueue]);
-
-  // Debounced cloud sync when online; immediate offline cache buffering when offline or unhydrated
-  useEffect(() => {
-    if (!authReady) return;
-
-    if (applyingRemoteRef.current) {
-      applyingRemoteRef.current = false;
-      return;
-    }
-
-    const currentUid = user?.uid ?? null;
-    if (syncUidRef.current !== currentUid) {
-      syncUidRef.current = currentUid;
-      return;
-    }
-
-    const payload = sanitizeWorkspacePayload(state);
-    const serialized = JSON.stringify(payload);
-
-    if (!user || !emailVerified || !supabase) {
-      if (serialized !== INITIAL_PAYLOAD_JSON) {
-        saveOfflineCache(user?.uid ?? null, state);
-      }
-      return;
-    }
-
-    if (serialized === lastSyncedJsonRef.current && !getOfflineCache(user.uid)) {
-      return;
-    }
-
-    // Always buffer unconfirmed local changes synchronously so offline tab closes never lose edits
-    saveOfflineCache(user.uid, state);
-
-    if (!isOnline || !cloudHydratedRef.current) {
-      if (!isOnline && !offlineNotifiedRef.current) {
-        offlineNotifiedRef.current = true;
-        pushToast(
-          'Offline — changes stored in offline cache until back online.',
-          'warning'
-        );
-      }
-      return;
-    }
-
-    if (syncTimerRef.current !== null) {
-      window.clearTimeout(syncTimerRef.current);
-    }
-
-    const client = supabase;
-    const uid = user.uid;
-
-    syncTimerRef.current = window.setTimeout(async () => {
-      syncTimerRef.current = null;
-      try {
-        const { error: upsertError } = await client.from('workspaces').upsert(
-          {
-            user_id: uid,
-            schema_version: 2,
-            payload,
-          },
-          { onConflict: 'user_id' }
-        );
-        if (upsertError) throw upsertError;
-
-        lastSyncedJsonRef.current = serialized;
-        clearOfflineCache(true);
-        offlineNotifiedRef.current = false;
-        cloudErrorNotifiedRef.current = false;
-      } catch (err) {
-        saveOfflineCache(uid, stateRef.current);
-        if (isTransientOfflineError(err)) {
-          if (!offlineNotifiedRef.current) {
-            offlineNotifiedRef.current = true;
-            pushToast(
-              'Connection interrupted — edits stored in offline cache for auto-sync.',
-              'warning'
-            );
-          }
-        } else {
-          console.error('Supabase workspace sync failed:', err);
-          if (!cloudErrorNotifiedRef.current) {
-            cloudErrorNotifiedRef.current = true;
-            pushToast(
-              'Could not sync changes to Supabase right now — kept safely in offline cache.',
-              'warning'
-            );
-          }
-        }
-      }
-    }, 650);
-
-    return () => {
-      if (syncTimerRef.current !== null) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
-    };
-  }, [state, authReady, user, emailVerified, isOnline, pushToast]);
-
-  useEffect(() => {
-    if (!timerRunning) return;
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          pushToast('Focus block complete — great deep work session!', 'success');
-          return (state.settings?.pomodoroMinutes || 25) * 60;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [timerRunning, pushToast, state.settings?.pomodoroMinutes]);
-
-  const toggleTimer = useCallback(() => {
-    setTimerRunning((prev) => !prev);
-  }, []);
-
-  const resetTimer = useCallback(
-    (minutes?: number) => {
-      setTimerRunning(false);
-      setSecondsLeft((minutes ?? state.settings.pomodoroMinutes ?? 25) * 60);
-    },
-    [state.settings.pomodoroMinutes]
-  );
+  useWorkspaceSync({
+    user,
+    emailVerified,
+    authReady,
+    state,
+    setState,
+    stateRef,
+    pushToast,
+  });
 
   const setActiveRoute = useCallback((route: DomainRoute) => {
     setState((prev) => ({ ...prev, activeRoute: route }));
   }, []);
 
   const toggleFocusLock = useCallback(() => {
-    setState((prev) => {
-      const next = !prev.focusLockActive;
-      pushToast(
-        next ? 'Focus Lock activated — distractions muted' : 'Focus Lock paused',
-        next ? 'primary' : 'warning'
-      );
-      return { ...prev, focusLockActive: next };
-    });
+    const next = !stateRef.current.focusLockActive;
+    setState((prev) => ({ ...prev, focusLockActive: !prev.focusLockActive }));
+    pushToast(
+      next ? 'Focus Lock activated — distractions muted' : 'Focus Lock paused',
+      next ? 'primary' : 'warning'
+    );
   }, [pushToast]);
 
   const toggleDrawer = useCallback(() => {
@@ -712,23 +242,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const updateSettings = useCallback(
     (partial: Partial<WorkspaceSettings>) => {
-      setState((prev) => {
-        const nextSettings = { ...prev.settings, ...partial };
-        return { ...prev, settings: nextSettings };
-      });
-      if (partial.pomodoroMinutes && !timerRunning) {
-        setSecondsLeft(partial.pomodoroMinutes * 60);
-      }
+      setState((prev) => ({ ...prev, settings: { ...prev.settings, ...partial } }));
       pushToast('Settings updated', 'success');
     },
-    [pushToast, timerRunning]
+    [pushToast]
   );
 
   const resetWorkspace = useCallback(() => {
+    const fresh = createInitialWorkspaceState();
     clearOfflineCache(true);
-    setState(INITIAL_WORKSPACE_STATE);
-    setTimerRunning(false);
-    setSecondsLeft(INITIAL_WORKSPACE_STATE.settings.pomodoroMinutes * 60);
+    setState(fresh);
     pushToast('Workspace reset to default state', 'warning');
   }, [pushToast]);
 
@@ -737,38 +260,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const togglePriorityTask = useCallback((taskId: string) => {
-    setState((prev) => {
-      const target = prev.priorityTasks.find((t) => t.id === taskId);
-      const willComplete = target && !target.completed;
-      const nextHistory =
-        willComplete && target && !prev.workHistory.some((w) => w.title === target.title)
-          ? [
-              {
-                id: `wh-task-${Date.now()}`,
-                title: target.title,
-                domain: (target.tag === 'Physical'
-                  ? 'Wellness'
-                  : target.tag === 'Academic'
-                  ? 'School'
-                  : target.tag === 'Venture'
-                  ? 'Ventures'
-                  : 'Focus') as WorkHistoryEntry['domain'],
-                date: formatTodayShort(),
-                impact: `${target.duration} focus block`,
-                detail: 'Completed from Top Non-Negotiable Priorities.',
-                tier: 'epic' as const,
-              },
-              ...prev.workHistory,
-            ]
-          : prev.workHistory;
-      return {
-        ...prev,
-        priorityTasks: prev.priorityTasks.map((t) =>
-          t.id === taskId ? { ...t, completed: !t.completed } : t
-        ),
-        workHistory: nextHistory,
-      };
-    });
+    setState((prev) => buildTogglePriorityTaskState(prev, taskId));
   }, []);
 
   const addPriorityTask = useCallback(
@@ -776,16 +268,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const trimmed = title.trim();
       if (!trimmed) return;
       const newTask: PriorityTask = {
-        id: `task-${Date.now()}`,
+        id: createId('task'),
         title: trimmed,
         tag,
         duration: duration.trim() || '30m',
         completed: false,
         subtasks: [],
         reminders: [
-          { id: `rem-${Date.now()}-1`, label: '24h ✓', state: 'done' },
-          { id: `rem-${Date.now()}-2`, label: '2h Active', state: 'active' },
-          { id: `rem-${Date.now()}-3`, label: '15m Lock', state: 'upcoming' },
+          { id: createId('rem'), label: '24h ✓', state: 'done' },
+          { id: createId('rem'), label: '2h Active', state: 'active' },
+          { id: createId('rem'), label: '15m Lock', state: 'upcoming' },
         ],
         attachments: [],
         scratchpad: '',
@@ -829,6 +321,56 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [pushToast]
   );
 
+  const deferTaskToWaitlist = useCallback(
+    (taskId: string) => {
+      const target = stateRef.current.priorityTasks.find((t) => t.id === taskId);
+      if (!target) return;
+      setState((prev) => buildDeferredWaitlistState(prev, taskId).nextState);
+      pushToast(`Parked "${target.title}" into Idea Waitlist`, 'primary');
+    },
+    [pushToast]
+  );
+
+  const carryOverToFocus = useCallback(
+    (input: CarryOverInput) => {
+      const trimmed = input.title.trim();
+      if (!trimmed) return;
+      const alreadyExists = stateRef.current.priorityTasks.some(
+        (t) => t.title.toLowerCase() === trimmed.toLowerCase() && !t.completed
+      );
+      setState((prev) => buildCarryOverFocusState(prev, input).nextState);
+      pushToast(
+        alreadyExists
+          ? `"${trimmed}" is already active in Focus Slots`
+          : `Carried over to Focus Slots: "${trimmed}"`,
+        'primary'
+      );
+    },
+    [pushToast]
+  );
+
+  const clearCompletedPriorityTasks = useCallback(() => {
+    const completedCount = stateRef.current.priorityTasks.filter((t) => t.completed).length;
+    if (completedCount === 0) {
+      pushToast('No completed priority tasks to clear', 'primary');
+      return;
+    }
+    setState((prev) => {
+      const remaining = prev.priorityTasks.filter((t) => !t.completed);
+      return {
+        ...prev,
+        priorityTasks: remaining,
+        selectedTaskId: remaining.some((t) => t.id === prev.selectedTaskId)
+          ? prev.selectedTaskId
+          : remaining[0]?.id ?? '',
+      };
+    });
+    pushToast(
+      `Cleared ${completedCount} completed focus task${completedCount === 1 ? '' : 's'}`,
+      'success'
+    );
+  }, [pushToast]);
+
   const toggleSubtask = useCallback((taskId: string, subtaskId: string) => {
     setState((prev) => ({
       ...prev,
@@ -856,7 +398,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               ...t,
               subtasks: [
                 ...t.subtasks,
-                { id: `sub-${Date.now()}`, title: trimmed, completed: false },
+                { id: createId('sub'), title: trimmed, completed: false },
               ],
             }
           : t
@@ -888,7 +430,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 attachments: [
                   ...t.attachments,
                   {
-                    id: `att-${Date.now()}`,
+                    id: createId('att'),
                     name: trimmed,
                     meta: meta.trim() || (type === 'link' ? 'External link' : '120KB'),
                     type,
@@ -949,7 +491,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ...prev,
         academicUnits: [
           ...prev.academicUnits,
-          { ...unit, id: `unit-${Date.now()}`, assignments: [] },
+          { ...unit, id: createId('unit'), assignments: [] },
         ],
       }));
       pushToast(`Added course unit: ${unit.title}`, 'success');
@@ -984,15 +526,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const toggleAssignment = useCallback((unitId: string, assignmentId: string) => {
     setState((prev) => ({
       ...prev,
-      academicUnits: prev.academicUnits.map((u) => {
-        if (u.id !== unitId) return u;
-        return {
-          ...u,
-          assignments: u.assignments.map((a) =>
-            a.id === assignmentId ? { ...a, completed: !a.completed } : a
-          ),
-        };
-      }),
+      academicUnits: prev.academicUnits.map((u) =>
+        u.id === unitId
+          ? {
+              ...u,
+              assignments: u.assignments.map((a) =>
+                a.id === assignmentId ? { ...a, completed: !a.completed } : a
+              ),
+            }
+          : u
+      ),
     }));
   }, []);
 
@@ -1008,7 +551,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 ...u,
                 assignments: [
                   ...u.assignments,
-                  { id: `a-${Date.now()}`, title: trimmed, completed: false },
+                  { id: createId('a'), title: trimmed, completed: false },
                 ],
               }
             : u
@@ -1030,37 +573,72 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }));
   }, []);
 
+  const addAcademicDeliverable = useCallback(
+    (item: Omit<AcademicDeliverable, 'id'>) => {
+      const trimmed = item.title.trim();
+      if (!trimmed) return;
+      setState((prev) => ({
+        ...prev,
+        academicDeliverables: [
+          {
+            ...item,
+            id: createId('deliv'),
+            title: trimmed,
+            unitCode: item.unitCode.trim() || 'General',
+            dueDate: item.dueDate.trim(),
+            notes: item.notes.trim(),
+          },
+          ...prev.academicDeliverables,
+        ],
+      }));
+      const typeLabel =
+        item.type === 'cat' ? 'CAT' : item.type === 'report' ? 'Report' : 'Assignment';
+      pushToast(`Added ${typeLabel}: ${trimmed}`, 'success');
+    },
+    [pushToast]
+  );
+
+  const toggleAcademicDeliverable = useCallback((deliverableId: string) => {
+    setState((prev) => ({
+      ...prev,
+      academicDeliverables: prev.academicDeliverables.map((d) =>
+        d.id === deliverableId ? { ...d, completed: !d.completed } : d
+      ),
+    }));
+  }, []);
+
+  const updateAcademicDeliverable = useCallback(
+    (deliverableId: string, partial: Partial<AcademicDeliverable>) => {
+      setState((prev) => ({
+        ...prev,
+        academicDeliverables: prev.academicDeliverables.map((d) =>
+          d.id === deliverableId ? { ...d, ...partial } : d
+        ),
+      }));
+      pushToast('Deliverable updated', 'primary');
+    },
+    [pushToast]
+  );
+
+  const deleteAcademicDeliverable = useCallback(
+    (deliverableId: string) => {
+      setState((prev) => ({
+        ...prev,
+        academicDeliverables: prev.academicDeliverables.filter((d) => d.id !== deliverableId),
+      }));
+      pushToast('Deliverable removed', 'warning');
+    },
+    [pushToast]
+  );
+
   const toggleStudyBlock = useCallback(
     (blockId: string) => {
-      setState((prev) => {
-        const target = prev.studyBlocks.find((b) => b.id === blockId);
-        const willComplete = target && !target.completed;
-        if (willComplete && target) {
-          pushToast(`Completed ${target.minutes}m block: ${target.title}`, 'success');
-        }
-        const nextHistory =
-          willComplete && target && !prev.workHistory.some((w) => w.title === target.title)
-            ? [
-                {
-                  id: `wh-sb-${Date.now()}`,
-                  title: target.title,
-                  domain: 'School' as const,
-                  date: formatTodayShort(),
-                  impact: `${target.minutes}m micro-block`,
-                  detail: 'Completed low-friction academic sprint block.',
-                  tier: 'rare' as const,
-                },
-                ...prev.workHistory,
-              ]
-            : prev.workHistory;
-        return {
-          ...prev,
-          studyBlocks: prev.studyBlocks.map((b) =>
-            b.id === blockId ? { ...b, completed: !b.completed } : b
-          ),
-          workHistory: nextHistory,
-        };
-      });
+      const target = stateRef.current.studyBlocks.find((b) => b.id === blockId);
+      const willComplete = Boolean(target && !target.completed);
+      setState((prev) => buildToggleStudyBlockState(prev, blockId).nextState);
+      if (willComplete && target) {
+        pushToast(`Completed ${target.minutes}m block: ${target.title}`, 'success');
+      }
     },
     [pushToast]
   );
@@ -1069,14 +647,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (title: string, minutes: number) => {
       const trimmed = title.trim();
       if (!trimmed) return;
+      const mins = Math.max(5, minutes || 25);
       setState((prev) => ({
         ...prev,
         studyBlocks: [
           ...prev.studyBlocks,
-          { id: `sb-${Date.now()}`, title: trimmed, minutes: minutes || 25, completed: false },
+          { id: createId('sb'), title: trimmed, minutes: mins, completed: false },
         ],
       }));
-      pushToast(`Added ${minutes || 25}m study block`, 'primary');
+      pushToast(`Added ${mins}m study block`, 'primary');
     },
     [pushToast]
   );
@@ -1100,7 +679,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (venture: Omit<VentureProduct, 'id'>) => {
       setState((prev) => ({
         ...prev,
-        ventures: [...prev.ventures, { ...venture, id: `v-${Date.now()}` }],
+        ventures: [
+          ...prev.ventures,
+          {
+            ...venture,
+            id: createId('v'),
+            startedAt: venture.startedAt || getTodayDateInput(),
+            tasks: venture.tasks ?? [],
+          },
+        ],
       }));
       pushToast(`Added venture: ${venture.name}`, 'success');
     },
@@ -1129,6 +716,53 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [pushToast]
   );
 
+  const addVentureTask = useCallback(
+    (ventureId: string, title: string) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      setState((prev) => ({
+        ...prev,
+        ventures: prev.ventures.map((v) =>
+          v.id === ventureId
+            ? {
+                ...v,
+                tasks: [...v.tasks, { id: createId('vt'), title: trimmed, completed: false }],
+              }
+            : v
+        ),
+      }));
+      pushToast(`Added venture task: ${trimmed}`, 'primary');
+    },
+    [pushToast]
+  );
+
+  const toggleVentureTask = useCallback((ventureId: string, taskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      ventures: prev.ventures.map((v) =>
+        v.id === ventureId
+          ? {
+              ...v,
+              tasks: v.tasks.map((t) =>
+                t.id === taskId ? { ...t, completed: !t.completed } : t
+              ),
+            }
+          : v
+      ),
+    }));
+  }, []);
+
+  const deleteVentureTask = useCallback((ventureId: string, taskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      ventures: prev.ventures.map((v) =>
+        v.id === ventureId
+          ? { ...v, tasks: v.tasks.filter((t) => t.id !== taskId) }
+          : v
+      ),
+    }));
+  }, []);
+
   const logRelease = useCallback(
     (release: string, venture: string, impact: string) => {
       const trimmed = release.trim();
@@ -1140,7 +774,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ...prev,
         shippedReleases: [
           {
-            id: `rel-${Date.now()}`,
+            id: createId('rel'),
             release: trimmed,
             venture: finalVenture,
             impact: finalImpact,
@@ -1151,7 +785,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ],
         workHistory: [
           {
-            id: `wh-rel-${Date.now()}`,
+            id: createId('wh-rel'),
             title: trimmed,
             domain: 'Ventures',
             date: todayStr,
@@ -1188,7 +822,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (project: Omit<ClientProject, 'id'>) => {
       setState((prev) => ({
         ...prev,
-        clientProjects: [...prev.clientProjects, { ...project, id: `cp-${Date.now()}` }],
+        clientProjects: [...prev.clientProjects, { ...project, id: createId('cp') }],
       }));
       pushToast(`Added project: ${project.title}`, 'success');
     },
@@ -1221,47 +855,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const advanceClientProject = useCallback(
     (projectId: string) => {
-      const stages: PipelineStage[] = ['Discovery', 'In Progress', 'Review', 'Delivered'];
-      setState((prev) => {
-        let deliveredEntry: WorkHistoryEntry | null = null;
-        const nextProjects = prev.clientProjects.map((p) => {
-          if (p.id !== projectId) return p;
-          const idx = stages.indexOf(p.stage);
-          const nextStage = stages[Math.min(stages.length - 1, idx + 1)];
-          const nextStatus =
-            nextStage === 'In Progress'
-              ? '35% complete'
-              : nextStage === 'Review'
-              ? 'Awaiting sign-off'
-              : nextStage === 'Delivered'
-              ? formatTodayShort()
-              : p.statusLabel;
-          pushToast(`${p.title} moved to ${nextStage}`, 'primary');
-          if (nextStage === 'Delivered' && p.stage !== 'Delivered') {
-            deliveredEntry = {
-              id: `wh-cp-${Date.now()}`,
-              title: `${p.title} Delivered`,
-              domain: 'Clients',
-              date: formatTodayShort(),
-              impact: `${p.effortHours}h sprint shipped`,
-              detail: `Completed full client delivery and handoff for ${p.client}.`,
-              tier: 'legendary',
-            };
-          }
-          return {
-            ...p,
-            stage: nextStage,
-            progress: nextStage === 'In Progress' ? p.progress ?? 35 : nextStage === 'Review' ? 95 : 100,
-            statusLabel: nextStatus,
-            signedOff: nextStage === 'Delivered' ? true : p.signedOff,
-          };
-        });
-        return {
-          ...prev,
-          clientProjects: nextProjects,
-          workHistory: deliveredEntry ? [deliveredEntry, ...prev.workHistory] : prev.workHistory,
-        };
-      });
+      const preview = buildAdvanceClientProjectState(stateRef.current, projectId);
+      setState((prev) => buildAdvanceClientProjectState(prev, projectId).nextState);
+      if (preview.movedTitle && preview.nextStage) {
+        pushToast(`${preview.movedTitle} moved to ${preview.nextStage}`, 'primary');
+      }
     },
     [pushToast]
   );
@@ -1274,7 +872,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           action === 'add-on-scoped' && target
             ? [
                 {
-                  id: `wh-sc-${Date.now()}`,
+                  id: createId('wh-sc'),
                   title: `Protected Sprint Scope: ${target.title}`,
                   domain: 'Clients' as const,
                   date: formatTodayShort(),
@@ -1313,7 +911,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         scopeCreepItems: [
           ...prev.scopeCreepItems,
           {
-            id: `sc-${Date.now()}`,
+            id: createId('sc'),
             title: trimmed,
             client: client.trim() || prev.clientProjects[0]?.client || 'General Client',
             hours: hours || 3,
@@ -1342,31 +940,170 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }));
   }, []);
 
-  // Personal Wellness CRUD
-  const logCravingResisted = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      cravingsBeaten: prev.cravingsBeaten + 1,
-      habitTriggers: [
-        {
-          id: `ht-${Date.now()}`,
-          title: 'Mid-sprint urge logged & redirected',
-          replacement: 'Replaced with deep breath + 250ml water',
-          badgeText: 'Resisted',
-          tone: 'success',
-        },
-        ...prev.habitTriggers.slice(0, 4),
-      ],
-    }));
-    pushToast('Craving resisted! Streak reinforced (+1)', 'success');
-  }, [pushToast]);
+  // Personal Wellness & Habit Tracker CRUD
+  const addHabit = useCallback(
+    (input: {
+      name: string;
+      kind: HabitKind;
+      targetLabel?: string;
+      tone?: HabitItem['tone'];
+    }) => {
+      const trimmed = input.name.trim();
+      if (!trimmed) return;
+      const newHabit: HabitItem = {
+        id: createId('hab'),
+        name: trimmed,
+        kind: input.kind,
+        streakDays: 0,
+        bestStreakDays: 0,
+        winsCount: 0,
+        cravingsResisted: 0,
+        lastCheckedDate: '',
+        targetLabel: input.targetLabel?.trim() || undefined,
+        tone: input.tone ?? (input.kind === 'quit' ? 'success' : 'primary'),
+      };
+      setState((prev) => ({
+        ...prev,
+        habits: [newHabit, ...prev.habits],
+      }));
+      pushToast(`Habit added: ${trimmed}`, 'success');
+    },
+    [pushToast]
+  );
+
+  const updateHabit = useCallback(
+    (habitId: string, partial: Partial<HabitItem>) => {
+      setState((prev) => ({
+        ...prev,
+        habits: prev.habits.map((h) => {
+          if (h.id !== habitId) return h;
+          const nextStreak =
+            typeof partial.streakDays === 'number'
+              ? Math.max(0, Math.round(partial.streakDays))
+              : h.streakDays;
+          const nextBest = Math.max(
+            nextStreak,
+            typeof partial.bestStreakDays === 'number'
+              ? Math.max(0, Math.round(partial.bestStreakDays))
+              : h.bestStreakDays
+          );
+          return {
+            ...h,
+            ...partial,
+            streakDays: nextStreak,
+            bestStreakDays: nextBest,
+            winsCount:
+              typeof partial.winsCount === 'number'
+                ? Math.max(0, Math.round(partial.winsCount))
+                : h.winsCount,
+            cravingsResisted:
+              typeof partial.cravingsResisted === 'number'
+                ? Math.max(0, Math.round(partial.cravingsResisted))
+                : h.cravingsResisted,
+          };
+        }),
+      }));
+      pushToast('Habit updated', 'primary');
+    },
+    [pushToast]
+  );
+
+  const deleteHabit = useCallback(
+    (habitId: string) => {
+      setState((prev) => ({
+        ...prev,
+        habits: prev.habits.filter((h) => h.id !== habitId),
+      }));
+      pushToast('Habit removed', 'warning');
+    },
+    [pushToast]
+  );
+
+  const logHabitWin = useCallback(
+    (habitId: string) => {
+      const today = getTodayDateInput();
+      let habitLabel = 'Habit';
+      let nextStreakVal = 0;
+      setState((prev) => ({
+        ...prev,
+        habits: prev.habits.map((h) => {
+          if (h.id !== habitId) return h;
+          habitLabel = h.name;
+          const alreadyCheckedToday = h.lastCheckedDate === today;
+          const nextStreak = alreadyCheckedToday ? h.streakDays : h.streakDays + 1;
+          nextStreakVal = nextStreak;
+          return {
+            ...h,
+            streakDays: nextStreak,
+            bestStreakDays: Math.max(h.bestStreakDays, nextStreak),
+            winsCount: h.winsCount + 1,
+            lastCheckedDate: today,
+          };
+        }),
+      }));
+      pushToast(`${habitLabel}: win logged (${nextStreakVal}d streak)`, 'success');
+    },
+    [pushToast]
+  );
+
+  const logHabitCravingResisted = useCallback(
+    (habitId: string) => {
+      let habitLabel = 'Habit';
+      setState((prev) => {
+        const target = prev.habits.find((h) => h.id === habitId);
+        if (target) habitLabel = target.name;
+        return {
+          ...prev,
+          habits: prev.habits.map((h) =>
+            h.id === habitId
+              ? {
+                  ...h,
+                  cravingsResisted: h.cravingsResisted + 1,
+                  winsCount: h.winsCount + 1,
+                }
+              : h
+          ),
+          habitTriggers: [
+            {
+              id: createId('ht'),
+              title: `${habitLabel} urge resisted`,
+              replacement: 'Redirected urge into positive action',
+              badgeText: 'Craving Beaten',
+              tone: 'success',
+              habitName: habitLabel,
+            },
+            ...prev.habitTriggers.slice(0, 29),
+          ],
+        };
+      });
+      pushToast(`${habitLabel}: craving resisted (+1 win)`, 'success');
+    },
+    [pushToast]
+  );
+
+  const resetHabitStreak = useCallback(
+    (habitId: string) => {
+      setState((prev) => ({
+        ...prev,
+        habits: prev.habits.map((h) =>
+          h.id === habitId
+            ? {
+                ...h,
+                streakDays: 0,
+                lastCheckedDate: '',
+              }
+            : h
+        ),
+      }));
+      pushToast('Habit streak reset (best streak preserved)', 'warning');
+    },
+    [pushToast]
+  );
 
   const updateStreaks = useCallback(
     (partial: {
-      smokeFreeDays?: number;
       gymRunStreakDays?: number;
       academicsStreakDays?: number;
-      cravingsBeaten?: number;
     }) => {
       setState((prev) => ({
         ...prev,
@@ -1428,7 +1165,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         lifts: [
           ...prev.lifts,
           {
-            id: `lift-${Date.now()}`,
+            id: createId('lift'),
             name: trimmed,
             weightLb: weightLb || 135,
             reps: reps || 5,
@@ -1457,18 +1194,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const addHabitTrigger = useCallback(
-    (title: string, replacement: string, badgeText: string) => {
+    (title: string, replacement: string, badgeText: string, habitName?: string) => {
       const trimmed = title.trim();
       if (!trimmed) return;
       setState((prev) => ({
         ...prev,
         habitTriggers: [
           {
-            id: `ht-${Date.now()}`,
+            id: createId('ht'),
             title: trimmed,
             replacement: replacement.trim() || 'Redirected cleanly',
             badgeText: badgeText.trim() || 'Resisted',
             tone: 'success',
+            habitName: habitName?.trim() || undefined,
           },
           ...prev.habitTriggers,
         ],
@@ -1488,39 +1226,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Waitlist CRUD
   const promoteIdeaToFocusSlot = useCallback(
     (ideaId: string) => {
-      setState((prev) => {
-        const idea = prev.waitlistIdeas.find((i) => i.id === ideaId);
-        if (!idea) return prev;
-        const alreadyTask = prev.priorityTasks.some((t) => t.title === idea.title);
-        const newTask: PriorityTask = {
-          id: `task-promoted-${Date.now()}`,
-          title: idea.title,
-          tag: 'Deep Focus',
-          duration: '30m',
-          completed: false,
-          subtasks: [
-            { id: `sub-p-${Date.now()}`, title: 'Scope MVP acceptance criteria', completed: false },
-          ],
-          reminders: [
-            { id: `rem-p-1`, label: '24h ✓', state: 'done' },
-            { id: `rem-p-2`, label: '2h Active', state: 'active' },
-            { id: `rem-p-3`, label: '15m Lock', state: 'upcoming' },
-          ],
-          attachments: [],
-          scratchpad: `Promoted from Idea Waitlist (${idea.domain}).`,
-        };
-        return {
-          ...prev,
-          waitlistIdeas: prev.waitlistIdeas.map((i) =>
-            i.id === ideaId ? { ...i, promoted: true } : i
-          ),
-          parkedIdeaCount: Math.max(0, prev.parkedIdeaCount - 1),
-          priorityTasks: alreadyTask
-            ? prev.priorityTasks
-            : [newTask, ...prev.priorityTasks],
-          selectedTaskId: alreadyTask ? prev.selectedTaskId : newTask.id,
-        };
-      });
+      setState((prev) => buildPromoteIdeaState(prev, ideaId));
       pushToast('Idea promoted to Active Focus Slot', 'primary');
     },
     [pushToast]
@@ -1546,7 +1252,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const resolvedQuadrant: WaitlistIdea['quadrant'] =
         quadrant ?? (impact === 'High Impact' && effort === 'Low Effort' ? 'quick-win' : 'queue');
       const newIdea: WaitlistIdea = {
-        id: `idea-${Date.now()}`,
+        id: createId('idea'),
         title: trimmed,
         domain,
         summary: `${domain} · Parked via Waitlist`,
@@ -1555,12 +1261,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         effort,
         roiScore: roi,
         statusBadge,
+        promoted: false,
       };
-      setState((prev) => ({
-        ...prev,
-        waitlistIdeas: [newIdea, ...prev.waitlistIdeas],
-        parkedIdeaCount: prev.parkedIdeaCount + 1,
-      }));
+      setState((prev) => {
+        const nextIdeas = [newIdea, ...prev.waitlistIdeas];
+        return {
+          ...prev,
+          waitlistIdeas: nextIdeas,
+          parkedIdeaCount: countUnpromotedIdeas(nextIdeas),
+        };
+      });
       pushToast(`Parked to Idea Waitlist: "${trimmed}"`, 'primary');
     },
     [pushToast]
@@ -1568,10 +1278,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const updateWaitlistIdea = useCallback(
     (ideaId: string, partial: Partial<WaitlistIdea>) => {
-      setState((prev) => ({
-        ...prev,
-        waitlistIdeas: prev.waitlistIdeas.map((i) => (i.id === ideaId ? { ...i, ...partial } : i)),
-      }));
+      setState((prev) => {
+        const nextIdeas = prev.waitlistIdeas.map((i) =>
+          i.id === ideaId ? { ...i, ...partial } : i
+        );
+        return {
+          ...prev,
+          waitlistIdeas: nextIdeas,
+          parkedIdeaCount: countUnpromotedIdeas(nextIdeas),
+        };
+      });
       pushToast('Idea updated', 'primary');
     },
     [pushToast]
@@ -1579,11 +1295,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const deleteWaitlistIdea = useCallback(
     (ideaId: string) => {
-      setState((prev) => ({
-        ...prev,
-        waitlistIdeas: prev.waitlistIdeas.filter((i) => i.id !== ideaId),
-        parkedIdeaCount: Math.max(0, prev.parkedIdeaCount - 1),
-      }));
+      setState((prev) => {
+        const nextIdeas = prev.waitlistIdeas.filter((i) => i.id !== ideaId);
+        return {
+          ...prev,
+          waitlistIdeas: nextIdeas,
+          parkedIdeaCount: countUnpromotedIdeas(nextIdeas),
+        };
+      });
       pushToast('Idea removed from waitlist', 'warning');
     },
     [pushToast]
@@ -1604,7 +1323,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ...prev,
         workHistory: [
           {
-            id: `wh-custom-${Date.now()}`,
+            id: createId('wh'),
             title: trimmed,
             domain,
             date: formatTodayShort(),
@@ -1646,29 +1365,22 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (input: string) => {
       const trimmed = input.trim();
       if (!trimmed) return;
-      if (state.activeRoute === 'school') {
+      const route = stateRef.current.activeRoute;
+      if (route === 'school') {
         addStudyBlock(trimmed, 25);
-      } else if (state.activeRoute === 'clients') {
+      } else if (route === 'clients') {
         addScopeCreep(trimmed, stateRef.current.clientProjects[0]?.client || 'General Client', 2);
-      } else if (state.activeRoute === 'ventures') {
+      } else if (route === 'ventures') {
         logRelease(trimmed, stateRef.current.ventures[0]?.name || 'General Venture', '+1 milestone');
-      } else if (state.activeRoute === 'wellness') {
+      } else if (route === 'wellness') {
         addHabitTrigger(trimmed, 'Logged via Quick Capture', 'Logged');
-      } else if (state.activeRoute === 'history') {
+      } else if (route === 'history') {
         logMilestone(trimmed, 'Focus', 'Milestone Verified', 'Logged via Quick Capture.', 'epic');
       } else {
         addWaitlistIdea(trimmed, 'General', 'High Impact', 'Low Effort');
       }
     },
-    [
-      state.activeRoute,
-      addStudyBlock,
-      addScopeCreep,
-      logRelease,
-      addHabitTrigger,
-      addWaitlistIdea,
-      logMilestone,
-    ]
+    [addStudyBlock, addScopeCreep, logRelease, addHabitTrigger, addWaitlistIdea, logMilestone]
   );
 
   const acknowledgeNotification = useCallback((id: string) => {
@@ -1703,93 +1415,217 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [state.clientProjects]
   );
 
-  const totalActiveUsers = useMemo(
-    () => state.ventures.reduce((sum, v) => sum + v.activeUsers, 0),
+  const longestVentureDaysActive = useMemo(
+    () =>
+      state.ventures.reduce(
+        (maxDays, v) => Math.max(maxDays, computeVentureDaysActive(v.startedAt)),
+        0
+      ),
     [state.ventures]
   );
 
-  return (
-    <WorkspaceContext.Provider
-      value={{
-        state,
-        setActiveRoute,
-        toggleFocusLock,
-        toggleDrawer,
-        setTunnelVisionOpen,
-        setSettingsOpen,
-        updateSettings,
-        resetWorkspace,
-        selectTask,
-        togglePriorityTask,
-        addPriorityTask,
-        updatePriorityTask,
-        deletePriorityTask,
-        toggleSubtask,
-        addSubtask,
-        deleteSubtask,
-        addAttachment,
-        deleteAttachment,
-        cycleReminderState,
-        updateScratchpad,
-        addAcademicUnit,
-        updateAcademicUnit,
-        deleteAcademicUnit,
-        toggleAssignment,
-        addAssignment,
-        deleteAssignment,
-        toggleStudyBlock,
-        addStudyBlock,
-        updateStudyBlock,
-        deleteStudyBlock,
-        addVenture,
-        updateVenture,
-        deleteVenture,
-        logRelease,
-        updateRelease,
-        deleteRelease,
-        addClientProject,
-        updateClientProject,
-        deleteClientProject,
-        advanceClientProject,
-        resolveScopeCreep,
-        addScopeCreep,
-        updateScopeCreep,
-        deleteScopeCreep,
-        logCravingResisted,
-        updateStreaks,
-        toggleTrainingDay,
-        updateTrainingDay,
-        incrementLiftWeight,
-        addLift,
-        updateLift,
-        deleteLift,
-        addHabitTrigger,
-        deleteHabitTrigger,
-        promoteIdeaToFocusSlot,
-        addWaitlistIdea,
-        updateWaitlistIdea,
-        deleteWaitlistIdea,
-        handleQuickCapture,
-        acknowledgeNotification,
-        logMilestone,
-        updateWorkHistoryEntry,
-        deleteWorkHistoryEntry,
-        secondsLeft,
-        timerRunning,
-        toggleTimer,
-        resetTimer,
-        lockedProjectProgress,
-        pendingScopeCount,
-        pendingScopeHours,
-        activePipelineHours,
-        totalActiveUsers,
-        toasts,
-        pushToast,
-      }}
-    >
-      {children}
-    </WorkspaceContext.Provider>
+  const totalVentureTasksCount = useMemo(
+    () => state.ventures.reduce((sum, v) => sum + v.tasks.length, 0),
+    [state.ventures]
   );
+
+  const totalVentureTasksDone = useMemo(
+    () =>
+      state.ventures.reduce(
+        (sum, v) => sum + v.tasks.filter((t) => t.completed).length,
+        0
+      ),
+    [state.ventures]
+  );
+
+  const value = useMemo<WorkspaceContextValue>(
+    () => ({
+      state,
+      setActiveRoute,
+      toggleFocusLock,
+      toggleDrawer,
+      setTunnelVisionOpen,
+      setSettingsOpen,
+      commandPaletteOpen,
+      setCommandPaletteOpen,
+      weeklyReviewOpen,
+      setWeeklyReviewOpen,
+      updateSettings,
+      resetWorkspace,
+      selectTask,
+      togglePriorityTask,
+      addPriorityTask,
+      updatePriorityTask,
+      deletePriorityTask,
+      deferTaskToWaitlist,
+      carryOverToFocus,
+      clearCompletedPriorityTasks,
+      toggleSubtask,
+      addSubtask,
+      deleteSubtask,
+      addAttachment,
+      deleteAttachment,
+      cycleReminderState,
+      updateScratchpad,
+      addAcademicUnit,
+      updateAcademicUnit,
+      deleteAcademicUnit,
+      toggleAssignment,
+      addAssignment,
+      deleteAssignment,
+      addAcademicDeliverable,
+      toggleAcademicDeliverable,
+      updateAcademicDeliverable,
+      deleteAcademicDeliverable,
+      toggleStudyBlock,
+      addStudyBlock,
+      updateStudyBlock,
+      deleteStudyBlock,
+      addVenture,
+      updateVenture,
+      deleteVenture,
+      addVentureTask,
+      toggleVentureTask,
+      deleteVentureTask,
+      logRelease,
+      updateRelease,
+      deleteRelease,
+      addClientProject,
+      updateClientProject,
+      deleteClientProject,
+      advanceClientProject,
+      resolveScopeCreep,
+      addScopeCreep,
+      updateScopeCreep,
+      deleteScopeCreep,
+      addHabit,
+      updateHabit,
+      deleteHabit,
+      logHabitWin,
+      logHabitCravingResisted,
+      resetHabitStreak,
+      updateStreaks,
+      toggleTrainingDay,
+      updateTrainingDay,
+      incrementLiftWeight,
+      addLift,
+      updateLift,
+      deleteLift,
+      addHabitTrigger,
+      deleteHabitTrigger,
+      promoteIdeaToFocusSlot,
+      addWaitlistIdea,
+      updateWaitlistIdea,
+      deleteWaitlistIdea,
+      handleQuickCapture,
+      acknowledgeNotification,
+      logMilestone,
+      updateWorkHistoryEntry,
+      deleteWorkHistoryEntry,
+      lockedProjectProgress,
+      pendingScopeCount,
+      pendingScopeHours,
+      activePipelineHours,
+      longestVentureDaysActive,
+      totalVentureTasksDone,
+      totalVentureTasksCount,
+      toasts,
+      pushToast,
+    }),
+    [
+      state,
+      setActiveRoute,
+      toggleFocusLock,
+      toggleDrawer,
+      setTunnelVisionOpen,
+      setSettingsOpen,
+      commandPaletteOpen,
+      weeklyReviewOpen,
+      updateSettings,
+      resetWorkspace,
+      selectTask,
+      togglePriorityTask,
+      addPriorityTask,
+      updatePriorityTask,
+      deletePriorityTask,
+      deferTaskToWaitlist,
+      carryOverToFocus,
+      clearCompletedPriorityTasks,
+      toggleSubtask,
+      addSubtask,
+      deleteSubtask,
+      addAttachment,
+      deleteAttachment,
+      cycleReminderState,
+      updateScratchpad,
+      addAcademicUnit,
+      updateAcademicUnit,
+      deleteAcademicUnit,
+      toggleAssignment,
+      addAssignment,
+      deleteAssignment,
+      addAcademicDeliverable,
+      toggleAcademicDeliverable,
+      updateAcademicDeliverable,
+      deleteAcademicDeliverable,
+      toggleStudyBlock,
+      addStudyBlock,
+      updateStudyBlock,
+      deleteStudyBlock,
+      addVenture,
+      updateVenture,
+      deleteVenture,
+      addVentureTask,
+      toggleVentureTask,
+      deleteVentureTask,
+      logRelease,
+      updateRelease,
+      deleteRelease,
+      addClientProject,
+      updateClientProject,
+      deleteClientProject,
+      advanceClientProject,
+      resolveScopeCreep,
+      addScopeCreep,
+      updateScopeCreep,
+      deleteScopeCreep,
+      addHabit,
+      updateHabit,
+      deleteHabit,
+      logHabitWin,
+      logHabitCravingResisted,
+      resetHabitStreak,
+      updateStreaks,
+      toggleTrainingDay,
+      updateTrainingDay,
+      incrementLiftWeight,
+      addLift,
+      updateLift,
+      deleteLift,
+      addHabitTrigger,
+      deleteHabitTrigger,
+      promoteIdeaToFocusSlot,
+      addWaitlistIdea,
+      updateWaitlistIdea,
+      deleteWaitlistIdea,
+      handleQuickCapture,
+      acknowledgeNotification,
+      logMilestone,
+      updateWorkHistoryEntry,
+      deleteWorkHistoryEntry,
+      lockedProjectProgress,
+      pendingScopeCount,
+      pendingScopeHours,
+      activePipelineHours,
+      longestVentureDaysActive,
+      totalVentureTasksDone,
+      totalVentureTasksCount,
+      toasts,
+      pushToast,
+    ]
+  );
+
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 };
 
 export function useWorkspace() {

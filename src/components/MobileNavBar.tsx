@@ -15,6 +15,9 @@ import {
   LogIn,
   LogOut,
   CalendarClock,
+  CalendarRange,
+  Command,
+  LucideIcon,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
@@ -29,6 +32,8 @@ export const MobileNavBar: React.FC = () => {
     toggleFocusLock,
     setTunnelVisionOpen,
     setSettingsOpen,
+    setCommandPaletteOpen,
+    setWeeklyReviewOpen,
     pendingScopeCount,
   } = useWorkspace();
 
@@ -48,7 +53,7 @@ export const MobileNavBar: React.FC = () => {
   const primaryTabs: {
     id: DomainRoute;
     label: string;
-    icon: React.FC<{ className?: string }>;
+    icon: LucideIcon;
     alert?: boolean;
   }[] = [
     { id: 'command-center', label: 'Focus', icon: LayoutDashboard },
@@ -61,12 +66,12 @@ export const MobileNavBar: React.FC = () => {
     id: DomainRoute;
     label: string;
     meta: string;
-    icon: React.FC<{ className?: string }>;
+    icon: LucideIcon;
   }[] = [
     {
       id: 'wellness',
       label: 'Personal Wellness',
-      meta: `${state.smokeFreeDays}d smoke-free`,
+      meta: `${state.habits.length} habits · ${state.gymRunStreakDays}d streak`,
       icon: Dumbbell,
     },
     {
@@ -193,6 +198,28 @@ export const MobileNavBar: React.FC = () => {
 
             {/* Quick Actions */}
             <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setCommandPaletteOpen(true);
+                }}
+                className="min-h-[46px] px-3 rounded-lg bg-primary-container border border-primary/40 text-primary font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Command className="w-4 h-4" />
+                <span>Quick Capture</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setWeeklyReviewOpen(true);
+                }}
+                className="min-h-[46px] px-3 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <CalendarRange className="w-4 h-4 text-primary" />
+                <span>Weekly Review</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {

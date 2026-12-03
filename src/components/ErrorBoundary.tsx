@@ -1,23 +1,27 @@
 import React from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { AlertTriangle, RotateCcw, RefreshCw } from 'lucide-react';
+
+interface ErrorBoundaryProps {
+  children: React.ReactNode;
+  variant?: 'page' | 'view';
+  title?: string;
+  onReset?: () => void;
+}
 
 interface ErrorBoundaryState {
   hasError: boolean;
   message: string;
 }
 
-export class ErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  ErrorBoundaryState
-> {
-  constructor(props: { children: React.ReactNode }) {
+export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false, message: '' };
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     let readable =
-      'Heimdal encountered an unexpected error while rendering your workspace. Please reload to continue.';
+      'Heimdal encountered an unexpected error while rendering this section. You can retry without losing local changes.';
     try {
       const parsed = JSON.parse(error.message) as { error?: string };
       if (parsed && typeof parsed.error === 'string') {
@@ -29,8 +33,60 @@ export class ErrorBoundary extends React.Component<
     return { hasError: true, message: readable };
   }
 
+  private handleReset = () => {
+    this.setState({ hasError: false, message: '' });
+    this.props.onReset?.();
+  };
+
   render() {
     if (this.state.hasError) {
+      const isView = this.props.variant === 'view';
+      if (isView) {
+        return (
+          <div
+            role="alert"
+            className="flex-1 min-w-0 p-4 sm:p-6 flex items-center justify-center"
+          >
+            <div className="w-full max-w-md bg-[#0B1533] border border-warning/45 rounded-md p-5 flex flex-col gap-3.5 shadow-xl">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-md bg-warning-container border border-warning/40 flex items-center justify-center text-warning shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-headline text-headline-md text-on-surface truncate">
+                    {this.props.title ?? 'Section Interrupted'}
+                  </h2>
+                  <p className="text-body-sm text-on-surface-variant">
+                    Your workspace state remains safely saved.
+                  </p>
+                </div>
+              </div>
+              <p className="text-body-sm text-on-surface-variant bg-surface-container-low border border-outline-variant rounded p-3">
+                {this.state.message}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={this.handleReset}
+                  className="flex-1 min-h-[40px] rounded bg-primary text-on-primary font-label text-label-sm inline-flex items-center justify-center gap-2 hover:bg-on-primary-container cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Retry Section</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="min-h-[40px] px-3 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reload</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
       return (
         <div className="min-h-screen w-full bg-[#040816] text-on-surface flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#0B1533] border border-warning/45 rounded-lg p-6 flex flex-col gap-4 shadow-2xl">

@@ -1,20 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Flame,
-  Clock,
+  Calendar,
   Zap,
-  Play,
-  Pause,
-  RotateCcw,
   Bell,
   PanelRightClose,
   PanelRightOpen,
   Check,
   Settings,
-  Box,
   LogOut,
   LogIn,
   AlarmClock,
+  CalendarRange,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
@@ -27,16 +24,14 @@ export const TopBar: React.FC = () => {
     setActiveRoute,
     toggleDrawer,
     handleQuickCapture,
-    secondsLeft,
-    timerRunning,
-    toggleTimer,
-    resetTimer,
     pendingScopeCount,
     pendingScopeHours,
     activePipelineHours,
-    totalActiveUsers,
+    longestVentureDaysActive,
     acknowledgeNotification,
     setSettingsOpen,
+    setCommandPaletteOpen,
+    setWeeklyReviewOpen,
   } = useWorkspace();
 
   const { user, signOutUser, exitGuestMode, authLoading } = useAuth();
@@ -46,20 +41,8 @@ export const TopBar: React.FC = () => {
   const [captureValue, setCaptureValue] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        inputRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -74,18 +57,13 @@ export const TopBar: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const formatTime = (secs: number) => {
-    const mins = String(Math.floor(secs / 60)).padStart(2, '0');
-    const rem = String(secs % 60).padStart(2, '0');
-    return `${mins}:${rem}`;
-  };
 
   const placeholderByRoute: Record<typeof state.activeRoute, string> = {
     'command-center': 'Capture task or dump idea to waitlist...',
     school: 'Capture assignment or study block...',
     ventures: 'Log venture experiment or KPI...',
     clients: 'Log client deliverable or scope request...',
-    wellness: 'Log lift, run, or craving resisted...',
+    wellness: 'Log lift, habit win, or trigger resisted...',
     waitlist: 'Dump raw idea to waitlist without breaking focus...',
     history: 'Log achievement, milestone, or completed win...',
     'calendar-tasks': 'Set quick 15m platform alarm label...',
@@ -113,6 +91,7 @@ export const TopBar: React.FC = () => {
   const warningUnit =
     state.academicUnits.find((u) => u.tone === 'warning') ?? state.academicUnits[0];
   const completedSessions = state.trainingDays.filter((d) => d.completed).length;
+  const totalHabitWins = state.habits.reduce((sum, h) => sum + h.winsCount, 0);
 
   const notifications = [
     ...(warningUnit
@@ -148,9 +127,11 @@ export const TopBar: React.FC = () => {
       {/* Left: Mobile Brand + Date & Contextual Telemetry */}
       <div className="flex flex-wrap items-center gap-2.5 min-w-0">
         <span className="inline-flex lg:hidden items-center gap-1.5 font-headline text-title-sm text-on-surface whitespace-nowrap">
-          <span className="w-6 h-6 rounded bg-primary-container border border-primary/40 inline-flex items-center justify-center text-primary">
-            <Box className="w-3.5 h-3.5" />
-          </span>
+          <img
+            src={`${import.meta.env.BASE_URL}assets/aistudio/image_c2112653.png`}
+            alt="Brand logo"
+            className="w-7 h-7 rounded object-cover border border-primary/40 shrink-0"
+          />
           <span>Heimdal</span>
         </span>
         <span className="hidden sm:inline-block font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
@@ -169,7 +150,7 @@ export const TopBar: React.FC = () => {
             </span>
             {leadUnit && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-warning-container text-on-warning-container border border-warning/30 font-mono text-mono-sm tabular-nums whitespace-nowrap">
-                <Clock className="w-3.5 h-3.5" />
+                <Calendar className="w-3.5 h-3.5" />
                 <span>
                   {leadUnit.code.split(' · ')[0]} · {leadUnit.dueLabel}
                 </span>
@@ -191,7 +172,7 @@ export const TopBar: React.FC = () => {
             </span>
             {leadUnit && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-warning-container text-on-warning-container border border-warning/30 font-mono text-mono-sm tabular-nums whitespace-nowrap">
-                <Clock className="w-3.5 h-3.5" />
+                <Calendar className="w-3.5 h-3.5" />
                 <span>
                   {leadUnit.code.split(' · ')[0]} · {leadUnit.dueLabel}
                 </span>
@@ -202,7 +183,7 @@ export const TopBar: React.FC = () => {
 
         {state.activeRoute === 'ventures' && (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-success-container text-on-success-container border border-success/30 font-mono text-mono-sm tabular-nums whitespace-nowrap">
-            {totalActiveUsers} Active Users
+            {state.ventures.length} {state.ventures.length === 1 ? 'Venture' : 'Ventures'}
           </span>
         )}
 
@@ -215,7 +196,7 @@ export const TopBar: React.FC = () => {
         {state.activeRoute === 'wellness' && (
           <>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-success-container text-on-success-container border border-success/30 font-mono text-mono-sm tabular-nums whitespace-nowrap">
-              {state.smokeFreeDays}d Smoke-Free
+              {state.habits.length} {state.habits.length === 1 ? 'Habit' : 'Habits'} · {totalHabitWins} Wins
             </span>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-primary-container text-on-primary-container border border-primary/30 font-mono text-mono-sm tabular-nums whitespace-nowrap">
               {completedSessions}/{state.trainingDays.length} Weekly Sessions
@@ -250,30 +231,35 @@ export const TopBar: React.FC = () => {
         )}
       </div>
 
-      {/* Center: Global Quick-Capture Bar */}
-      <div className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:max-w-md">
+      {/* Center: Global Quick-Capture Bar (wraps below on < xl so lg 1024px sidebar view stays uncrowded) */}
+      <div className="order-3 xl:order-2 w-full xl:w-auto xl:flex-1 xl:min-w-[240px] xl:max-w-md">
         <form onSubmit={onSubmitCapture} className="relative flex items-center">
           <Zap
             className="w-4 h-4 text-on-surface-variant absolute left-3 pointer-events-none"
             aria-hidden="true"
           />
           <input
-            ref={inputRef}
             type="text"
             value={captureValue}
             onChange={(e) => setCaptureValue(e.target.value)}
             placeholder={placeholderByRoute[state.activeRoute]}
             aria-label="Global quick capture"
-            className="w-full min-h-[40px] lg:min-h-0 bg-surface-container border border-outline-variant rounded pl-9 pr-3 sm:pr-16 py-2 lg:py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors"
+            className="w-full min-h-[40px] lg:min-h-0 bg-surface-container border border-outline-variant rounded pl-9 pr-20 py-2 lg:py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors"
           />
-          <kbd className="hidden sm:inline-block absolute right-2.5 px-1.5 py-0.5 rounded-sm bg-surface-container-highest border border-outline-variant font-mono text-mono-sm text-on-surface-variant">
+          <button
+            type="button"
+            onClick={() => setCommandPaletteOpen(true)}
+            title="Open Command Palette & Multi-Module Capture (Ctrl/Cmd+K)"
+            aria-label="Open Command Palette"
+            className="absolute right-2 px-1.5 py-0.5 rounded-sm bg-surface-container-highest border border-outline-variant hover:border-primary/60 hover:text-primary font-mono text-mono-sm text-on-surface-variant cursor-pointer transition-colors whitespace-nowrap"
+          >
             Ctrl+K
-          </kbd>
+          </button>
         </form>
       </div>
 
-      {/* Right: Contextual Telemetry + Pomodoro + Notifications + Drawer Toggle */}
-      <div className="order-2 lg:order-3 flex items-center gap-2 sm:gap-3 ml-auto lg:ml-0">
+      {/* Right: Contextual Telemetry + Actions + Notifications + Drawer Toggle */}
+      <div className="order-2 xl:order-3 flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 ml-auto xl:ml-0 shrink-0">
         {state.activeRoute === 'clients' && (
           <span className="hidden md:inline-block font-mono text-mono-sm text-primary tabular-nums whitespace-nowrap">
             {activePipelineHours}h Active Sprint Load
@@ -281,7 +267,7 @@ export const TopBar: React.FC = () => {
         )}
         {state.activeRoute === 'ventures' && (
           <span className="hidden md:inline-block font-mono text-mono-sm text-success tabular-nums whitespace-nowrap">
-            {state.settings.shippingVelocity}
+            {longestVentureDaysActive}d Active
           </span>
         )}
         {alarms.some((a) => a.status !== 'dismissed') && (
@@ -302,36 +288,16 @@ export const TopBar: React.FC = () => {
           </button>
         )}
 
-        {/* Integrated Pomodoro Timer */}
-        <div className="flex items-center gap-1.5 sm:gap-2 bg-surface-container border border-outline-variant rounded px-2 sm:px-2.5 py-1 min-h-[40px] lg:min-h-0">
-          <span
-            className={`w-2 h-2 rounded-full transition-colors ${
-              timerRunning ? 'bg-success focus-glow' : 'bg-primary'
-            }`}
-            aria-hidden="true"
-          />
-          <span className="font-mono text-mono-md text-on-surface tabular-nums">
-            {formatTime(secondsLeft)}
-          </span>
-          <button
-            type="button"
-            onClick={toggleTimer}
-            aria-label={timerRunning ? 'Pause focus timer' : 'Play focus timer'}
-            className="inline-flex items-center justify-center w-8 h-8 lg:w-6 lg:h-6 rounded-sm bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
-          >
-            {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-          </button>
-          {secondsLeft !== state.settings.pomodoroMinutes * 60 && (
-            <button
-              type="button"
-              onClick={() => resetTimer(state.settings.pomodoroMinutes)}
-              aria-label="Reset focus timer"
-              className="inline-flex items-center justify-center w-8 h-8 lg:w-6 lg:h-6 rounded-sm text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        {/* Weekly Review Summary Button */}
+        <button
+          type="button"
+          onClick={() => setWeeklyReviewOpen(true)}
+          aria-label="Weekly Review Summary"
+          title="Weekly Review Summary"
+          className="inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/50 transition-colors cursor-pointer"
+        >
+          <CalendarRange className="w-4 h-4" />
+        </button>
 
         {/* Workspace Settings Button */}
         <button
@@ -362,7 +328,7 @@ export const TopBar: React.FC = () => {
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-2 w-80 bg-surface-container border border-outline-variant rounded-md p-3 shadow-xl z-40 flex flex-col gap-2.5">
+            <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] bg-surface-container border border-outline-variant rounded-md p-3 shadow-xl z-40 flex flex-col gap-2.5">
               <div className="flex items-center justify-between border-b border-outline-variant pb-2">
                 <span className="font-label text-label-sm text-on-surface uppercase tracking-wider">
                   Escalating Reminders
@@ -457,7 +423,7 @@ export const TopBar: React.FC = () => {
               </button>
 
               {accountOpen && (
-                <div className="absolute right-0 mt-2 w-64 bg-[#09132E] border border-outline-variant rounded-md p-3 shadow-xl z-40 flex flex-col gap-2.5">
+                <div className="absolute right-0 mt-2 w-[min(16rem,calc(100vw-2rem))] bg-[#09132E] border border-outline-variant rounded-md p-3 shadow-xl z-40 flex flex-col gap-2.5">
                   <div className="flex items-center gap-2.5 pb-2 border-b border-outline-variant">
                     {safeAvatarUrl ? (
                       <img

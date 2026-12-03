@@ -12,6 +12,8 @@ import { TopBar } from './components/TopBar';
 import { ContextDrawer } from './components/ContextDrawer';
 import { TunnelVisionModal } from './components/TunnelVisionModal';
 import { SettingsModal } from './components/SettingsModal';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
+import { WeeklyReviewModal } from './components/WeeklyReviewModal';
 import { CommandCenterView } from './views/CommandCenterView';
 import { AcademicUnitsView } from './views/AcademicUnitsView';
 import { VenturesMetricsView } from './views/VenturesMetricsView';
@@ -67,7 +69,7 @@ const WorkspaceShell: React.FC = () => {
           <div className="relative z-10 min-h-screen w-full flex flex-col lg:flex-row">
             <Sidebar />
 
-            <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
+            <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">
               <TopBar />
 
               {user && !emailVerified && (
@@ -147,21 +149,36 @@ const WorkspaceShell: React.FC = () => {
               )}
 
               <div className="flex-1 flex flex-col xl:flex-row min-w-0">
-                {state.activeRoute === 'command-center' && <CommandCenterView />}
-                {state.activeRoute === 'school' && <AcademicUnitsView />}
-                {state.activeRoute === 'ventures' && <VenturesMetricsView />}
-                {state.activeRoute === 'clients' && <ClientPipelineView />}
-                {state.activeRoute === 'wellness' && <PersonalWellnessView />}
-                {state.activeRoute === 'waitlist' && <WaitlistIncubatorView />}
-                {state.activeRoute === 'history' && <HistoryAchievementsView />}
-                {state.activeRoute === 'calendar-tasks' && <GoogleSyncView />}
+                <ErrorBoundary
+                  key={`view-${state.activeRoute}`}
+                  variant="view"
+                  title="This domain module hit a display error"
+                >
+                  {state.activeRoute === 'command-center' && <CommandCenterView />}
+                  {state.activeRoute === 'school' && <AcademicUnitsView />}
+                  {state.activeRoute === 'ventures' && <VenturesMetricsView />}
+                  {state.activeRoute === 'clients' && <ClientPipelineView />}
+                  {state.activeRoute === 'wellness' && <PersonalWellnessView />}
+                  {state.activeRoute === 'waitlist' && <WaitlistIncubatorView />}
+                  {state.activeRoute === 'history' && <HistoryAchievementsView />}
+                  {state.activeRoute === 'calendar-tasks' && <GoogleSyncView />}
+                </ErrorBoundary>
 
-                {state.activeRoute === 'command-center' && <ContextDrawer />}
+                {state.activeRoute === 'command-center' && (
+                  <ErrorBoundary
+                    variant="view"
+                    title="Context drawer hit a display error"
+                  >
+                    <ContextDrawer />
+                  </ErrorBoundary>
+                )}
               </div>
             </div>
           </div>
 
           <MobileNavBar />
+          <CommandPaletteModal />
+          <WeeklyReviewModal />
           <TunnelVisionModal />
           <SettingsModal />
         </>
@@ -237,7 +254,7 @@ const WorkspaceShell: React.FC = () => {
       {toasts.length > 0 && (
         <div
           aria-live="polite"
-          className="fixed bottom-20 lg:bottom-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm pointer-events-none"
+          className="fixed bottom-24 lg:bottom-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm pointer-events-none"
         >
           {toasts.map((t) => {
             const borderCls =

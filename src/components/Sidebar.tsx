@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Box,
   LayoutDashboard,
   GraduationCap,
   Rocket,
@@ -23,11 +22,11 @@ export const Sidebar: React.FC = () => {
     toggleFocusLock,
     lockedProjectProgress,
     pendingScopeCount,
-    totalActiveUsers,
     setSettingsOpen,
   } = useWorkspace();
   const { alarms, events, needsGoogleAuth } = useGoogleWorkspace();
   const activeAlarmCount = alarms.filter((a) => a.status !== 'dismissed').length;
+  const bestHabitStreak = state.habits.reduce((max, h) => Math.max(max, h.streakDays), 0);
 
   const navItems: {
     id: DomainRoute;
@@ -60,11 +59,7 @@ export const Sidebar: React.FC = () => {
       label: 'Ventures',
       icon: Rocket,
       badge:
-        totalActiveUsers > 0 ? (
-          <span className="font-mono text-mono-sm text-success tabular-nums">
-            {totalActiveUsers}
-          </span>
-        ) : state.ventures.length > 0 ? (
+        state.ventures.length > 0 ? (
           <span className="font-mono text-mono-sm text-success tabular-nums">
             {state.ventures.length}
           </span>
@@ -88,13 +83,17 @@ export const Sidebar: React.FC = () => {
       label: 'Personal Wellness',
       icon: Dumbbell,
       badge:
-        state.smokeFreeDays > 0 ? (
+        bestHabitStreak > 0 ? (
           <span className="font-mono text-mono-sm text-success tabular-nums">
-            {state.smokeFreeDays}d
+            {bestHabitStreak}d
           </span>
         ) : state.gymRunStreakDays > 0 ? (
           <span className="font-mono text-mono-sm text-primary tabular-nums">
             {state.gymRunStreakDays}d
+          </span>
+        ) : state.habits.length > 0 ? (
+          <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+            {state.habits.length}
           </span>
         ) : null,
     },
@@ -148,9 +147,11 @@ export const Sidebar: React.FC = () => {
             onClick={() => setActiveRoute('command-center')}
             className="flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary rounded"
           >
-            <div className="w-7 h-7 rounded bg-primary-container border border-primary/40 flex items-center justify-center text-primary">
-              <Box className="w-4 h-4" />
-            </div>
+            <img
+              src={`${import.meta.env.BASE_URL}assets/aistudio/image_c2112653.png`}
+              alt="Brand logo"
+              className="w-8 h-8 rounded object-cover border border-primary/40 shadow-[0_0_12px_rgba(0,229,255,0.2)] shrink-0"
+            />
             <span className="font-headline text-headline-md text-on-surface tracking-tight whitespace-nowrap">
               Heimdal
             </span>
@@ -248,7 +249,7 @@ export const Sidebar: React.FC = () => {
         </nav>
       </div>
 
-      {/* Bottom Section: Locked Active Project Mini-Card */}
+      {/* Bottom Section: Primary Focus Mini-Card */}
       <button
         type="button"
         onClick={() => setActiveRoute('command-center')}
@@ -256,7 +257,7 @@ export const Sidebar: React.FC = () => {
       >
         <div className="flex items-center justify-between gap-2 w-full">
           <span className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">
-            Locked Project
+            Primary Focus · {state.settings.primaryFocusCategory}
           </span>
           <Lock className="w-3.5 h-3.5 text-primary" />
         </div>

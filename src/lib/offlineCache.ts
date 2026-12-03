@@ -1,4 +1,4 @@
-import { INITIAL_WORKSPACE_STATE } from '../data/initialState';
+import { createInitialWorkspaceState } from '../data/initialState';
 import { WorkspaceState } from '../types/neuralTrack';
 import {
   PersistedWorkspacePayload,
@@ -21,6 +21,12 @@ export interface OfflineCacheRecord {
   pendingCount: number;
 }
 
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  if (val === null || typeof val !== 'object' || Array.isArray(val)) return false;
+  const proto = Object.getPrototypeOf(val);
+  return proto === Object.prototype || proto === null;
+}
+
 function safeJsonParse(raw: string): unknown {
   return JSON.parse(raw, (key, value) => {
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
@@ -39,16 +45,16 @@ export function isTransientOfflineError(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return true;
   }
-  const errObj = error as { code?: string; status?: number; message?: string } | null;
-  const code = String(errObj?.code ?? '');
-  const status = typeof errObj?.status === 'number' ? errObj.status : 0;
-  const msg = (
+  const errObj = isPlainRecord(error) ? error : null;
+  const code = errObj && typeof errObj.code === 'string' ? errObj.code : '';
+  const status = errObj && typeof errObj.status === 'number' ? errObj.status : 0;
+  const rawMessage =
     error instanceof Error
       ? error.message
-      : typeof errObj?.message === 'string'
+      : errObj && typeof errObj.message === 'string'
       ? errObj.message
-      : String(error)
-  ).toLowerCase();
+      : String(error);
+  const msg = rawMessage.toLowerCase();
   return (
     code === 'unavailable' ||
     code === 'deadline-exceeded' ||
@@ -70,8 +76,8 @@ export function getOfflineCache(forUid?: string | null): OfflineCacheRecord | nu
   try {
     const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
     if (!raw) return null;
-    const parsed = safeJsonParse(raw) as Partial<OfflineCacheRecord> | null;
-    if (!parsed || !parsed.payload || typeof parsed.payload !== 'object') {
+    const parsed = safeJsonParse(raw);
+    if (!isPlainRecord(parsed) || !isPlainRecord(parsed.payload)) {
       return null;
     }
     const ownerUid = normalizeOwnerUid(parsed.ownerUid);
@@ -137,7 +143,7 @@ export function saveOfflineCache(
   }
 }
 
-export function clearOfflineCache(clearGuestMirror = true): void {
+export function clearOfflineCache(clearGuestMirror = false): void {
   try {
     localStorage.removeItem(OFFLINE_CACHE_KEY);
     if (clearGuestMirror) {
@@ -151,13 +157,14 @@ export function clearOfflineCache(clearGuestMirror = true): void {
   }
 }
 
-export function clearUserLocalData(uid: string): void {
+export function clearUserLocalData(uid: string | null): void {
   const safeUid = normalizeOwnerUid(uid);
-  if (!safeUid) return;
   try {
-    localStorage.removeItem(`${LOCAL_MIRROR_PREFIX}${safeUid}`);
+    if (safeUid) {
+      localStorage.removeItem(`${LOCAL_MIRROR_PREFIX}${safeUid}`);
+    }
     const existing = getOfflineCache();
-    if (existing && existing.ownerUid === safeUid) {
+    if (existing && (existing.ownerUid === safeUid || existing.ownerUid === null)) {
       localStorage.removeItem(OFFLINE_CACHE_KEY);
     }
     for (const key of LEGACY_KEYS) {
@@ -188,7 +195,7 @@ export function readLocalWorkspaceMirror(uid: string | null): WorkspaceState | n
     const parsed = safeJsonParse(raw);
     const sanitized = sanitizePersistedPayload(parsed);
     return {
-      ...INITIAL_WORKSPACE_STATE,
+      ...createInitialWorkspaceState(),
       ...sanitized,
     };
   } catch {
@@ -202,7 +209,7 @@ export function stateFromPayload(
 ): WorkspaceState {
   const sanitized = sanitizePersistedPayload(payload);
   return {
-    ...INITIAL_WORKSPACE_STATE,
+    ...createInitialWorkspaceState(),
     ...sanitized,
     drawerOpen: prevUI.drawerOpen,
     tunnelVisionOpen: prevUI.tunnelVisionOpen,
@@ -226,7 +233,8 @@ export function mergeOfflinePayloadWithRemote(
   remote: WorkspaceState,
   offline: PersistedWorkspacePayload
 ): PersistedWorkspacePayload {
-  const defaultSettingsJson = JSON.stringify(INITIAL_WORKSPACE_STATE.settings);
+  const base = createInitialWorkspaceState();
+  const defaultSettingsJson = JSON.stringify(base.settings);
   const remoteSettingsJson = JSON.stringify(sanitizeSettings(remote.settings));
   const offlineSettings = sanitizeSettings(offline.settings);
   const settings =
@@ -235,13 +243,7 @@ export function mergeOfflinePayloadWithRemote(
       ? offlineSettings
       : remote.settings;
 
-  const growthSeen = new Set(remote.growthHistory.map((g) => g.month));
-  const mergedGrowth = [
-    ...remote.growthHistory,
-    ...offline.growthHistory.filter((g) => !growthSeen.has(g.month)),
-  ];
-
-  const defaultDayMap = new Map(INITIAL_WORKSPACE_STATE.trainingDays.map((d) => [d.id, d]));
+  const defaultDayMap = new Map(base.trainingDays.map((d) => [d.id, d]));
   const offlineDayMap = new Map(offline.trainingDays.map((d) => [d.id, d]));
   const mergedTrainingDays = remote.trainingDays.map((day) => {
     const offDay = offlineDayMap.get(day.id);
@@ -259,27 +261,28 @@ export function mergeOfflinePayloadWithRemote(
     new Set([...remote.acknowledgedNotifications, ...offline.acknowledgedNotifications])
   );
 
+  const mergedWaitlist = mergeById(offline.waitlistIdeas, remote.waitlistIdeas);
+
   const mergedState: WorkspaceState = {
     ...remote,
     settings,
     selectedTaskId: remote.selectedTaskId || offline.selectedTaskId,
     priorityTasks: mergeById(remote.priorityTasks, offline.priorityTasks),
     academicUnits: mergeById(remote.academicUnits, offline.academicUnits),
+    academicDeliverables: mergeById(remote.academicDeliverables, offline.academicDeliverables),
     studyBlocks: mergeById(remote.studyBlocks, offline.studyBlocks),
     ventures: mergeById(remote.ventures, offline.ventures),
     shippedReleases: mergeById(offline.shippedReleases, remote.shippedReleases),
-    growthHistory: mergedGrowth,
     clientProjects: mergeById(remote.clientProjects, offline.clientProjects),
     scopeCreepItems: mergeById(remote.scopeCreepItems, offline.scopeCreepItems),
-    smokeFreeDays: Math.max(remote.smokeFreeDays, offline.smokeFreeDays),
-    cravingsBeaten: Math.max(remote.cravingsBeaten, offline.cravingsBeaten),
+    habits: mergeById(offline.habits, remote.habits),
     gymRunStreakDays: Math.max(remote.gymRunStreakDays, offline.gymRunStreakDays),
     academicsStreakDays: Math.max(remote.academicsStreakDays, offline.academicsStreakDays),
     trainingDays: mergedTrainingDays,
     lifts: mergeById(remote.lifts, offline.lifts),
     habitTriggers: mergeById(offline.habitTriggers, remote.habitTriggers),
-    waitlistIdeas: mergeById(offline.waitlistIdeas, remote.waitlistIdeas),
-    parkedIdeaCount: Math.max(remote.parkedIdeaCount, offline.parkedIdeaCount),
+    waitlistIdeas: mergedWaitlist,
+    parkedIdeaCount: mergedWaitlist.filter((i) => !i.promoted).length,
     acknowledgedNotifications: mergedAck,
     workHistory: mergeById(offline.workHistory, remote.workHistory),
   };
