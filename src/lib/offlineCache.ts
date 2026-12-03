@@ -39,16 +39,29 @@ export function isTransientOfflineError(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return true;
   }
-  const code = (error as { code?: string })?.code ?? '';
-  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  const errObj = error as { code?: string; status?: number; message?: string } | null;
+  const code = String(errObj?.code ?? '');
+  const status = typeof errObj?.status === 'number' ? errObj.status : 0;
+  const msg = (
+    error instanceof Error
+      ? error.message
+      : typeof errObj?.message === 'string'
+      ? errObj.message
+      : String(error)
+  ).toLowerCase();
   return (
     code === 'unavailable' ||
     code === 'deadline-exceeded' ||
     code === 'aborted' ||
     code === 'resource-exhausted' ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
     msg.includes('client is offline') ||
     msg.includes('network') ||
     msg.includes('failed to fetch') ||
+    msg.includes('load failed') ||
+    msg.includes('timeout') ||
     msg.includes('unavailable')
   );
 }

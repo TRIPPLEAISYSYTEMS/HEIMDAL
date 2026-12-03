@@ -1,13 +1,54 @@
-import React from 'react';
-import { Box, Cloud, ShieldCheck, ArrowRight, Loader2 } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Box,
+  ArrowRight,
+  Loader2,
+  Mail,
+  Lock,
+  User as UserIcon,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const AuthGate: React.FC = () => {
-  const { authReady, authLoading, authError, signInWithGoogle, enterGuestMode } = useAuth();
+  const {
+    authReady,
+    authLoading,
+    authError,
+    authNotice,
+    supabaseConfigured,
+    signInWithGoogle,
+    signInWithEmail,
+    signUpWithEmail,
+    sendPasswordReset,
+    enterGuestMode,
+    clearAuthError,
+  } = useAuth();
+
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const handleModeChange = (nextMode: 'signin' | 'signup') => {
+    setMode(nextMode);
+    clearAuthError();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mode === 'signin') {
+      await signInWithEmail(email, password);
+    } else {
+      await signUpWithEmail(email, password, displayName);
+    }
+  };
 
   return (
     <div className="relative z-10 min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md bg-[#09132E]/95 border border-primary/35 rounded-xl p-6 sm:p-8 shadow-[0_0_50px_rgba(0,229,255,0.12)] flex flex-col gap-6">
+      <div className="w-full max-w-md bg-[#09132E]/95 border border-primary/35 rounded-xl p-6 sm:p-8 shadow-[0_0_50px_rgba(0,229,255,0.12)] flex flex-col gap-5">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-lg bg-primary-container border border-primary/45 flex items-center justify-center text-primary shrink-0">
             <Box className="w-6 h-6" />
@@ -22,29 +63,49 @@ export const AuthGate: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <h2 className="font-title text-title-sm text-on-surface">
-            Sign in to sync your workspace across devices
-          </h2>
-          <p className="text-body-md text-on-surface-variant">
-            Keep your priorities, academic units, client pipeline, wellness streaks, and trophy ledger backed up to your account.
-          </p>
+        {/* Mode Switcher */}
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-surface-container-low border border-outline-variant"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'signin'}
+            onClick={() => handleModeChange('signin')}
+            className={`min-h-[38px] rounded-md font-label text-label-sm transition-colors cursor-pointer ${
+              mode === 'signin'
+                ? 'bg-primary-container text-primary border border-primary/35'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'signup'}
+            onClick={() => handleModeChange('signup')}
+            className={`min-h-[38px] rounded-md font-label text-label-sm transition-colors cursor-pointer ${
+              mode === 'signup'
+                ? 'bg-primary-container text-primary border border-primary/35'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            Create Account
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-body-sm">
-          <div className="bg-surface-container-low border border-outline-variant rounded-md p-3 flex items-start gap-2.5">
-            <Cloud className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-            <span className="text-on-surface-variant">
-              Real-time cloud backup across desktop and phone
-            </span>
+        {!supabaseConfigured && !authError && (
+          <div
+            role="status"
+            className="bg-surface-container border border-outline-variant rounded-md px-3.5 py-2.5 text-body-sm text-on-surface-variant"
+          >
+            Cloud sync is waiting for <code className="font-mono text-primary">VITE_SUPABASE_URL</code> and{' '}
+            <code className="font-mono text-primary">VITE_SUPABASE_ANON_KEY</code>. Continue offline below anytime.
           </div>
-          <div className="bg-surface-container-low border border-outline-variant rounded-md p-3 flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-success shrink-0 mt-0.5" />
-            <span className="text-on-surface-variant">
-              Private per-user data isolated to your Google account
-            </span>
-          </div>
-        </div>
+        )}
 
         {authError && (
           <div
@@ -55,12 +116,141 @@ export const AuthGate: React.FC = () => {
           </div>
         )}
 
+        {authNotice && (
+          <div
+            role="status"
+            className="bg-success-container/50 border border-success/40 rounded-md px-3.5 py-2.5 text-body-sm text-on-success-container"
+          >
+            {authNotice}
+          </div>
+        )}
+
+        {/* Email & Password Form */}
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          {mode === 'signup' && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="auth-name" className="font-label text-label-sm text-on-surface-variant">
+                Display Name (optional)
+              </label>
+              <div className="relative flex items-center">
+                <UserIcon
+                  className="w-4 h-4 text-on-surface-variant absolute left-3 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="auth-name"
+                  type="text"
+                  autoComplete="name"
+                  maxLength={120}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Alex Mercer"
+                  className="w-full min-h-[44px] bg-surface-container border border-outline-variant rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="auth-email" className="font-label text-label-sm text-on-surface-variant">
+              Email Address
+            </label>
+            <div className="relative flex items-center">
+              <Mail
+                className="w-4 h-4 text-on-surface-variant absolute left-3 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id="auth-email"
+                type="email"
+                required
+                autoComplete="email"
+                maxLength={254}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full min-h-[44px] bg-surface-container border border-outline-variant rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="auth-password"
+                className="font-label text-label-sm text-on-surface-variant"
+              >
+                Password
+              </label>
+              {mode === 'signin' && (
+                <button
+                  type="button"
+                  disabled={authLoading}
+                  onClick={() => sendPasswordReset(email)}
+                  className="font-label text-[11px] text-primary hover:underline cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              )}
+            </div>
+            <div className="relative flex items-center">
+              <Lock
+                className="w-4 h-4 text-on-surface-variant absolute left-3 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === 'signup' ? 'At least 6 characters' : 'Enter password'}
+                className="w-full min-h-[44px] bg-surface-container border border-outline-variant rounded-lg pl-9 pr-10 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 p-1 text-on-surface-variant hover:text-on-surface cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={!authReady || authLoading}
+            className="min-h-[46px] w-full mt-1 rounded-lg bg-primary text-on-primary hover:bg-on-primary-container disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>
+              {!authReady
+                ? 'Checking session...'
+                : mode === 'signin'
+                ? 'Sign in with Email'
+                : 'Create Account'}
+            </span>
+          </button>
+        </form>
+
+        {/* Divider */}
+        <div className="flex items-center gap-3">
+          <div className="h-px flex-1 bg-outline-variant" aria-hidden="true" />
+          <span className="font-label text-[11px] uppercase tracking-wider text-on-surface-variant">
+            or
+          </span>
+          <div className="h-px flex-1 bg-outline-variant" aria-hidden="true" />
+        </div>
+
         <div className="flex flex-col gap-2.5">
           <button
             type="button"
             disabled={!authReady || authLoading}
             onClick={signInWithGoogle}
-            className="min-h-[48px] w-full rounded-lg bg-white text-[#0B1220] hover:bg-white/90 disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-3 transition-colors cursor-pointer shadow-md"
+            className="min-h-[46px] w-full rounded-lg bg-white text-[#0B1220] hover:bg-white/90 disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-3 transition-colors cursor-pointer shadow-md"
           >
             {authLoading || !authReady ? (
               <Loader2 className="w-5 h-5 animate-spin text-[#0B1220]" />
@@ -84,13 +274,7 @@ export const AuthGate: React.FC = () => {
                 />
               </svg>
             )}
-            <span>
-              {!authReady
-                ? 'Checking session...'
-                : authLoading
-                ? 'Signing in...'
-                : 'Continue with Google'}
-            </span>
+            <span>Continue with Google</span>
           </button>
 
           <button

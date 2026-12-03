@@ -8,15 +8,6 @@ import React, {
   useRef,
 } from 'react';
 import {
-  doc,
-  getDoc,
-  getDocFromServer,
-  onSnapshot,
-  serverTimestamp,
-  updateDoc,
-  writeBatch,
-} from 'firebase/firestore';
-import {
   WorkspaceState,
   WorkspaceSettings,
   DomainRoute,
@@ -36,7 +27,7 @@ import {
 } from '../types/neuralTrack';
 import { INITIAL_WORKSPACE_STATE } from '../data/initialState';
 import { useAuth } from './AuthContext';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { supabase } from '../lib/supabase';
 import {
   hydrateWorkspaceFromDoc,
   safeHttpsUrl,
@@ -166,7 +157,7 @@ interface WorkspaceContextValue {
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, authReady } = useAuth();
+  const { user, emailVerified, authReady } = useAuth();
 
   const [state, setState] = useState<WorkspaceState>(() => {
     const offline = getOfflineCache(user?.uid ?? null);
@@ -201,6 +192,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const userRefObj = useRef(user);
   userRefObj.current = user;
 
+  const emailVerifiedRef = useRef(emailVerified);
+  emailVerifiedRef.current = emailVerified;
+
   const cloudHydratedRef = useRef(false);
   const applyingRemoteRef = useRef(false);
   const lastSyncedJsonRef = useRef<string>('');
@@ -218,26 +212,27 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }, 3200);
   }, []);
 
-  // Flush any buffered offline edits to Firestore and clear the offline cache once confirmed online
+  // Flush any buffered offline edits to Supabase and clear the offline cache once confirmed online
   const flushOfflineQueue = useCallback(
     async (uid: string) => {
+      if (!supabase) return;
       if (flushingOfflineRef.current) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      if (!userRefObj.current?.emailVerified) return;
+      if (!emailVerifiedRef.current && !userRefObj.current?.emailVerified) return;
 
       const offlineRecord = getOfflineCache(uid);
       if (!offlineRecord) return;
 
       flushingOfflineRef.current = true;
-      const workspacePath = `users/${uid}/workspaces/primary`;
-      const userDocRef = doc(db, 'users', uid);
-      const workspaceRef = doc(db, 'users', uid, 'workspaces', 'primary');
 
       try {
-        const snap = await getDocFromServer(workspaceRef).catch(async (err) => {
-          if (isTransientOfflineError(err)) throw err;
-          return getDoc(workspaceRef);
-        });
+        const { data: existingRow, error: fetchError } = await supabase
+          .from('workspaces')
+          .select('payload')
+          .eq('user_id', uid)
+          .maybeSingle();
+
+        if (fetchError) throw fetchError;
 
         let payloadToUpload = sanitizeWorkspaceForFirestore(
           stateFromPayload(offlineRecord.payload, {
@@ -247,35 +242,27 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           })
         );
 
-        if (!snap.exists()) {
-          const batch = writeBatch(db);
-          const currentUser = userRefObj.current;
-          const userSnap = await getDoc(userDocRef);
-          if (!userSnap.exists() && currentUser?.email) {
-            batch.set(userDocRef, {
-              uid,
+        const currentUser = userRefObj.current;
+        if (!existingRow && currentUser?.email) {
+          const { error: profileError } = await supabase.from('profiles').upsert(
+            {
+              id: uid,
               email: currentUser.email.slice(0, 254),
-              displayName: (
+              display_name: (
                 currentUser.displayName ??
                 currentUser.email.split('@')[0] ??
                 'Operator'
               ).slice(0, 120),
-              photoURL: safeHttpsUrl(currentUser.photoURL, 512),
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          }
-          batch.set(workspaceRef, {
-            ownerId: uid,
-            schemaVersion: 2,
-            ...payloadToUpload,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          await batch.commit();
-        } else {
+              avatar_url: safeHttpsUrl(currentUser.photoURL, 512),
+            },
+            { onConflict: 'id' }
+          );
+          if (profileError) throw profileError;
+        }
+
+        if (existingRow && existingRow.payload && typeof existingRow.payload === 'object') {
           const remoteHydrated = hydrateWorkspaceFromDoc(
-            snap.data() as Record<string, unknown>,
+            existingRow.payload as Record<string, unknown>,
             {
               drawerOpen: stateRef.current.drawerOpen,
               tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
@@ -288,11 +275,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               offlineRecord.payload
             );
           }
-          await updateDoc(workspaceRef, {
-            ...payloadToUpload,
-            updatedAt: serverTimestamp(),
-          });
         }
+
+        const { error: upsertError } = await supabase.from('workspaces').upsert(
+          {
+            user_id: uid,
+            schema_version: 2,
+            payload: payloadToUpload,
+          },
+          { onConflict: 'user_id' }
+        );
+        if (upsertError) throw upsertError;
 
         const syncedJson = JSON.stringify(payloadToUpload);
         lastSyncedJsonRef.current = syncedJson;
@@ -318,13 +311,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         );
       } catch (err) {
         if (!isTransientOfflineError(err)) {
-          try {
-            handleFirestoreError(err, OperationType.WRITE, workspacePath);
-          } catch (wrapped) {
-            if (wrapped instanceof Error) {
-              setFirestoreError(wrapped);
-            }
-          }
+          console.error('Supabase offline flush failed:', err);
+          setFirestoreError(new Error('Unable to sync your workspace data with Supabase.'));
         }
       } finally {
         flushingOfflineRef.current = false;
@@ -339,7 +327,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setIsOnline(true);
       offlineNotifiedRef.current = false;
       const currentUser = userRefObj.current;
-      if (currentUser?.uid && currentUser.emailVerified && getOfflineCache(currentUser.uid)) {
+      if (
+        currentUser?.uid &&
+        (emailVerifiedRef.current || currentUser.emailVerified) &&
+        getOfflineCache(currentUser.uid)
+      ) {
         void flushOfflineQueue(currentUser.uid);
       }
     };
@@ -363,7 +355,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Retry flushing offline cache periodically while online if a previous sync deferred
   useEffect(() => {
-    if (!authReady || !user || !user.emailVerified || !isOnline) return;
+    if (!authReady || !user || !emailVerified || !isOnline) return;
     if (!getOfflineCache(user.uid)) return;
 
     void flushOfflineQueue(user.uid);
@@ -373,14 +365,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     }, 10000);
     return () => window.clearInterval(interval);
-  }, [authReady, user, isOnline, flushOfflineQueue]);
+  }, [authReady, user, emailVerified, isOnline, flushOfflineQueue]);
 
   // Mirror state locally for fast offline startup
   useEffect(() => {
     saveLocalWorkspaceMirror(user?.uid ?? null, state);
   }, [state, user?.uid]);
 
-  // Real-time Firestore listener for signed-in user's workspace
+  // Real-time Supabase sync & initial hydration for signed-in user's workspace
   useEffect(() => {
     if (!authReady) return;
     if (!user) {
@@ -398,23 +390,36 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    if (!user.emailVerified) {
+    const uid = user.uid;
+    prevUidRef.current = uid;
+
+    if (!emailVerified || !supabase) {
       cloudHydratedRef.current = false;
-      pushToast('Verify your Google account email to enable cloud sync.', 'warning');
+      const pendingOffline = getOfflineCache(uid);
+      if (pendingOffline) {
+        applyingRemoteRef.current = true;
+        setState(
+          stateFromPayload(pendingOffline.payload, {
+            drawerOpen: stateRef.current.drawerOpen,
+            tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
+            settingsOpen: stateRef.current.settingsOpen,
+          })
+        );
+      } else {
+        const mirrored = readLocalWorkspaceMirror(uid);
+        if (mirrored) {
+          applyingRemoteRef.current = true;
+          setState(mirrored);
+        }
+      }
       return;
     }
 
-    const uid = user.uid;
-    prevUidRef.current = uid;
-    const workspacePath = `users/${uid}/workspaces/primary`;
-    const userDocRef = doc(db, 'users', uid);
-    const workspaceRef = doc(db, 'users', uid, 'workspaces', 'primary');
+    const client = supabase;
     let cancelled = false;
-    let bootstrapping = false;
-
     cloudHydratedRef.current = false;
 
-    // Immediately hydrate local UI from any pending offline cache or user mirror (crucial when booting offline)
+    // Immediately hydrate local UI from any pending offline cache or user mirror
     const pendingOffline = getOfflineCache(uid);
     if (pendingOffline) {
       const restored = stateFromPayload(pendingOffline.payload, {
@@ -432,112 +437,117 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     }
 
-    const unsubscribe = onSnapshot(
-      workspaceRef,
-      async (snapshot) => {
-        if (cancelled) return;
+    const applyRemotePayload = (rawPayload: unknown) => {
+      if (cancelled || !rawPayload || typeof rawPayload !== 'object') return;
+      const prev = stateRef.current;
+      const hydrated = hydrateWorkspaceFromDoc(rawPayload as Record<string, unknown>, {
+        drawerOpen: prev.drawerOpen,
+        tunnelVisionOpen: prev.tunnelVisionOpen,
+        settingsOpen: prev.settingsOpen,
+      });
+      const remotePayloadJson = JSON.stringify(sanitizeWorkspaceForFirestore(hydrated));
+      if (remotePayloadJson !== lastSyncedJsonRef.current) {
+        lastSyncedJsonRef.current = remotePayloadJson;
+        applyingRemoteRef.current = true;
+        setState(hydrated);
+      }
+      cloudHydratedRef.current = true;
+    };
 
-        // If offline changes are waiting to be uploaded, flush them instead of letting stale remote overwrite them
+    const loadInitial = async () => {
+      try {
         if (getOfflineCache(uid)) {
           await flushOfflineQueue(uid);
           return;
         }
 
-        if (!snapshot.exists()) {
-          if (bootstrapping) return;
-          bootstrapping = true;
-          try {
-            const payload = sanitizeWorkspaceForFirestore(stateRef.current);
-            const batch = writeBatch(db);
-            const userSnap = await getDoc(userDocRef);
-            if (!userSnap.exists() && user.email) {
-              batch.set(userDocRef, {
-                uid,
+        const { data: existingRow, error: fetchError } = await client
+          .from('workspaces')
+          .select('payload')
+          .eq('user_id', uid)
+          .maybeSingle();
+
+        if (cancelled) return;
+        if (fetchError) throw fetchError;
+
+        if (!existingRow) {
+          const payload = sanitizeWorkspaceForFirestore(stateRef.current);
+          if (user.email) {
+            const { error: profileError } = await client.from('profiles').upsert(
+              {
+                id: uid,
                 email: user.email.slice(0, 254),
-                displayName: (
+                display_name: (
                   user.displayName ??
                   user.email.split('@')[0] ??
                   'Operator'
                 ).slice(0, 120),
-                photoURL: safeHttpsUrl(user.photoURL, 512),
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              });
-            }
-            batch.set(workspaceRef, {
-              ownerId: uid,
-              schemaVersion: 2,
-              ...payload,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            await batch.commit();
-            if (!cancelled) {
-              lastSyncedJsonRef.current = JSON.stringify(payload);
-              cloudHydratedRef.current = true;
-              clearOfflineCache(true);
-            }
-          } catch (err) {
-            if (isTransientOfflineError(err)) {
-              saveOfflineCache(uid, stateRef.current);
-            } else {
-              try {
-                handleFirestoreError(err, OperationType.WRITE, workspacePath);
-              } catch (wrapped) {
-                if (!cancelled && wrapped instanceof Error) {
-                  setFirestoreError(wrapped);
-                }
-              }
-            }
-          } finally {
-            bootstrapping = false;
+                avatar_url: safeHttpsUrl(user.photoURL, 512),
+              },
+              { onConflict: 'id' }
+            );
+            if (profileError) throw profileError;
           }
-          return;
-        }
 
-        if (snapshot.metadata.hasPendingWrites) {
-          return;
-        }
+          const { error: insertError } = await client.from('workspaces').upsert(
+            {
+              user_id: uid,
+              schema_version: 2,
+              payload,
+            },
+            { onConflict: 'user_id' }
+          );
+          if (insertError) throw insertError;
 
-        const data = snapshot.data() as Record<string, unknown>;
-        const prev = stateRef.current;
-        const hydrated = hydrateWorkspaceFromDoc(data, {
-          drawerOpen: prev.drawerOpen,
-          tunnelVisionOpen: prev.tunnelVisionOpen,
-          settingsOpen: prev.settingsOpen,
-        });
-        const remotePayloadJson = JSON.stringify(sanitizeWorkspaceForFirestore(hydrated));
-
-        if (remotePayloadJson !== lastSyncedJsonRef.current) {
-          lastSyncedJsonRef.current = remotePayloadJson;
-          applyingRemoteRef.current = true;
-          setState(hydrated);
-        }
-        cloudHydratedRef.current = true;
-      },
-      (error) => {
-        if (isTransientOfflineError(error)) {
-          return;
-        }
-        try {
-          handleFirestoreError(error, OperationType.GET, workspacePath);
-        } catch (wrapped) {
-          if (!cancelled && wrapped instanceof Error) {
-            setFirestoreError(wrapped);
+          if (!cancelled) {
+            lastSyncedJsonRef.current = JSON.stringify(payload);
+            cloudHydratedRef.current = true;
+            clearOfflineCache(true);
           }
+        } else {
+          applyRemotePayload(existingRow.payload);
+        }
+      } catch (err) {
+        if (isTransientOfflineError(err)) {
+          saveOfflineCache(uid, stateRef.current);
+        } else if (!cancelled) {
+          console.error('Supabase initial workspace load failed:', err);
+          setFirestoreError(new Error('Unable to load your workspace data from Supabase.'));
         }
       }
-    );
+    };
+
+    void loadInitial();
+
+    const channel = client
+      .channel(`heimdal-workspace:${uid}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'workspaces',
+          filter: `user_id=eq.${uid}`,
+        },
+        (change) => {
+          if (cancelled || getOfflineCache(uid)) return;
+          const nextRow = change.new as { payload?: unknown } | null;
+          if (nextRow?.payload) {
+            applyRemotePayload(nextRow.payload);
+          }
+        }
+      )
+      .subscribe();
 
     return () => {
       cancelled = true;
-      unsubscribe();
+      void client.removeChannel(channel);
       if (syncTimerRef.current !== null) {
         window.clearTimeout(syncTimerRef.current);
         syncTimerRef.current = null;
       }
     };
-  }, [authReady, user, flushOfflineQueue]);
+  }, [authReady, user, emailVerified, flushOfflineQueue]);
 
   // Debounced cloud sync when online; immediate offline cache buffering when offline or unhydrated
   useEffect(() => {
@@ -557,7 +567,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const payload = sanitizeWorkspaceForFirestore(state);
     const serialized = JSON.stringify(payload);
 
-    if (!user || !user.emailVerified) {
+    if (!user || !emailVerified || !supabase) {
       if (serialized !== INITIAL_PAYLOAD_JSON) {
         saveOfflineCache(user?.uid ?? null, state);
       }
@@ -586,17 +596,22 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       window.clearTimeout(syncTimerRef.current);
     }
 
+    const client = supabase;
     const uid = user.uid;
-    const workspacePath = `users/${uid}/workspaces/primary`;
-    const workspaceRef = doc(db, 'users', uid, 'workspaces', 'primary');
 
     syncTimerRef.current = window.setTimeout(async () => {
       syncTimerRef.current = null;
       try {
-        await updateDoc(workspaceRef, {
-          ...payload,
-          updatedAt: serverTimestamp(),
-        });
+        const { error: upsertError } = await client.from('workspaces').upsert(
+          {
+            user_id: uid,
+            schema_version: 2,
+            payload,
+          },
+          { onConflict: 'user_id' }
+        );
+        if (upsertError) throw upsertError;
+
         lastSyncedJsonRef.current = serialized;
         clearOfflineCache(true);
         offlineNotifiedRef.current = false;
@@ -611,13 +626,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             );
           }
         } else {
-          try {
-            handleFirestoreError(err, OperationType.UPDATE, workspacePath);
-          } catch (wrapped) {
-            if (wrapped instanceof Error) {
-              setFirestoreError(wrapped);
-            }
-          }
+          console.error('Supabase workspace sync failed:', err);
+          setFirestoreError(new Error('Unable to save your workspace data to Supabase.'));
         }
       }
     }, 650);
@@ -628,7 +638,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         syncTimerRef.current = null;
       }
     };
-  }, [state, authReady, user, isOnline, pushToast]);
+  }, [state, authReady, user, emailVerified, isOnline, pushToast]);
 
   useEffect(() => {
     if (!timerRunning) return;

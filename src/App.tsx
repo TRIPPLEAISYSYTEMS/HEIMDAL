@@ -20,7 +20,17 @@ import { HistoryAchievementsView } from './views/HistoryAchievementsView';
 
 const WorkspaceShell: React.FC = () => {
   const { state, toasts } = useWorkspace();
-  const { user, authReady, guestMode } = useAuth();
+  const {
+    user,
+    emailVerified,
+    authReady,
+    authLoading,
+    authNotice,
+    authError,
+    guestMode,
+    resendVerificationEmail,
+    refreshVerificationStatus,
+  } = useAuth();
 
   useEffect(() => {
     const titles: Record<typeof state.activeRoute, string> = {
@@ -50,6 +60,42 @@ const WorkspaceShell: React.FC = () => {
 
             <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
               <TopBar />
+
+              {user && !emailVerified && (
+                <div
+                  role="status"
+                  className="bg-warning-container/60 border-b border-warning/40 px-4 lg:px-gutter-xl py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-body-sm text-on-warning-container"
+                >
+                  <div className="min-w-0">
+                    <span>
+                      Verify <strong>{user.email}</strong> to enable cloud sync. Local edits stay cached offline meanwhile.
+                    </span>
+                    {(authNotice || authError) && (
+                      <span className="block text-[12px] text-on-surface mt-0.5">
+                        {authError ?? authNotice}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={authLoading}
+                      onClick={resendVerificationEmail}
+                      className="min-h-[34px] px-3 rounded bg-surface-container border border-outline-variant hover:border-primary/50 text-on-surface font-label text-label-sm cursor-pointer"
+                    >
+                      Resend Email
+                    </button>
+                    <button
+                      type="button"
+                      disabled={authLoading}
+                      onClick={refreshVerificationStatus}
+                      className="min-h-[34px] px-3 rounded bg-primary text-on-primary hover:bg-on-primary-container font-label text-label-sm cursor-pointer"
+                    >
+                      I&apos;ve Verified
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="flex-1 flex flex-col xl:flex-row min-w-0">
                 {state.activeRoute === 'command-center' && <CommandCenterView />}

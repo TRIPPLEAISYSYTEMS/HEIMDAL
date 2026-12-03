@@ -1,145 +1,443 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import {
-  User,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-} from 'firebase/auth';
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from '../lib/supabase';
 import { safeHttpsUrl } from '../lib/workspaceSync';
 import { clearUserLocalData } from '../lib/offlineCache';
 
+export interface AppUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  emailVerified: boolean;
+}
+
 interface AuthContextValue {
-  user: User | null;
+  user: AppUser | null;
+  emailVerified: boolean;
   authReady: boolean;
   authLoading: boolean;
   authError: string | null;
+  authNotice: string | null;
   guestMode: boolean;
+  supabaseConfigured: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  refreshVerificationStatus: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
   enterGuestMode: () => void;
+  exitGuestMode: () => void;
   clearAuthError: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-async function syncUserProfileDoc(u: User) {
-  if (!u.email || !u.emailVerified) return;
-  const userPath = `users/${u.uid}`;
-  const userRef = doc(db, 'users', u.uid);
-  const displayName = (u.displayName ?? u.email.split('@')[0] ?? 'Operator').slice(0, 120);
-  const photoURL = safeHttpsUrl(u.photoURL, 512);
+function mapSupabaseUser(u: SupabaseUser | null): AppUser | null {
+  if (!u) return null;
+  const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
+  const rawEmail = typeof u.email === 'string' ? u.email.slice(0, 254) : '';
+  const rawName =
+    (typeof meta.full_name === 'string' && meta.full_name) ||
+    (typeof meta.name === 'string' && meta.name) ||
+    (rawEmail ? rawEmail.split('@')[0] : '') ||
+    'Operator';
+  const rawAvatar =
+    (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+    (typeof meta.picture === 'string' && meta.picture) ||
+    '';
 
-  try {
-    const snap = await getDoc(userRef);
-    if (!snap.exists()) {
-      await setDoc(userRef, {
-        uid: u.uid,
-        email: u.email.slice(0, 254),
-        displayName,
-        photoURL,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      const existing = snap.data();
-      if (existing.displayName !== displayName || existing.photoURL !== photoURL) {
-        await updateDoc(userRef, {
-          displayName,
-          photoURL,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, userPath);
+  const verified = Boolean(
+    u.email_confirmed_at ||
+      (u as { confirmed_at?: string | null }).confirmed_at ||
+      u.app_metadata?.provider === 'google'
+  );
+
+  return {
+    uid: u.id,
+    email: rawEmail,
+    displayName: rawName.slice(0, 120),
+    photoURL: safeHttpsUrl(rawAvatar, 512),
+    emailVerified: verified,
+  };
+}
+
+function formatSupabaseAuthError(error: unknown): string {
+  const err = error as { message?: string; status?: number; code?: string } | null;
+  const msg = (err?.message ?? '').toLowerCase();
+  const code = (err?.code ?? '').toLowerCase();
+
+  if (msg.includes('invalid login credentials') || code === 'invalid_credentials') {
+    return 'Incorrect email or password.';
+  }
+  if (msg.includes('email not confirmed') || code === 'email_not_confirmed') {
+    return 'Please confirm your email address via the link in your inbox before signing in.';
+  }
+  if (msg.includes('user already registered') || code === 'user_already_exists') {
+    return 'An account with this email already exists. Try signing in instead.';
+  }
+  if (msg.includes('password should be at least') || code === 'weak_password') {
+    return 'Password is too weak. Use at least 6 characters.';
+  }
+  if (msg.includes('unable to validate email') || msg.includes('invalid email')) {
+    return 'Please enter a valid email address.';
+  }
+  if (msg.includes('rate limit') || err?.status === 429 || code === 'over_request_rate_limit') {
+    return 'Too many attempts. Wait a moment and try again.';
+  }
+  if (msg.includes('provider is not enabled')) {
+    return 'Google sign-in is not enabled yet in Supabase Dashboard → Authentication → Providers.';
+  }
+  if (msg.includes('signup is disabled')) {
+    return 'Sign-ups are currently disabled in your Supabase Authentication settings.';
+  }
+  if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed')) {
+    return 'Network error while contacting Supabase. Check your connection and try again.';
+  }
+  return 'Unable to complete sign-in right now. Please try again.';
+}
+
+async function syncUserProfileRow(u: AppUser): Promise<void> {
+  if (!supabase || !u.email || !u.emailVerified) return;
+  const { error } = await supabase.from('profiles').upsert(
+    {
+      id: u.uid,
+      email: u.email,
+      display_name: u.displayName,
+      avatar_url: safeHttpsUrl(u.photoURL, 512),
+    },
+    { onConflict: 'id' }
+  );
+  if (error) {
+    console.error('Failed to sync Supabase profile:', error.message);
   }
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [guestMode, setGuestMode] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
+    if (!supabase) {
       setAuthReady(true);
-      if (nextUser) {
-        setGuestMode(false);
-        try {
-          await syncUserProfileDoc(nextUser);
-        } catch (err) {
-          console.error('Failed to sync user profile:', err);
+      return;
+    }
+
+    let active = true;
+
+    supabase.auth
+      .getSession()
+      .then(async ({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setAuthError(formatSupabaseAuthError(error));
+        }
+        const mapped = mapSupabaseUser(data.session?.user ?? null);
+        setUser(mapped);
+        setAuthReady(true);
+        if (mapped) {
+          setGuestMode(false);
+          await syncUserProfileRow(mapped);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAuthReady(true);
+        }
+      });
+
+    const { data: subscriptionData } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        if (!active) return;
+        const mapped = mapSupabaseUser(session?.user ?? null);
+        setUser(mapped);
+        setAuthReady(true);
+        if (mapped) {
+          setAuthError(null);
+          setGuestMode(false);
+          if (event === 'PASSWORD_RECOVERY') {
+            setAuthNotice('Password recovery session active.');
+          }
+          await syncUserProfileRow(mapped);
         }
       }
-    });
-    return () => unsubscribe();
+    );
+
+    return () => {
+      active = false;
+      subscriptionData.subscription.unsubscribe();
+    };
+  }, []);
+
+  const requireClient = useCallback(() => {
+    if (!supabase) {
+      setAuthError(
+        'Supabase is not configured yet. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY or continue offline.'
+      );
+      return null;
+    }
+    return supabase;
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
+    const client = requireClient();
+    if (!client) return;
     setAuthLoading(true);
     setAuthError(null);
+    setAuthNotice(null);
     try {
-      const credential = await signInWithPopup(auth, googleProvider);
-      if (credential.user) {
-        await syncUserProfileDoc(credential.user);
+      const { error } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: getAuthRedirectUrl(),
+          queryParams: { prompt: 'select_account' },
+        },
+      });
+      if (error) {
+        setAuthError(formatSupabaseAuthError(error));
       }
-      setGuestMode(false);
     } catch (error) {
-      const code = (error as { code?: string })?.code ?? '';
-      if (code === 'auth/popup-closed-by-user') {
-        setAuthError('Google sign-in popup was closed before finishing.');
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError('Popup was blocked by your browser. Please allow popups and try again.');
-      } else {
-        setAuthError('Unable to complete Google sign-in right now. Please try again.');
-      }
+      setAuthError(formatSupabaseAuthError(error));
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [requireClient]);
 
-  const signOutUser = useCallback(async () => {
+  const signInWithEmail = useCallback(
+    async (rawEmail: string, password: string) => {
+      const client = requireClient();
+      if (!client) return;
+      const email = rawEmail.trim().slice(0, 254);
+      if (!email || !password) {
+        setAuthError('Enter both your email address and password.');
+        return;
+      }
+      setAuthLoading(true);
+      setAuthError(null);
+      setAuthNotice(null);
+      try {
+        const { data, error } = await client.auth.signInWithPassword({ email, password });
+        if (error) {
+          setAuthError(formatSupabaseAuthError(error));
+          return;
+        }
+        const mapped = mapSupabaseUser(data.user);
+        setUser(mapped);
+        setGuestMode(false);
+      } catch (error) {
+        setAuthError(formatSupabaseAuthError(error));
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [requireClient]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (rawEmail: string, password: string, rawDisplayName?: string) => {
+      const client = requireClient();
+      if (!client) return;
+      const email = rawEmail.trim().slice(0, 254);
+      const displayName = (rawDisplayName ?? '').trim().slice(0, 120);
+      if (!email) {
+        setAuthError('Enter a valid email address.');
+        return;
+      }
+      if (password.length < 6) {
+        setAuthError('Password must be at least 6 characters.');
+        return;
+      }
+      setAuthLoading(true);
+      setAuthError(null);
+      setAuthNotice(null);
+      try {
+        const { data, error } = await client.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: getAuthRedirectUrl(),
+            data: displayName ? { full_name: displayName } : undefined,
+          },
+        });
+        if (error) {
+          setAuthError(formatSupabaseAuthError(error));
+          return;
+        }
+        if (data.session?.user) {
+          const mapped = mapSupabaseUser(data.session.user);
+          setUser(mapped);
+          setGuestMode(false);
+          if (mapped) {
+            await syncUserProfileRow(mapped);
+          }
+        } else {
+          setAuthNotice(
+            `Confirmation link sent to ${email}. Click the link in your inbox, then sign in.`
+          );
+        }
+      } catch (error) {
+        setAuthError(formatSupabaseAuthError(error));
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [requireClient]
+  );
+
+  const sendPasswordReset = useCallback(
+    async (rawEmail: string) => {
+      const client = requireClient();
+      if (!client) return;
+      const email = rawEmail.trim().slice(0, 254);
+      if (!email) {
+        setAuthError('Enter your email address above first so we can send a reset link.');
+        return;
+      }
+      setAuthLoading(true);
+      setAuthError(null);
+      setAuthNotice(null);
+      try {
+        const { error } = await client.auth.resetPasswordForEmail(email, {
+          redirectTo: getAuthRedirectUrl(),
+        });
+        if (error) {
+          setAuthError(formatSupabaseAuthError(error));
+          return;
+        }
+        setAuthNotice(`Password reset link sent to ${email} (check spam if not visible).`);
+      } catch (error) {
+        setAuthError(formatSupabaseAuthError(error));
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [requireClient]
+  );
+
+  const resendVerificationEmail = useCallback(async () => {
+    const client = requireClient();
+    if (!client || !user?.email) return;
     setAuthLoading(true);
     setAuthError(null);
-    const currentUid = auth.currentUser?.uid ?? null;
+    setAuthNotice(null);
     try {
-      await signOut(auth);
+      const { error } = await client.auth.resend({
+        type: 'signup',
+        email: user.email,
+        options: { emailRedirectTo: getAuthRedirectUrl() },
+      });
+      if (error) {
+        setAuthError(formatSupabaseAuthError(error));
+        return;
+      }
+      setAuthNotice(`Confirmation email resent to ${user.email}.`);
+    } catch (error) {
+      setAuthError(formatSupabaseAuthError(error));
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [requireClient, user?.email]);
+
+  const refreshVerificationStatus = useCallback(async (): Promise<boolean> => {
+    const client = requireClient();
+    if (!client) return false;
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const { data, error } = await client.auth.getUser();
+      if (error) {
+        setAuthError(formatSupabaseAuthError(error));
+        return false;
+      }
+      const mapped = mapSupabaseUser(data.user);
+      setUser(mapped);
+      if (mapped?.emailVerified) {
+        await syncUserProfileRow(mapped);
+        setAuthNotice('Email verified — cloud sync is now active.');
+        return true;
+      }
+      setAuthNotice('Still waiting for email confirmation. Click the link in your inbox first.');
+      return false;
+    } catch (error) {
+      setAuthError(formatSupabaseAuthError(error));
+      return false;
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [requireClient]);
+
+  const signOutUser = useCallback(async () => {
+    const currentUid = user?.uid ?? null;
+    if (!supabase) {
+      if (currentUid) clearUserLocalData(currentUid);
+      setUser(null);
+      setGuestMode(false);
+      return;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        setAuthError('Unable to sign out right now.');
+        return;
+      }
       if (currentUid) {
         clearUserLocalData(currentUid);
       }
+      setUser(null);
       setGuestMode(false);
     } catch {
       setAuthError('Unable to sign out right now.');
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [user?.uid]);
 
   const enterGuestMode = useCallback(() => {
     setAuthError(null);
+    setAuthNotice(null);
     setGuestMode(true);
+  }, []);
+
+  const exitGuestMode = useCallback(() => {
+    setAuthError(null);
+    setAuthNotice(null);
+    setGuestMode(false);
   }, []);
 
   const clearAuthError = useCallback(() => {
     setAuthError(null);
+    setAuthNotice(null);
   }, []);
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        emailVerified: Boolean(user?.emailVerified),
         authReady,
         authLoading,
         authError,
+        authNotice,
         guestMode,
+        supabaseConfigured: isSupabaseConfigured,
         signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
+        sendPasswordReset,
+        resendVerificationEmail,
+        refreshVerificationStatus,
         signOutUser,
         enterGuestMode,
+        exitGuestMode,
         clearAuthError,
       }}
     >

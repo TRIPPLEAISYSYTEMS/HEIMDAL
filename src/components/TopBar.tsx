@@ -36,7 +36,7 @@ export const TopBar: React.FC = () => {
     setSettingsOpen,
   } = useWorkspace();
 
-  const { user, signInWithGoogle, signOutUser, authLoading } = useAuth();
+  const { user, signOutUser, exitGuestMode, authLoading } = useAuth();
   const safeAvatarUrl = safeHttpsUrl(user?.photoURL);
   const [captureValue, setCaptureValue] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
@@ -393,7 +393,7 @@ export const TopBar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setAccountOpen((prev) => !prev)}
-                aria-label="Google account menu"
+                aria-label="Account menu"
                 aria-expanded={accountOpen}
                 className="inline-flex items-center gap-2 h-10 lg:h-8 px-1.5 sm:px-2 rounded bg-surface-container border border-outline-variant hover:border-primary/50 transition-colors cursor-pointer"
               >
@@ -410,7 +410,7 @@ export const TopBar: React.FC = () => {
                   </span>
                 )}
                 <span className="hidden xl:inline-block font-label text-label-sm text-on-surface max-w-[110px] truncate">
-                  {user.displayName?.split(' ')[0] ?? 'Account'}
+                  {user.displayName?.split(' ')[0] ?? user.email?.split('@')[0] ?? 'Account'}
                 </span>
               </button>
 
@@ -431,7 +431,7 @@ export const TopBar: React.FC = () => {
                     )}
                     <div className="min-w-0">
                       <p className="font-title text-title-sm text-on-surface truncate">
-                        {user.displayName ?? 'Google Account'}
+                        {user.displayName ?? 'Heimdal Account'}
                       </p>
                       <p className="text-body-sm text-on-surface-variant truncate">{user.email}</p>
                     </div>
@@ -455,7 +455,7 @@ export const TopBar: React.FC = () => {
             <button
               type="button"
               disabled={authLoading}
-              onClick={signInWithGoogle}
+              onClick={exitGuestMode}
               className="inline-flex items-center gap-1.5 h-10 lg:h-8 px-2.5 sm:px-3 rounded bg-primary text-on-primary hover:bg-on-primary-container font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap"
             >
               <LogIn className="w-3.5 h-3.5" />

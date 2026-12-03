@@ -30,7 +30,7 @@ export const MobileNavBar: React.FC = () => {
     pendingScopeCount,
   } = useWorkspace();
 
-  const { user, signInWithGoogle, signOutUser, authLoading } = useAuth();
+  const { user, signOutUser, exitGuestMode, authLoading } = useAuth();
   const safeAvatarUrl = safeHttpsUrl(user?.photoURL);
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -218,7 +218,7 @@ export const MobileNavBar: React.FC = () => {
                   )}
                   <div className="min-w-0">
                     <span className="block font-title text-title-sm text-on-surface truncate">
-                      {user.displayName ?? 'Google Account'}
+                      {user.displayName ?? 'Heimdal Account'}
                     </span>
                     <span className="block text-body-sm text-on-surface-variant truncate">
                       {user.email}
@@ -242,14 +242,14 @@ export const MobileNavBar: React.FC = () => {
               <button
                 type="button"
                 disabled={authLoading}
-                onClick={async () => {
+                onClick={() => {
                   setMoreOpen(false);
-                  await signInWithGoogle();
+                  exitGuestMode();
                 }}
-                className="min-h-[46px] w-full px-4 rounded-lg bg-white text-[#0B1220] font-label text-label-lg inline-flex items-center justify-center gap-2.5 cursor-pointer"
+                className="min-h-[46px] w-full px-4 rounded-lg bg-primary text-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2.5 cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
-                <span>Sign in with Google</span>
+                <span>Sign in / Create Account</span>
               </button>
             )}
           </div>
