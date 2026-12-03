@@ -118,6 +118,49 @@ async function syncUserProfileRow(u: AppUser): Promise<void> {
   }
 }
 
+function areSameAppUser(a: AppUser | null, b: AppUser | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.uid === b.uid &&
+    a.email === b.email &&
+    a.displayName === b.displayName &&
+    a.photoURL === b.photoURL &&
+    a.emailVerified === b.emailVerified
+  );
+}
+
+function readOAuthErrorFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashRaw = window.location.hash.startsWith('#')
+      ? window.location.hash.slice(1)
+      : window.location.hash;
+    const hashParams = new URLSearchParams(hashRaw);
+    const errCode = searchParams.get('error') ?? hashParams.get('error');
+    const errDesc =
+      searchParams.get('error_description') ?? hashParams.get('error_description');
+    if (!errCode && !errDesc) return null;
+
+    if (searchParams.has('error') || searchParams.has('error_description')) {
+      const cleaned = new URL(window.location.href);
+      cleaned.searchParams.delete('error');
+      cleaned.searchParams.delete('error_code');
+      cleaned.searchParams.delete('error_description');
+      window.history.replaceState({}, document.title, cleaned.pathname + cleaned.search + cleaned.hash);
+    }
+
+    const normalized = `${errCode ?? ''} ${errDesc ?? ''}`.toLowerCase();
+    if (normalized.includes('access_denied')) {
+      return 'Google sign-in was cancelled. Try again or continue offline.';
+    }
+    return 'Unable to complete sign-in redirect. Check Supabase Auth URL Configuration and try again.';
+  } catch {
+    return null;
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AppUser | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
@@ -128,6 +171,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   useEffect(() => {
+    const urlError = readOAuthErrorFromUrl();
+    if (urlError) {
+      setAuthError(urlError);
+    }
+
     if (!supabase) {
       setAuthReady(true);
       return;
@@ -135,6 +183,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const client = supabase;
     let active = true;
+
+    const commitUser = (mapped: AppUser | null) => {
+      setUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
+    };
 
     client.auth
       .getSession()
@@ -149,7 +201,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
         const mapped = mapSupabaseUser(data.session?.user ?? null);
-        setUser(mapped);
+        commitUser(mapped);
         setAuthReady(true);
         if (mapped) {
           setGuestMode(false);
@@ -165,7 +217,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const { data: subscriptionData } = client.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       const mapped = mapSupabaseUser(session?.user ?? null);
-      setUser(mapped);
+      commitUser(mapped);
       setAuthReady(true);
       if (mapped) {
         setAuthError(null);
