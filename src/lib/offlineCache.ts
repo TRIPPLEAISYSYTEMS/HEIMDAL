@@ -4,7 +4,7 @@ import {
   PersistedWorkspacePayload,
   sanitizePersistedPayload,
   sanitizeSettings,
-  sanitizeWorkspaceForFirestore,
+  sanitizeWorkspacePayload,
 } from './workspaceSync';
 
 const OFFLINE_CACHE_KEY = 'neural_track_offline_pending_v1';
@@ -111,7 +111,7 @@ export function saveOfflineCache(
 ): OfflineCacheRecord | null {
   try {
     const safeUid = normalizeOwnerUid(ownerUid);
-    const payload = sanitizeWorkspaceForFirestore(state);
+    const payload = sanitizeWorkspacePayload(state);
     const payloadJson = JSON.stringify(payload);
     const existing = getOfflineCache();
 
@@ -172,7 +172,7 @@ export function saveLocalWorkspaceMirror(uid: string | null, state: WorkspaceSta
   try {
     const safeUid = normalizeOwnerUid(uid);
     const key = `${LOCAL_MIRROR_PREFIX}${safeUid ?? 'local'}`;
-    const payload = sanitizeWorkspaceForFirestore(state);
+    const payload = sanitizeWorkspacePayload(state);
     localStorage.setItem(key, JSON.stringify(payload));
   } catch {
     // Ignore storage quota errors
@@ -284,5 +284,5 @@ export function mergeOfflinePayloadWithRemote(
     workHistory: mergeById(offline.workHistory, remote.workHistory),
   };
 
-  return sanitizeWorkspaceForFirestore(mergedState);
+  return sanitizeWorkspacePayload(mergedState);
 }

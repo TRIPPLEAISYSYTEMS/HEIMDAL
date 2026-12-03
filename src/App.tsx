@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -19,7 +19,7 @@ import { WaitlistIncubatorView } from './views/WaitlistIncubatorView';
 import { HistoryAchievementsView } from './views/HistoryAchievementsView';
 
 const WorkspaceShell: React.FC = () => {
-  const { state, toasts } = useWorkspace();
+  const { state, toasts, pushToast } = useWorkspace();
   const {
     user,
     emailVerified,
@@ -28,9 +28,13 @@ const WorkspaceShell: React.FC = () => {
     authNotice,
     authError,
     guestMode,
+    passwordRecovery,
+    updatePassword,
+    dismissPasswordRecovery,
     resendVerificationEmail,
     refreshVerificationStatus,
   } = useAuth();
+  const [newRecoveryPassword, setNewRecoveryPassword] = useState('');
 
   useEffect(() => {
     const titles: Record<typeof state.activeRoute, string> = {
@@ -115,6 +119,72 @@ const WorkspaceShell: React.FC = () => {
           <TunnelVisionModal />
           <SettingsModal />
         </>
+      )}
+
+      {/* Password Recovery Modal */}
+      {passwordRecovery && (
+        <div
+          className="fixed inset-0 z-50 bg-[#020614]/88 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="recovery-modal-title"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await updatePassword(newRecoveryPassword);
+              if (ok) {
+                setNewRecoveryPassword('');
+                pushToast('Password updated successfully.', 'success');
+              }
+            }}
+            className="w-full max-w-md bg-[#0B1533] border border-primary/45 rounded-xl p-6 shadow-2xl flex flex-col gap-4"
+          >
+            <div>
+              <h2 id="recovery-modal-title" className="font-headline text-headline-md text-on-surface">
+                Set New Password
+              </h2>
+              <p className="text-body-sm text-on-surface-variant mt-1">
+                Choose a new password for {user?.email ?? 'your Heimdal account'}.
+              </p>
+            </div>
+            {authError && (
+              <div
+                role="alert"
+                className="bg-warning-container/60 border border-warning/40 rounded px-3 py-2 text-body-sm text-on-warning-container"
+              >
+                {authError}
+              </div>
+            )}
+            <input
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={newRecoveryPassword}
+              onChange={(e) => setNewRecoveryPassword(e.target.value)}
+              placeholder="New password (at least 6 characters)"
+              className="w-full min-h-[44px] bg-surface-container border border-outline-variant rounded-lg px-3 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            />
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={dismissPasswordRecovery}
+                className="min-h-[40px] px-4 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface font-label text-label-sm cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="min-h-[40px] px-4 rounded-lg bg-primary text-on-primary hover:bg-on-primary-container font-label text-label-lg cursor-pointer"
+              >
+                {authLoading ? 'Updating...' : 'Save Password'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Toast Feedback Stack */}

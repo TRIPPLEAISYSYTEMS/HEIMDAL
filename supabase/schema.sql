@@ -68,7 +68,7 @@ for insert
 to authenticated
 with check (
   auth.uid() = id
-  and email = coalesce(auth.jwt()->>'email', email)
+  and lower(email) = lower(coalesce(auth.jwt()->>'email', email))
 );
 
 drop policy if exists "profiles_update_own" on public.profiles;
@@ -79,7 +79,7 @@ to authenticated
 using (auth.uid() = id)
 with check (
   auth.uid() = id
-  and email = coalesce(auth.jwt()->>'email', email)
+  and lower(email) = lower(coalesce(auth.jwt()->>'email', email))
 );
 
 -- 6. Workspaces RLS Policies (Owner-Isolated, Master Gate on profile existence)

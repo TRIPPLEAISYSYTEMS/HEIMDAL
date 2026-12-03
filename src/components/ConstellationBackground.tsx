@@ -45,11 +45,16 @@ export const ConstellationBackground: React.FC = () => {
     const camera = new THREE.PerspectiveCamera(58, width / Math.max(1, height), 0.1, 200);
     camera.position.set(0, 0, 32);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftware,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftware,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setPixelRatio(isSoftware ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);

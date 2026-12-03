@@ -26,6 +26,7 @@ export const isSupabaseConfigured =
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl, rawAnonKey, {
       auth: {
+        flowType: 'pkce',
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: true,
@@ -36,6 +37,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 export function getAuthRedirectUrl(): string {
   if (typeof window === 'undefined') return '';
   const basePath = import.meta.env.BASE_URL || '/';
-  const normalizedBase = basePath.startsWith('/') ? basePath : `/${basePath}`;
+  const withLeading = basePath.startsWith('/') ? basePath : `/${basePath}`;
+  const normalizedBase = withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
   return `${window.location.origin}${normalizedBase}`;
 }

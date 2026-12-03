@@ -498,7 +498,7 @@ function enforceByteBudget(payload: PersistedWorkspacePayload): PersistedWorkspa
   if (byteSize(payload) <= MAX_PAYLOAD_BYTES) {
     return payload;
   }
-  // Progressive trimming to stay safely below Firestore's 1 MiB document ceiling
+  // Progressive trimming to stay safely within the 900 KB Supabase payload budget
   const bounded: PersistedWorkspacePayload = {
     ...payload,
     priorityTasks: payload.priorityTasks.map((t) => ({
@@ -558,7 +558,7 @@ export function sanitizePersistedPayload(raw: unknown): PersistedWorkspacePayloa
   return enforceByteBudget(sanitized);
 }
 
-export function sanitizeWorkspaceForFirestore(state: WorkspaceState): PersistedWorkspacePayload {
+export function sanitizeWorkspacePayload(state: WorkspaceState): PersistedWorkspacePayload {
   return sanitizePersistedPayload(state as unknown);
 }
 

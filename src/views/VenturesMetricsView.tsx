@@ -550,15 +550,19 @@ export const VenturesMetricsView: React.FC = () => {
               className="md:col-span-2 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
             />
             <select
-              value={releaseVenture}
+              value={releaseVenture || (state.ventures[0]?.name ?? 'General Venture')}
               onChange={(e) => setReleaseVenture(e.target.value)}
               className="bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
             >
-              {state.ventures.map((v) => (
-                <option key={v.id} value={v.name}>
-                  {v.name}
-                </option>
-              ))}
+              {state.ventures.length === 0 ? (
+                <option value="General Venture">General Venture</option>
+              ) : (
+                state.ventures.map((v) => (
+                  <option key={v.id} value={v.name}>
+                    {v.name}
+                  </option>
+                ))
+              )}
             </select>
             <div className="flex items-center gap-2">
               <input

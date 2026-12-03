@@ -20,11 +20,14 @@ interface AuthContextValue {
   authError: string | null;
   authNotice: string | null;
   guestMode: boolean;
+  passwordRecovery: boolean;
   supabaseConfigured: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
+  updatePassword: (newPassword: string) => Promise<boolean>;
+  dismissPasswordRecovery: () => void;
   resendVerificationEmail: () => Promise<void>;
   refreshVerificationStatus: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
@@ -122,6 +125,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [guestMode, setGuestMode] = useState(false);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -129,21 +133,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
+    const client = supabase;
     let active = true;
 
-    supabase.auth
+    client.auth
       .getSession()
-      .then(async ({ data, error }) => {
+      .then(({ data, error }) => {
         if (!active) return;
         if (error) {
-          setAuthError(formatSupabaseAuthError(error));
+          const msg = (error.message ?? '').toLowerCase();
+          if (msg.includes('refresh token') || msg.includes('refresh_token')) {
+            void client.auth.signOut({ scope: 'local' });
+          } else {
+            setAuthError(formatSupabaseAuthError(error));
+          }
         }
         const mapped = mapSupabaseUser(data.session?.user ?? null);
         setUser(mapped);
         setAuthReady(true);
         if (mapped) {
           setGuestMode(false);
-          await syncUserProfileRow(mapped);
         }
       })
       .catch(() => {
@@ -152,28 +161,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       });
 
-    const { data: subscriptionData } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (!active) return;
-        const mapped = mapSupabaseUser(session?.user ?? null);
-        setUser(mapped);
-        setAuthReady(true);
-        if (mapped) {
-          setAuthError(null);
-          setGuestMode(false);
-          if (event === 'PASSWORD_RECOVERY') {
-            setAuthNotice('Password recovery session active.');
-          }
-          await syncUserProfileRow(mapped);
+    // Keep onAuthStateChange synchronous to avoid @supabase/supabase-js v2 auth lock deadlocks
+    const { data: subscriptionData } = client.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      const mapped = mapSupabaseUser(session?.user ?? null);
+      setUser(mapped);
+      setAuthReady(true);
+      if (mapped) {
+        setAuthError(null);
+        setGuestMode(false);
+        if (event === 'PASSWORD_RECOVERY') {
+          setPasswordRecovery(true);
+          setAuthNotice('Enter your new password below to finish recovery.');
         }
+      } else if (event === 'SIGNED_OUT') {
+        setPasswordRecovery(false);
       }
-    );
+    });
 
     return () => {
       active = false;
       subscriptionData.subscription.unsubscribe();
     };
   }, []);
+
+  // Sync user profile row outside onAuthStateChange once auth state is committed
+  useEffect(() => {
+    if (!user || !user.emailVerified) return;
+    void syncUserProfileRow(user);
+  }, [user?.uid, user?.email, user?.displayName, user?.photoURL, user?.emailVerified]);
 
   const requireClient = useCallback(() => {
     if (!supabase) {
@@ -320,6 +336,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [requireClient]
   );
 
+  const updatePassword = useCallback(
+    async (newPassword: string): Promise<boolean> => {
+      const client = requireClient();
+      if (!client) return false;
+      if (newPassword.length < 6) {
+        setAuthError('Password must be at least 6 characters.');
+        return false;
+      }
+      setAuthLoading(true);
+      setAuthError(null);
+      setAuthNotice(null);
+      try {
+        const { error } = await client.auth.updateUser({ password: newPassword });
+        if (error) {
+          setAuthError(formatSupabaseAuthError(error));
+          return false;
+        }
+        setPasswordRecovery(false);
+        setAuthNotice('Password updated successfully.');
+        return true;
+      } catch (error) {
+        setAuthError(formatSupabaseAuthError(error));
+        return false;
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [requireClient]
+  );
+
+  const dismissPasswordRecovery = useCallback(() => {
+    setPasswordRecovery(false);
+    setAuthError(null);
+    setAuthNotice(null);
+  }, []);
+
   const resendVerificationEmail = useCallback(async () => {
     const client = requireClient();
     if (!client || !user?.email) return;
@@ -428,11 +480,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authError,
         authNotice,
         guestMode,
+        passwordRecovery,
         supabaseConfigured: isSupabaseConfigured,
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
         sendPasswordReset,
+        updatePassword,
+        dismissPasswordRecovery,
         resendVerificationEmail,
         refreshVerificationStatus,
         signOutUser,

@@ -31,7 +31,7 @@ import { supabase } from '../lib/supabase';
 import {
   hydrateWorkspaceFromDoc,
   safeHttpsUrl,
-  sanitizeWorkspaceForFirestore,
+  sanitizeWorkspacePayload,
 } from '../lib/workspaceSync';
 import {
   clearOfflineCache,
@@ -44,7 +44,7 @@ import {
   stateFromPayload,
 } from '../lib/offlineCache';
 
-const INITIAL_PAYLOAD_JSON = JSON.stringify(sanitizeWorkspaceForFirestore(INITIAL_WORKSPACE_STATE));
+const INITIAL_PAYLOAD_JSON = JSON.stringify(sanitizeWorkspacePayload(INITIAL_WORKSPACE_STATE));
 
 const formatTodayShort = () =>
   new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -180,11 +180,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [firestoreError, setFirestoreError] = useState<Error | null>(null);
-
-  if (firestoreError) {
-    throw firestoreError;
-  }
 
   const stateRef = useRef<WorkspaceState>(state);
   stateRef.current = state;
@@ -200,6 +195,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const lastSyncedJsonRef = useRef<string>('');
   const syncTimerRef = useRef<number | null>(null);
   const offlineNotifiedRef = useRef(false);
+  const cloudErrorNotifiedRef = useRef(false);
   const flushingOfflineRef = useRef(false);
   const prevUidRef = useRef<string | null>(null);
   const syncUidRef = useRef<string | null | undefined>(undefined);
@@ -234,7 +230,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         if (fetchError) throw fetchError;
 
-        let payloadToUpload = sanitizeWorkspaceForFirestore(
+        let payloadToUpload = sanitizeWorkspacePayload(
           stateFromPayload(offlineRecord.payload, {
             drawerOpen: stateRef.current.drawerOpen,
             tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
@@ -296,13 +292,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
           settingsOpen: stateRef.current.settingsOpen,
         });
-        if (JSON.stringify(sanitizeWorkspaceForFirestore(stateRef.current)) !== syncedJson) {
+        if (JSON.stringify(sanitizeWorkspacePayload(stateRef.current)) !== syncedJson) {
           applyingRemoteRef.current = true;
           setState(nextState);
         }
         saveLocalWorkspaceMirror(uid, nextState);
         clearOfflineCache(true);
         offlineNotifiedRef.current = false;
+        cloudErrorNotifiedRef.current = false;
         pushToast(
           `Synced ${offlineRecord.pendingCount} offline update${
             offlineRecord.pendingCount === 1 ? '' : 's'
@@ -312,7 +309,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       } catch (err) {
         if (!isTransientOfflineError(err)) {
           console.error('Supabase offline flush failed:', err);
-          setFirestoreError(new Error('Unable to sync your workspace data with Supabase.'));
+          if (!cloudErrorNotifiedRef.current) {
+            cloudErrorNotifiedRef.current = true;
+            pushToast(
+              'Cloud sync paused — verify supabase/schema.sql is applied. Changes stay saved locally.',
+              'warning'
+            );
+          }
         }
       } finally {
         flushingOfflineRef.current = false;
@@ -445,13 +448,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         tunnelVisionOpen: prev.tunnelVisionOpen,
         settingsOpen: prev.settingsOpen,
       });
-      const remotePayloadJson = JSON.stringify(sanitizeWorkspaceForFirestore(hydrated));
+      const remotePayloadJson = JSON.stringify(sanitizeWorkspacePayload(hydrated));
       if (remotePayloadJson !== lastSyncedJsonRef.current) {
         lastSyncedJsonRef.current = remotePayloadJson;
         applyingRemoteRef.current = true;
         setState(hydrated);
       }
       cloudHydratedRef.current = true;
+      cloudErrorNotifiedRef.current = false;
     };
 
     const loadInitial = async () => {
@@ -471,7 +475,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (fetchError) throw fetchError;
 
         if (!existingRow) {
-          const payload = sanitizeWorkspaceForFirestore(stateRef.current);
+          const payload = sanitizeWorkspacePayload(stateRef.current);
           if (user.email) {
             const { error: profileError } = await client.from('profiles').upsert(
               {
@@ -508,11 +512,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           applyRemotePayload(existingRow.payload);
         }
       } catch (err) {
-        if (isTransientOfflineError(err)) {
-          saveOfflineCache(uid, stateRef.current);
-        } else if (!cancelled) {
+        saveOfflineCache(uid, stateRef.current);
+        if (!isTransientOfflineError(err) && !cancelled) {
           console.error('Supabase initial workspace load failed:', err);
-          setFirestoreError(new Error('Unable to load your workspace data from Supabase.'));
+          if (!cloudErrorNotifiedRef.current) {
+            cloudErrorNotifiedRef.current = true;
+            pushToast(
+              'Cloud sync unavailable — verify supabase/schema.sql is applied. Using local workspace.',
+              'warning'
+            );
+          }
         }
       }
     };
@@ -564,7 +573,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    const payload = sanitizeWorkspaceForFirestore(state);
+    const payload = sanitizeWorkspacePayload(state);
     const serialized = JSON.stringify(payload);
 
     if (!user || !emailVerified || !supabase) {
@@ -615,9 +624,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         lastSyncedJsonRef.current = serialized;
         clearOfflineCache(true);
         offlineNotifiedRef.current = false;
+        cloudErrorNotifiedRef.current = false;
       } catch (err) {
+        saveOfflineCache(uid, stateRef.current);
         if (isTransientOfflineError(err)) {
-          saveOfflineCache(uid, stateRef.current);
           if (!offlineNotifiedRef.current) {
             offlineNotifiedRef.current = true;
             pushToast(
@@ -627,7 +637,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
         } else {
           console.error('Supabase workspace sync failed:', err);
-          setFirestoreError(new Error('Unable to save your workspace data to Supabase.'));
+          if (!cloudErrorNotifiedRef.current) {
+            cloudErrorNotifiedRef.current = true;
+            pushToast(
+              'Could not sync changes to Supabase right now — kept safely in offline cache.',
+              'warning'
+            );
+          }
         }
       }
     }, 650);
