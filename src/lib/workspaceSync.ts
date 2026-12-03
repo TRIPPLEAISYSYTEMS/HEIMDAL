@@ -1,0 +1,577 @@
+import {
+  AcademicUnit,
+  AssignmentItem,
+  AttachmentItem,
+  ClientProject,
+  DomainRoute,
+  HabitTrigger,
+  LiftEntry,
+  PipelineStage,
+  PriorityTask,
+  ReminderStep,
+  ScopeCreepItem,
+  ShippedRelease,
+  StudyBlock,
+  SubtaskItem,
+  TrainingDay,
+  VentureProduct,
+  WaitlistIdea,
+  WorkHistoryEntry,
+  WorkspaceSettings,
+  WorkspaceState,
+} from '../types/neuralTrack';
+import { INITIAL_WORKSPACE_STATE } from '../data/initialState';
+
+const VALID_ROUTES: readonly DomainRoute[] = [
+  'command-center',
+  'school',
+  'ventures',
+  'clients',
+  'wellness',
+  'waitlist',
+  'history',
+];
+
+const VALID_TASK_TAGS: readonly PriorityTask['tag'][] = [
+  'Deep Focus',
+  'Admin',
+  'Physical',
+  'Academic',
+  'Venture',
+];
+
+const VALID_REMINDER_STATES: readonly ReminderStep['state'][] = ['done', 'active', 'upcoming'];
+const VALID_PIPELINE_STAGES: readonly PipelineStage[] = [
+  'Discovery',
+  'In Progress',
+  'Review',
+  'Delivered',
+];
+const VALID_SCOPE_STATUSES: readonly ScopeCreepItem['status'][] = [
+  'pending',
+  'add-on-scoped',
+  'deferred',
+];
+const VALID_TRAINING_TYPES: readonly TrainingDay['type'][] = ['gym', 'run', 'recovery'];
+const VALID_QUADRANTS: readonly WaitlistIdea['quadrant'][] = ['quick-win', 'big-bet', 'queue'];
+const VALID_IMPACTS: readonly WaitlistIdea['impact'][] = ['High Impact', 'Med Impact'];
+const VALID_EFFORTS: readonly WaitlistIdea['effort'][] = [
+  'Low Effort',
+  'Med Effort',
+  'High Effort',
+];
+const VALID_HISTORY_DOMAINS: readonly WorkHistoryEntry['domain'][] = [
+  'Clients',
+  'Ventures',
+  'School',
+  'Wellness',
+  'Focus',
+];
+const VALID_HISTORY_TIERS: readonly WorkHistoryEntry['tier'][] = ['legendary', 'epic', 'rare'];
+
+const MAX_PAYLOAD_BYTES = 900_000;
+
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  if (val === null || typeof val !== 'object' || Array.isArray(val)) return false;
+  const proto = Object.getPrototypeOf(val);
+  return proto === Object.prototype || proto === null;
+}
+
+function asEnum<T extends string>(val: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof val === 'string' && (allowed as readonly string[]).includes(val)
+    ? (val as T)
+    : fallback;
+}
+
+const clampInt = (val: unknown, fallback: number, min: number, max: number): number => {
+  const num = typeof val === 'number' && Number.isFinite(val) ? Math.round(val) : fallback;
+  return Math.min(max, Math.max(min, num));
+};
+
+const clampNum = (val: unknown, fallback: number, min: number, max: number): number => {
+  const num = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
+  return Math.min(max, Math.max(min, Math.round(num * 100) / 100));
+};
+
+const clampStr = (val: unknown, fallback: string, maxLen: number): string => {
+  if (typeof val !== 'string') return fallback;
+  return val.slice(0, maxLen);
+};
+
+const clampId = (val: unknown, fallbackPrefix: string, index: number): string => {
+  if (typeof val === 'string' && val.trim().length > 0) {
+    return val.trim().slice(0, 128);
+  }
+  return `${fallbackPrefix}-${index}`;
+};
+
+export function safeHttpsUrl(val: unknown, maxLen = 512): string {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim().slice(0, maxLen);
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    return parsed.toString().slice(0, maxLen);
+  } catch {
+    return '';
+  }
+}
+
+export function sanitizeSettings(raw: unknown): WorkspaceSettings {
+  const base = INITIAL_WORKSPACE_STATE.settings;
+  const src = isPlainRecord(raw) ? raw : {};
+  return {
+    lockedProjectTitle: clampStr(src.lockedProjectTitle, base.lockedProjectTitle, 160),
+    lockedProjectDomain: clampStr(src.lockedProjectDomain, base.lockedProjectDomain, 80),
+    pomodoroMinutes: clampInt(src.pomodoroMinutes, base.pomodoroMinutes, 1, 240),
+    degreeCreditsDone: clampInt(src.degreeCreditsDone, base.degreeCreditsDone, 0, 500),
+    degreeCreditsTotal: clampInt(src.degreeCreditsTotal, base.degreeCreditsTotal, 1, 500),
+    daysRemaining: clampInt(src.daysRemaining, base.daysRemaining, 0, 3650),
+    dailyStudyFloorMins: clampInt(src.dailyStudyFloorMins, base.dailyStudyFloorMins, 0, 1440),
+    activeUsersTarget: clampInt(src.activeUsersTarget, base.activeUsersTarget, 0, 10000000),
+    shippingVelocity: clampStr(src.shippingVelocity, base.shippingVelocity, 60),
+    avgCycleTime: clampStr(src.avgCycleTime, base.avgCycleTime, 60),
+  };
+}
+
+function sanitizeSubtasks(raw: unknown): SubtaskItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SubtaskItem[] = [];
+  for (let i = 0; i < raw.length && out.length < 50; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'sub', i),
+      title: clampStr(item.title, 'Subtask', 240),
+      completed: Boolean(item.completed),
+    });
+  }
+  return out;
+}
+
+function sanitizeReminders(raw: unknown): ReminderStep[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ReminderStep[] = [];
+  for (let i = 0; i < raw.length && out.length < 10; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'rem', i),
+      label: clampStr(item.label, 'Reminder', 48),
+      state: asEnum(item.state, VALID_REMINDER_STATES, 'upcoming'),
+    });
+  }
+  return out;
+}
+
+function sanitizeAttachments(raw: unknown): AttachmentItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AttachmentItem[] = [];
+  for (let i = 0; i < raw.length && out.length < 25; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'att', i),
+      name: clampStr(item.name, 'Attachment', 200),
+      meta: clampStr(item.meta, '', 300),
+      type: item.type === 'file' ? 'file' : 'link',
+    });
+  }
+  return out;
+}
+
+function sanitizePriorityTasks(raw: unknown): PriorityTask[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PriorityTask[] = [];
+  for (let i = 0; i < raw.length && out.length < 100; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'task', i),
+      title: clampStr(item.title, 'Untitled Task', 240),
+      tag: asEnum(item.tag, VALID_TASK_TAGS, 'Deep Focus'),
+      duration: clampStr(item.duration, '30m', 32),
+      completed: Boolean(item.completed),
+      subtasks: sanitizeSubtasks(item.subtasks),
+      reminders: sanitizeReminders(item.reminders),
+      attachments: sanitizeAttachments(item.attachments),
+      scratchpad: clampStr(item.scratchpad, '', 8000),
+    });
+  }
+  return out;
+}
+
+function sanitizeAssignments(raw: unknown): AssignmentItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AssignmentItem[] = [];
+  for (let i = 0; i < raw.length && out.length < 50; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'asgn', i),
+      title: clampStr(item.title, 'Assignment', 200),
+      completed: Boolean(item.completed),
+    });
+  }
+  return out;
+}
+
+function sanitizeAcademicUnits(raw: unknown): AcademicUnit[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AcademicUnit[] = [];
+  for (let i = 0; i < raw.length && out.length < 50; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    const tone: AcademicUnit['tone'] =
+      item.tone === 'warning' || item.tone === 'success' ? item.tone : 'primary';
+    out.push({
+      id: clampId(item.id, 'unit', i),
+      code: clampStr(item.code, 'COURSE', 64),
+      credits: clampInt(item.credits, 3, 0, 30),
+      title: clampStr(item.title, 'Course Unit', 200),
+      gradePct: clampNum(item.gradePct, 0, 0, 100),
+      gradeLetter: clampStr(item.gradeLetter, '—', 12),
+      nextMilestone: clampStr(item.nextMilestone, 'Upcoming Milestone', 160),
+      dueLabel: clampStr(item.dueLabel, 'TBD', 64),
+      tone,
+      assignments: sanitizeAssignments(item.assignments),
+    });
+  }
+  return out;
+}
+
+function sanitizeStudyBlocks(raw: unknown): StudyBlock[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StudyBlock[] = [];
+  for (let i = 0; i < raw.length && out.length < 100; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'sb', i),
+      title: clampStr(item.title, 'Study Block', 200),
+      minutes: clampInt(item.minutes, 25, 1, 600),
+      completed: Boolean(item.completed),
+    });
+  }
+  return out;
+}
+
+function sanitizeVentures(raw: unknown): VentureProduct[] {
+  if (!Array.isArray(raw)) return [];
+  const out: VentureProduct[] = [];
+  for (let i = 0; i < raw.length && out.length < 50; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'v', i),
+      name: clampStr(item.name, 'Venture', 160),
+      activeUsers: clampInt(item.activeUsers, 0, 0, 100000000),
+      milestoneTitle: clampStr(item.milestoneTitle, 'Launch', 160),
+      milestonePct: clampInt(item.milestonePct, 0, 0, 100),
+      tone: item.tone === 'success' ? 'success' : 'primary',
+    });
+  }
+  return out;
+}
+
+function sanitizeShippedReleases(raw: unknown): ShippedRelease[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ShippedRelease[] = [];
+  for (let i = 0; i < raw.length && out.length < 200; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'rel', i),
+      release: clampStr(item.release, 'Release', 200),
+      venture: clampStr(item.venture, 'General Venture', 120),
+      impact: clampStr(item.impact, '+1 milestone', 120),
+      tone: item.tone === 'success' ? 'success' : 'primary',
+      date: clampStr(item.date, '', 48),
+    });
+  }
+  return out;
+}
+
+function sanitizeGrowthHistory(raw: unknown): { month: string; value: number }[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { month: string; value: number }[] = [];
+  for (let i = 0; i < raw.length && out.length < 60; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      month: clampStr(item.month, `M${i + 1}`, 32),
+      value: clampInt(item.value, 0, 0, 100000000),
+    });
+  }
+  return out;
+}
+
+function sanitizeClientProjects(raw: unknown): ClientProject[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ClientProject[] = [];
+  for (let i = 0; i < raw.length && out.length < 100; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    const project: ClientProject = {
+      id: clampId(item.id, 'cp', i),
+      title: clampStr(item.title, 'Client Project', 200),
+      client: clampStr(item.client, 'Client', 120),
+      effortHours: clampNum(item.effortHours, 0, 0, 10000),
+      stage: asEnum(item.stage, VALID_PIPELINE_STAGES, 'Discovery'),
+      statusLabel: clampStr(item.statusLabel, 'Active', 80),
+    };
+    if (typeof item.signedOff === 'boolean') project.signedOff = item.signedOff;
+    if (typeof item.progress === 'number' && Number.isFinite(item.progress)) {
+      project.progress = clampInt(item.progress, 0, 0, 100);
+    }
+    if (typeof item.isLocked === 'boolean') project.isLocked = item.isLocked;
+    out.push(project);
+  }
+  return out;
+}
+
+function sanitizeScopeCreepItems(raw: unknown): ScopeCreepItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ScopeCreepItem[] = [];
+  for (let i = 0; i < raw.length && out.length < 100; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'sc', i),
+      title: clampStr(item.title, 'Scope Request', 200),
+      client: clampStr(item.client, 'Client', 120),
+      hours: clampNum(item.hours, 1, 0, 5000),
+      status: asEnum(item.status, VALID_SCOPE_STATUSES, 'pending'),
+    });
+  }
+  return out;
+}
+
+function sanitizeTrainingDays(raw: unknown): TrainingDay[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return INITIAL_WORKSPACE_STATE.trainingDays;
+  }
+  const out: TrainingDay[] = [];
+  for (let i = 0; i < raw.length && out.length < 14; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    const day: TrainingDay = {
+      id: clampId(item.id, 'td', i),
+      day: clampStr(item.day, 'DAY', 16),
+      title: clampStr(item.title, 'Training', 120),
+      subtitle: clampStr(item.subtitle, '', 120),
+      completed: Boolean(item.completed),
+      type: asEnum(item.type, VALID_TRAINING_TYPES, 'gym'),
+    };
+    if (typeof item.isToday === 'boolean') day.isToday = item.isToday;
+    if (typeof item.volumeLb === 'number' && Number.isFinite(item.volumeLb)) {
+      day.volumeLb = clampNum(item.volumeLb, 0, 0, 1000000);
+    }
+    if (typeof item.distanceKm === 'number' && Number.isFinite(item.distanceKm)) {
+      day.distanceKm = clampNum(item.distanceKm, 0, 0, 1000);
+    }
+    out.push(day);
+  }
+  return out.length > 0 ? out : INITIAL_WORKSPACE_STATE.trainingDays;
+}
+
+function sanitizeLifts(raw: unknown): LiftEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LiftEntry[] = [];
+  for (let i = 0; i < raw.length && out.length < 50; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    const entry: LiftEntry = {
+      id: clampId(item.id, 'lift', i),
+      name: clampStr(item.name, 'Lift', 120),
+      weightLb: clampNum(item.weightLb, 45, 0, 3000),
+      reps: clampInt(item.reps, 5, 1, 500),
+      deltaLb: clampNum(item.deltaLb, 0, -1000, 1000),
+    };
+    if (item.accent === 'success' || item.accent === 'primary' || item.accent === 'muted') {
+      entry.accent = item.accent;
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
+function sanitizeHabitTriggers(raw: unknown): HabitTrigger[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HabitTrigger[] = [];
+  for (let i = 0; i < raw.length && out.length < 100; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'ht', i),
+      title: clampStr(item.title, 'Habit Trigger', 200),
+      replacement: clampStr(item.replacement, 'Redirected cleanly', 240),
+      badgeText: clampStr(item.badgeText, 'Resisted', 48),
+      tone: item.tone === 'success' ? 'success' : 'primary',
+    });
+  }
+  return out;
+}
+
+function sanitizeWaitlistIdeas(raw: unknown): WaitlistIdea[] {
+  if (!Array.isArray(raw)) return [];
+  const out: WaitlistIdea[] = [];
+  for (let i = 0; i < raw.length && out.length < 200; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    const idea: WaitlistIdea = {
+      id: clampId(item.id, 'idea', i),
+      title: clampStr(item.title, 'Idea', 200),
+      domain: clampStr(item.domain, 'General', 80),
+      summary: clampStr(item.summary, '', 400),
+      quadrant: asEnum(item.quadrant, VALID_QUADRANTS, 'queue'),
+      impact: asEnum(item.impact, VALID_IMPACTS, 'High Impact'),
+      effort: asEnum(item.effort, VALID_EFFORTS, 'Low Effort'),
+      roiScore: clampNum(item.roiScore, 8, 0, 10),
+    };
+    if (typeof item.statusBadge === 'string') {
+      idea.statusBadge = clampStr(item.statusBadge, '', 48);
+    }
+    if (typeof item.promoted === 'boolean') {
+      idea.promoted = item.promoted;
+    }
+    out.push(idea);
+  }
+  return out;
+}
+
+function sanitizeWorkHistory(raw: unknown): WorkHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: WorkHistoryEntry[] = [];
+  for (let i = 0; i < raw.length && out.length < 300; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    out.push({
+      id: clampId(item.id, 'wh', i),
+      title: clampStr(item.title, 'Milestone', 200),
+      domain: asEnum(item.domain, VALID_HISTORY_DOMAINS, 'Focus'),
+      date: clampStr(item.date, '', 48),
+      impact: clampStr(item.impact, 'Verified', 120),
+      detail: clampStr(item.detail, '', 500),
+      tier: asEnum(item.tier, VALID_HISTORY_TIERS, 'epic'),
+    });
+  }
+  return out;
+}
+
+export interface PersistedWorkspacePayload {
+  activeRoute: DomainRoute;
+  focusLockActive: boolean;
+  selectedTaskId: string;
+  settings: WorkspaceSettings;
+  priorityTasks: WorkspaceState['priorityTasks'];
+  academicUnits: WorkspaceState['academicUnits'];
+  studyBlocks: WorkspaceState['studyBlocks'];
+  ventures: WorkspaceState['ventures'];
+  shippedReleases: WorkspaceState['shippedReleases'];
+  growthHistory: WorkspaceState['growthHistory'];
+  clientProjects: WorkspaceState['clientProjects'];
+  scopeCreepItems: WorkspaceState['scopeCreepItems'];
+  smokeFreeDays: number;
+  cravingsBeaten: number;
+  gymRunStreakDays: number;
+  academicsStreakDays: number;
+  trainingDays: WorkspaceState['trainingDays'];
+  lifts: WorkspaceState['lifts'];
+  habitTriggers: WorkspaceState['habitTriggers'];
+  waitlistIdeas: WorkspaceState['waitlistIdeas'];
+  parkedIdeaCount: number;
+  acknowledgedNotifications: string[];
+  workHistory: WorkspaceState['workHistory'];
+}
+
+function byteSize(value: unknown): number {
+  const json = JSON.stringify(value);
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(json).length;
+  }
+  return json.length * 2;
+}
+
+function enforceByteBudget(payload: PersistedWorkspacePayload): PersistedWorkspacePayload {
+  if (byteSize(payload) <= MAX_PAYLOAD_BYTES) {
+    return payload;
+  }
+  // Progressive trimming to stay safely below Firestore's 1 MiB document ceiling
+  const bounded: PersistedWorkspacePayload = {
+    ...payload,
+    priorityTasks: payload.priorityTasks.map((t) => ({
+      ...t,
+      scratchpad: t.scratchpad.slice(0, 2000),
+    })),
+    workHistory: payload.workHistory.slice(0, 150),
+    waitlistIdeas: payload.waitlistIdeas.slice(0, 100),
+    shippedReleases: payload.shippedReleases.slice(0, 100),
+  };
+  while (byteSize(bounded) > MAX_PAYLOAD_BYTES && bounded.workHistory.length > 20) {
+    bounded.workHistory = bounded.workHistory.slice(0, Math.floor(bounded.workHistory.length * 0.75));
+  }
+  while (byteSize(bounded) > MAX_PAYLOAD_BYTES && bounded.priorityTasks.length > 20) {
+    bounded.priorityTasks = bounded.priorityTasks.slice(0, Math.floor(bounded.priorityTasks.length * 0.75));
+  }
+  return bounded;
+}
+
+export function sanitizePersistedPayload(raw: unknown): PersistedWorkspacePayload {
+  const src = isPlainRecord(raw) ? raw : {};
+  const ackRaw = Array.isArray(src.acknowledgedNotifications) ? src.acknowledgedNotifications : [];
+  const acknowledgedNotifications = ackRaw
+    .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    .map((id) => id.slice(0, 128))
+    .slice(0, 50);
+
+  const sanitized: PersistedWorkspacePayload = {
+    activeRoute: asEnum(src.activeRoute, VALID_ROUTES, INITIAL_WORKSPACE_STATE.activeRoute),
+    focusLockActive:
+      typeof src.focusLockActive === 'boolean'
+        ? src.focusLockActive
+        : INITIAL_WORKSPACE_STATE.focusLockActive,
+    selectedTaskId: clampStr(src.selectedTaskId, INITIAL_WORKSPACE_STATE.selectedTaskId, 128),
+    settings: sanitizeSettings(src.settings),
+    priorityTasks: sanitizePriorityTasks(src.priorityTasks),
+    academicUnits: sanitizeAcademicUnits(src.academicUnits),
+    studyBlocks: sanitizeStudyBlocks(src.studyBlocks),
+    ventures: sanitizeVentures(src.ventures),
+    shippedReleases: sanitizeShippedReleases(src.shippedReleases),
+    growthHistory: sanitizeGrowthHistory(src.growthHistory),
+    clientProjects: sanitizeClientProjects(src.clientProjects),
+    scopeCreepItems: sanitizeScopeCreepItems(src.scopeCreepItems),
+    smokeFreeDays: clampInt(src.smokeFreeDays, 0, 0, 100000),
+    cravingsBeaten: clampInt(src.cravingsBeaten, 0, 0, 1000000),
+    gymRunStreakDays: clampInt(src.gymRunStreakDays, 0, 0, 100000),
+    academicsStreakDays: clampInt(src.academicsStreakDays, 0, 0, 100000),
+    trainingDays: sanitizeTrainingDays(src.trainingDays),
+    lifts: sanitizeLifts(src.lifts),
+    habitTriggers: sanitizeHabitTriggers(src.habitTriggers),
+    waitlistIdeas: sanitizeWaitlistIdeas(src.waitlistIdeas),
+    parkedIdeaCount: clampInt(src.parkedIdeaCount, 0, 0, 10000),
+    acknowledgedNotifications,
+    workHistory: sanitizeWorkHistory(src.workHistory),
+  };
+
+  return enforceByteBudget(sanitized);
+}
+
+export function sanitizeWorkspaceForFirestore(state: WorkspaceState): PersistedWorkspacePayload {
+  return sanitizePersistedPayload(state as unknown);
+}
+
+export function hydrateWorkspaceFromDoc(
+  remote: Record<string, unknown>,
+  prevUI: Pick<WorkspaceState, 'drawerOpen' | 'tunnelVisionOpen' | 'settingsOpen'>
+): WorkspaceState {
+  const safePayload = sanitizePersistedPayload(remote);
+  return {
+    ...INITIAL_WORKSPACE_STATE,
+    ...safePayload,
+    drawerOpen: prevUI.drawerOpen,
+    tunnelVisionOpen: prevUI.tunnelVisionOpen,
+    settingsOpen: prevUI.settingsOpen,
+  };
+}
