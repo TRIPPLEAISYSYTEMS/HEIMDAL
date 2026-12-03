@@ -14,14 +14,17 @@ import {
   Box,
   LogOut,
   LogIn,
+  AlarmClock,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
+import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { safeHttpsUrl } from '../lib/workspaceSync';
 
 export const TopBar: React.FC = () => {
   const {
     state,
+    setActiveRoute,
     toggleDrawer,
     handleQuickCapture,
     secondsLeft,
@@ -37,6 +40,8 @@ export const TopBar: React.FC = () => {
   } = useWorkspace();
 
   const { user, signOutUser, exitGuestMode, authLoading } = useAuth();
+  const { alarms, ringingAlarms, events, tasks, needsGoogleAuth, addPlatformAlarm } =
+    useGoogleWorkspace();
   const safeAvatarUrl = safeHttpsUrl(user?.photoURL);
   const [captureValue, setCaptureValue] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
@@ -83,12 +88,18 @@ export const TopBar: React.FC = () => {
     wellness: 'Log lift, run, or craving resisted...',
     waitlist: 'Dump raw idea to waitlist without breaking focus...',
     history: 'Log achievement, milestone, or completed win...',
+    'calendar-tasks': 'Set quick 15m platform alarm label...',
   };
 
   const onSubmitCapture = (e: React.FormEvent) => {
     e.preventDefault();
     if (!captureValue.trim()) return;
-    handleQuickCapture(captureValue);
+    if (state.activeRoute === 'calendar-tasks') {
+      const targetIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      addPlatformAlarm(captureValue.trim(), targetIso, false);
+    } else {
+      handleQuickCapture(captureValue);
+    }
     setCaptureValue('');
   };
 
@@ -223,6 +234,20 @@ export const TopBar: React.FC = () => {
             {state.workHistory.length} Verified Wins
           </span>
         )}
+
+        {state.activeRoute === 'calendar-tasks' && (
+          <span
+            className={`px-2.5 py-0.5 rounded-sm border font-mono text-mono-sm tabular-nums whitespace-nowrap ${
+              needsGoogleAuth
+                ? 'bg-surface-container text-on-surface-variant border-outline-variant'
+                : 'bg-success-container text-on-success-container border-success/30'
+            }`}
+          >
+            {needsGoogleAuth
+              ? 'Google Not Connected'
+              : `${tasks.length} Tasks · ${events.length} Events`}
+          </span>
+        )}
       </div>
 
       {/* Center: Global Quick-Capture Bar */}
@@ -258,6 +283,23 @@ export const TopBar: React.FC = () => {
           <span className="hidden md:inline-block font-mono text-mono-sm text-success tabular-nums whitespace-nowrap">
             {state.settings.shippingVelocity}
           </span>
+        )}
+        {alarms.some((a) => a.status !== 'dismissed') && (
+          <button
+            type="button"
+            onClick={() => setActiveRoute('calendar-tasks')}
+            title="View scheduled & ringing alarms"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-mono text-mono-sm cursor-pointer transition-colors whitespace-nowrap ${
+              ringingAlarms.length > 0
+                ? 'bg-warning-container border-warning text-on-warning-container animate-pulse'
+                : 'bg-surface-container border-outline-variant text-warning hover:border-warning/50'
+            }`}
+          >
+            <AlarmClock className="w-3.5 h-3.5" />
+            <span>
+              {alarms.filter((a) => a.status !== 'dismissed').length}
+            </span>
+          </button>
         )}
 
         {/* Integrated Pomodoro Timer */}

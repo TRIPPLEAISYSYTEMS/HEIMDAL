@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
-import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  getAuthRedirectUrl,
+  getEmailConfirmedRedirectUrl,
+  isEmailConfirmedRedirectUrl,
+  isSupabaseConfigured,
+  supabase,
+} from '../lib/supabase';
 import { safeHttpsUrl } from '../lib/workspaceSync';
 import { clearUserLocalData } from '../lib/offlineCache';
 
@@ -21,6 +27,7 @@ interface AuthContextValue {
   authNotice: string | null;
   guestMode: boolean;
   passwordRecovery: boolean;
+  emailConfirmedPrompt: boolean;
   supabaseConfigured: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
@@ -28,6 +35,7 @@ interface AuthContextValue {
   sendPasswordReset: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<boolean>;
   dismissPasswordRecovery: () => void;
+  dismissEmailConfirmedPrompt: () => void;
   resendVerificationEmail: () => Promise<void>;
   refreshVerificationStatus: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
@@ -130,6 +138,23 @@ function areSameAppUser(a: AppUser | null, b: AppUser | null): boolean {
   );
 }
 
+function scrubUrlAuthParams(preserveEmailConfirmedHash = false): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const cleaned = new URL(window.location.href);
+    cleaned.searchParams.delete('code');
+    cleaned.searchParams.delete('confirmed');
+    cleaned.searchParams.delete('email_confirmed');
+    cleaned.searchParams.delete('error');
+    cleaned.searchParams.delete('error_code');
+    cleaned.searchParams.delete('error_description');
+    const nextHash = preserveEmailConfirmedHash ? '#email-confirmed' : '';
+    window.history.replaceState({}, document.title, cleaned.pathname + cleaned.search + nextHash);
+  } catch {
+    // Ignore history API errors
+  }
+}
+
 function readOAuthErrorFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -138,20 +163,25 @@ function readOAuthErrorFromUrl(): string | null {
       ? window.location.hash.slice(1)
       : window.location.hash;
     const hashParams = new URLSearchParams(hashRaw);
-    const errCode = searchParams.get('error') ?? hashParams.get('error');
+    const errCode =
+      searchParams.get('error_code') ??
+      hashParams.get('error_code') ??
+      searchParams.get('error') ??
+      hashParams.get('error');
     const errDesc =
       searchParams.get('error_description') ?? hashParams.get('error_description');
     if (!errCode && !errDesc) return null;
 
-    if (searchParams.has('error') || searchParams.has('error_description')) {
-      const cleaned = new URL(window.location.href);
-      cleaned.searchParams.delete('error');
-      cleaned.searchParams.delete('error_code');
-      cleaned.searchParams.delete('error_description');
-      window.history.replaceState({}, document.title, cleaned.pathname + cleaned.search + cleaned.hash);
-    }
+    scrubUrlAuthParams(false);
 
     const normalized = `${errCode ?? ''} ${errDesc ?? ''}`.toLowerCase();
+    if (
+      normalized.includes('otp_expired') ||
+      normalized.includes('expired') ||
+      normalized.includes('invalid')
+    ) {
+      return 'This email confirmation link is invalid or has expired. Sign in or request a new link.';
+    }
     if (normalized.includes('access_denied')) {
       return 'Google sign-in was cancelled. Try again or continue offline.';
     }
@@ -169,11 +199,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [guestMode, setGuestMode] = useState(false);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const [emailConfirmedPrompt, setEmailConfirmedPrompt] = useState<boolean>(() =>
+    isEmailConfirmedRedirectUrl()
+  );
 
   useEffect(() => {
     const urlError = readOAuthErrorFromUrl();
     if (urlError) {
+      setEmailConfirmedPrompt(false);
       setAuthError(urlError);
+    } else if (isEmailConfirmedRedirectUrl()) {
+      setEmailConfirmedPrompt(true);
+      setGuestMode(false);
+      scrubUrlAuthParams(true);
     }
 
     if (!supabase) {
@@ -222,6 +260,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (mapped) {
         setAuthError(null);
         setGuestMode(false);
+        setEmailConfirmedPrompt(false);
+        scrubUrlAuthParams(false);
         if (event === 'PASSWORD_RECOVERY') {
           setPasswordRecovery(true);
           setAuthNotice('Enter your new password below to finish recovery.');
@@ -298,6 +338,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const mapped = mapSupabaseUser(data.user);
         setUser(mapped);
         setGuestMode(false);
+        setEmailConfirmedPrompt(false);
+        scrubUrlAuthParams(false);
       } catch (error) {
         setAuthError(formatSupabaseAuthError(error));
       } finally {
@@ -329,7 +371,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email,
           password,
           options: {
-            emailRedirectTo: getAuthRedirectUrl(),
+            emailRedirectTo: getEmailConfirmedRedirectUrl(),
             data: displayName ? { full_name: displayName } : undefined,
           },
         });
@@ -424,6 +466,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthNotice(null);
   }, []);
 
+  const dismissEmailConfirmedPrompt = useCallback(() => {
+    setEmailConfirmedPrompt(false);
+    scrubUrlAuthParams(false);
+    setAuthError(null);
+    setAuthNotice(null);
+  }, []);
+
   const resendVerificationEmail = useCallback(async () => {
     const client = requireClient();
     if (!client || !user?.email) return;
@@ -434,7 +483,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const { error } = await client.auth.resend({
         type: 'signup',
         email: user.email,
-        options: { emailRedirectTo: getAuthRedirectUrl() },
+        options: { emailRedirectTo: getEmailConfirmedRedirectUrl() },
       });
       if (error) {
         setAuthError(formatSupabaseAuthError(error));
@@ -508,6 +557,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const enterGuestMode = useCallback(() => {
     setAuthError(null);
     setAuthNotice(null);
+    setEmailConfirmedPrompt(false);
+    scrubUrlAuthParams(false);
     setGuestMode(true);
   }, []);
 
@@ -533,6 +584,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authNotice,
         guestMode,
         passwordRecovery,
+        emailConfirmedPrompt,
         supabaseConfigured: isSupabaseConfigured,
         signInWithGoogle,
         signInWithEmail,
@@ -540,6 +592,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendPasswordReset,
         updatePassword,
         dismissPasswordRecovery,
+        dismissEmailConfirmedPrompt,
         resendVerificationEmail,
         refreshVerificationStatus,
         signOutUser,

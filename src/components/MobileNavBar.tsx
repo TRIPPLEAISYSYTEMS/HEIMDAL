@@ -14,9 +14,11 @@ import {
   X,
   LogIn,
   LogOut,
+  CalendarClock,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
+import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { DomainRoute } from '../types/neuralTrack';
 import { safeHttpsUrl } from '../lib/workspaceSync';
 
@@ -31,13 +33,17 @@ export const MobileNavBar: React.FC = () => {
   } = useWorkspace();
 
   const { user, signOutUser, exitGuestMode, authLoading } = useAuth();
+  const { alarms, events, needsGoogleAuth } = useGoogleWorkspace();
   const safeAvatarUrl = safeHttpsUrl(user?.photoURL);
   const [moreOpen, setMoreOpen] = useState(false);
+
+  const activeAlarmCount = alarms.filter((a) => a.status !== 'dismissed').length;
 
   const isMoreRouteActive =
     state.activeRoute === 'wellness' ||
     state.activeRoute === 'waitlist' ||
-    state.activeRoute === 'history';
+    state.activeRoute === 'history' ||
+    state.activeRoute === 'calendar-tasks';
 
   const primaryTabs: {
     id: DomainRoute;
@@ -74,6 +80,17 @@ export const MobileNavBar: React.FC = () => {
       label: 'Work & Trophies',
       meta: `${state.workHistory.length} wins`,
       icon: Trophy,
+    },
+    {
+      id: 'calendar-tasks',
+      label: 'Calendar & Tasks',
+      meta:
+        activeAlarmCount > 0
+          ? `${activeAlarmCount} alarm${activeAlarmCount === 1 ? '' : 's'}`
+          : needsGoogleAuth
+          ? 'Google sync'
+          : `${events.length} events`,
+      icon: CalendarClock,
     },
   ];
 

@@ -30,6 +30,7 @@ const VALID_ROUTES: readonly DomainRoute[] = [
   'wellness',
   'waitlist',
   'history',
+  'calendar-tasks',
 ];
 
 const VALID_TASK_TAGS: readonly PriorityTask['tag'][] = [

@@ -1,6 +1,35 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Link2, ExternalLink, Plus, Pencil, Trash2, Check, X } from 'lucide-react';
+import {
+  FileText,
+  Link2,
+  ExternalLink,
+  Plus,
+  Pencil,
+  Trash2,
+  Check,
+  X,
+  CheckSquare,
+  CalendarClock,
+  AlarmClock,
+} from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
+import { GoogleSignInButton } from './GoogleSignInButton';
+
+function getTodayDateString(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getDefaultTimeString(offsetMinutes = 30): string {
+  const d = new Date(Date.now() + offsetMinutes * 60 * 1000);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
 
 export const ContextDrawer: React.FC = () => {
   const {
@@ -14,7 +43,18 @@ export const ContextDrawer: React.FC = () => {
     cycleReminderState,
     updateScratchpad,
     pushToast,
+    setActiveRoute,
   } = useWorkspace();
+
+  const {
+    needsGoogleAuth,
+    googleLoading,
+    googleMutating,
+    connectGoogleWorkspace,
+    addGoogleTask,
+    scheduleCalendarReminder,
+    addPlatformAlarm,
+  } = useGoogleWorkspace();
 
   const [newSubtask, setNewSubtask] = useState('');
   const [editingTask, setEditingTask] = useState(false);
@@ -26,6 +66,12 @@ export const ContextDrawer: React.FC = () => {
   const [attMeta, setAttMeta] = useState('');
   const [attType, setAttType] = useState<'file' | 'link'>('link');
 
+  const [showQuickScheduler, setShowQuickScheduler] = useState(false);
+  const [schedDate, setSchedDate] = useState(() => getTodayDateString());
+  const [schedTime, setSchedTime] = useState(() => getDefaultTimeString(30));
+  const [schedLeadMins, setSchedLeadMins] = useState(15);
+  const [schedPlatformAlarm, setSchedPlatformAlarm] = useState(true);
+
   const selectedTask =
     state.priorityTasks.find((t) => t.id === state.selectedTaskId) ||
     state.priorityTasks[0];
@@ -33,6 +79,7 @@ export const ContextDrawer: React.FC = () => {
   useEffect(() => {
     setEditingTask(false);
     setShowAddAttachment(false);
+    setShowQuickScheduler(false);
   }, [selectedTask?.id]);
 
   if (!state.drawerOpen) return null;
@@ -221,6 +268,152 @@ export const ContextDrawer: React.FC = () => {
               </button>
             );
           })}
+        </div>
+
+        {/* Google Tasks & Calendar / Alarm Quick Actions */}
+        <div className="mt-1.5 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-label text-[11px] text-primary uppercase tracking-wider">
+              Google Sync &amp; Alarms
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveRoute('calendar-tasks')}
+              className="text-[11px] font-mono text-on-surface-variant hover:text-primary hover:underline cursor-pointer"
+            >
+              Open Full View
+            </button>
+          </div>
+
+          {needsGoogleAuth ? (
+            <div className="bg-surface-container border border-outline-variant rounded p-2.5 flex flex-col gap-2">
+              <p className="text-[12px] text-on-surface-variant">
+                Connect Google to push this task or sync Calendar reminders. You can also set an instant in-app alarm.
+              </p>
+              <GoogleSignInButton
+                onClick={() => void connectGoogleWorkspace()}
+                loading={googleLoading}
+                label="Connect Google"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const targetIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+                  addPlatformAlarm(selectedTask.title, targetIso, false);
+                }}
+                className="w-full min-h-[34px] px-2.5 py-1.5 rounded bg-warning-container/70 border border-warning/40 text-on-warning-container hover:border-warning font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <AlarmClock className="w-3.5 h-3.5" />
+                <span>Quick +15m Alarm</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={googleMutating}
+                  onClick={() => {
+                    void addGoogleTask({
+                      title: selectedTask.title,
+                      notes: selectedTask.scratchpad?.trim()
+                        ? `${selectedTask.tag} (${selectedTask.duration}) — ${selectedTask.scratchpad.trim()}`
+                        : `Heimdal ${selectedTask.tag} task (${selectedTask.duration})`,
+                    });
+                  }}
+                  className="min-h-[34px] px-2.5 py-1.5 rounded bg-surface-container border border-outline-variant hover:border-primary/50 text-on-surface font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <CheckSquare className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span className="truncate">Google Task</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickScheduler((prev) => !prev)}
+                  className={`min-h-[34px] px-2.5 py-1.5 rounded border font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                    showQuickScheduler
+                      ? 'bg-primary-container border-primary/50 text-primary'
+                      : 'bg-surface-container border-outline-variant hover:border-success/50 text-on-surface'
+                  }`}
+                >
+                  <CalendarClock className="w-3.5 h-3.5 text-success shrink-0" />
+                  <span className="truncate">Calendar Alarm</span>
+                </button>
+              </div>
+
+              {showQuickScheduler && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const start = new Date(`${schedDate}T${schedTime}:00`);
+                    if (Number.isNaN(start.getTime())) return;
+                    const end = new Date(start.getTime() + 30 * 60 * 1000);
+                    const created = await scheduleCalendarReminder({
+                      summary: selectedTask.title,
+                      description:
+                        selectedTask.scratchpad?.trim() ||
+                        `Scheduled from Heimdal (${selectedTask.tag} · ${selectedTask.duration})`,
+                      startIso: start.toISOString(),
+                      endIso: end.toISOString(),
+                      overrides: [{ method: 'popup', minutes: schedLeadMins }],
+                      alsoRingPlatformAlarm: schedPlatformAlarm,
+                    });
+                    if (created) {
+                      setShowQuickScheduler(false);
+                    }
+                  }}
+                  className="bg-surface-container border border-success/40 rounded p-2.5 flex flex-col gap-2"
+                >
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="date"
+                      required
+                      value={schedDate}
+                      onChange={(e) => setSchedDate(e.target.value)}
+                      aria-label="Reminder date"
+                      className="bg-surface-container-low border border-outline-variant rounded px-2 py-1 font-mono text-[11px] text-on-surface focus:border-success focus:outline-none"
+                    />
+                    <input
+                      type="time"
+                      required
+                      value={schedTime}
+                      onChange={(e) => setSchedTime(e.target.value)}
+                      aria-label="Reminder time"
+                      className="bg-surface-container-low border border-outline-variant rounded px-2 py-1 font-mono text-[11px] text-on-surface focus:border-success focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <select
+                      value={schedLeadMins}
+                      onChange={(e) => setSchedLeadMins(Number(e.target.value))}
+                      aria-label="Popup reminder lead time"
+                      className="bg-surface-container-low border border-outline-variant rounded px-2 py-1 font-mono text-[11px] text-on-surface focus:border-success focus:outline-none"
+                    >
+                      <option value={0}>Popup at time (0m)</option>
+                      <option value={5}>Popup 5m before</option>
+                      <option value={15}>Popup 15m before</option>
+                      <option value={30}>Popup 30m before</option>
+                    </select>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={schedPlatformAlarm}
+                        onChange={(e) => setSchedPlatformAlarm(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-warning cursor-pointer"
+                      />
+                      <span>Alarm chime</span>
+                    </label>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={googleMutating}
+                    className="w-full py-1.5 rounded bg-success text-on-success font-label text-label-sm hover:bg-success/90 disabled:opacity-60 cursor-pointer"
+                  >
+                    Set Calendar Reminder &amp; Alarm
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

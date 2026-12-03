@@ -8,6 +8,7 @@ import {
   User as UserIcon,
   Eye,
   EyeOff,
+  CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -17,11 +18,13 @@ export const AuthGate: React.FC = () => {
     authLoading,
     authError,
     authNotice,
+    emailConfirmedPrompt,
     supabaseConfigured,
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
     sendPasswordReset,
+    dismissEmailConfirmedPrompt,
     enterGuestMode,
     clearAuthError,
   } = useAuth();
@@ -32,6 +35,8 @@ export const AuthGate: React.FC = () => {
   const [displayName, setDisplayName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
+  const activeMode = emailConfirmedPrompt ? 'signin' : mode;
+
   const handleModeChange = (nextMode: 'signin' | 'signup') => {
     setMode(nextMode);
     clearAuthError();
@@ -39,7 +44,7 @@ export const AuthGate: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === 'signin') {
+    if (activeMode === 'signin') {
       await signInWithEmail(email, password);
     } else {
       await signUpWithEmail(email, password, displayName);
@@ -63,39 +68,57 @@ export const AuthGate: React.FC = () => {
           </div>
         </div>
 
-        {/* Mode Switcher */}
-        <div
-          role="tablist"
-          aria-label="Authentication mode"
-          className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-surface-container-low border border-outline-variant"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'signin'}
-            onClick={() => handleModeChange('signin')}
-            className={`min-h-[38px] rounded-md font-label text-label-sm transition-colors cursor-pointer ${
-              mode === 'signin'
-                ? 'bg-primary-container text-primary border border-primary/35'
-                : 'text-on-surface-variant hover:text-on-surface'
-            }`}
+        {emailConfirmedPrompt ? (
+          <div
+            role="status"
+            className="bg-success-container/60 border border-success/50 rounded-lg p-4 flex items-start gap-3"
           >
-            Sign In
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'signup'}
-            onClick={() => handleModeChange('signup')}
-            className={`min-h-[38px] rounded-md font-label text-label-sm transition-colors cursor-pointer ${
-              mode === 'signup'
-                ? 'bg-primary-container text-primary border border-primary/35'
-                : 'text-on-surface-variant hover:text-on-surface'
-            }`}
+            <div className="w-9 h-9 rounded-full bg-success/20 border border-success/45 flex items-center justify-center text-success shrink-0 mt-0.5">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-headline text-headline-md text-on-success-container">
+                Email Confirmed
+              </h2>
+              <p className="text-body-sm text-on-surface mt-0.5">
+                Your email is verified. Now log in to the Heimdal app below to access your synced workspace.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div
+            role="tablist"
+            aria-label="Authentication mode"
+            className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-surface-container-low border border-outline-variant"
           >
-            Create Account
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMode === 'signin'}
+              onClick={() => handleModeChange('signin')}
+              className={`min-h-[38px] rounded-md font-label text-label-sm transition-colors cursor-pointer ${
+                activeMode === 'signin'
+                  ? 'bg-primary-container text-primary border border-primary/35'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMode === 'signup'}
+              onClick={() => handleModeChange('signup')}
+              className={`min-h-[38px] rounded-md font-label text-label-sm transition-colors cursor-pointer ${
+                activeMode === 'signup'
+                  ? 'bg-primary-container text-primary border border-primary/35'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+        )}
 
         {!supabaseConfigured && !authError && (
           <div
@@ -127,7 +150,7 @@ export const AuthGate: React.FC = () => {
 
         {/* Email & Password Form */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          {mode === 'signup' && (
+          {activeMode === 'signup' && (
             <div className="flex flex-col gap-1">
               <label htmlFor="auth-name" className="font-label text-label-sm text-on-surface-variant">
                 Display Name (optional)
@@ -182,7 +205,7 @@ export const AuthGate: React.FC = () => {
               >
                 Password
               </label>
-              {mode === 'signin' && (
+              {activeMode === 'signin' && (
                 <button
                   type="button"
                   disabled={authLoading}
@@ -203,10 +226,10 @@ export const AuthGate: React.FC = () => {
                 type={showPassword ? 'text' : 'password'}
                 required
                 minLength={6}
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                autoComplete={activeMode === 'signin' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'signup' ? 'At least 6 characters' : 'Enter password'}
+                placeholder={activeMode === 'signup' ? 'At least 6 characters' : 'Enter password'}
                 className="w-full min-h-[44px] bg-surface-container border border-outline-variant rounded-lg pl-9 pr-10 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
               />
               <button
@@ -229,7 +252,9 @@ export const AuthGate: React.FC = () => {
             <span>
               {!authReady
                 ? 'Checking session...'
-                : mode === 'signin'
+                : emailConfirmedPrompt
+                ? 'Log in to App'
+                : activeMode === 'signin'
                 ? 'Sign in with Email'
                 : 'Create Account'}
             </span>
@@ -286,6 +311,19 @@ export const AuthGate: React.FC = () => {
             <span>Continue offline (syncs when signed in online)</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
+
+          {emailConfirmedPrompt && (
+            <button
+              type="button"
+              onClick={() => {
+                dismissEmailConfirmedPrompt();
+                setMode('signup');
+              }}
+              className="text-center font-label text-[11px] text-on-surface-variant hover:text-primary pt-1 cursor-pointer"
+            >
+              Need a different account? Back to Sign Up
+            </button>
+          )}
         </div>
       </div>
     </div>

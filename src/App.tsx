@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { AlarmClock } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
+import { GoogleWorkspaceProvider, useGoogleWorkspace } from './context/GoogleWorkspaceContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConstellationBackground } from './components/ConstellationBackground';
 import { AuthGate } from './components/AuthGate';
@@ -17,9 +19,11 @@ import { ClientPipelineView } from './views/ClientPipelineView';
 import { PersonalWellnessView } from './views/PersonalWellnessView';
 import { WaitlistIncubatorView } from './views/WaitlistIncubatorView';
 import { HistoryAchievementsView } from './views/HistoryAchievementsView';
+import { GoogleSyncView } from './views/GoogleSyncView';
 
 const WorkspaceShell: React.FC = () => {
   const { state, toasts, pushToast } = useWorkspace();
+  const { ringingAlarms, snoozeAlarm, dismissAlarm } = useGoogleWorkspace();
   const {
     user,
     emailVerified,
@@ -45,6 +49,7 @@ const WorkspaceShell: React.FC = () => {
       wellness: 'Heimdal — Personal Wellness',
       waitlist: 'Heimdal — Waitlist & Incubator',
       history: 'Heimdal — Achievements & Work History',
+      'calendar-tasks': 'Heimdal — Calendar, Tasks & Alarms',
     };
     document.title = titles[state.activeRoute];
   }, [state.activeRoute]);
@@ -101,6 +106,46 @@ const WorkspaceShell: React.FC = () => {
                 </div>
               )}
 
+              {ringingAlarms.length > 0 && (
+                <div
+                  role="alert"
+                  className="bg-warning-container/85 border-b border-warning px-4 lg:px-gutter-xl py-2.5 flex flex-col gap-2 text-on-warning-container"
+                >
+                  {ringingAlarms.map((alarm) => (
+                    <div
+                      key={alarm.id}
+                      className="flex flex-wrap items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AlarmClock className="w-4 h-4 text-warning shrink-0 animate-bounce" />
+                        <span className="font-title text-title-sm text-on-surface truncate">
+                          Alarm: {alarm.title}
+                        </span>
+                        <span className="font-mono text-mono-sm text-on-warning-container">
+                          ({new Date(alarm.triggerAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => snoozeAlarm(alarm.id, 5)}
+                          className="min-h-[32px] px-3 rounded bg-surface-container border border-outline-variant hover:border-primary/50 text-on-surface font-label text-label-sm cursor-pointer"
+                        >
+                          Snooze 5m
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => dismissAlarm(alarm.id)}
+                          className="min-h-[32px] px-3 rounded bg-primary text-on-primary hover:bg-on-primary-container font-label text-label-sm cursor-pointer"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="flex-1 flex flex-col xl:flex-row min-w-0">
                 {state.activeRoute === 'command-center' && <CommandCenterView />}
                 {state.activeRoute === 'school' && <AcademicUnitsView />}
@@ -109,6 +154,7 @@ const WorkspaceShell: React.FC = () => {
                 {state.activeRoute === 'wellness' && <PersonalWellnessView />}
                 {state.activeRoute === 'waitlist' && <WaitlistIncubatorView />}
                 {state.activeRoute === 'history' && <HistoryAchievementsView />}
+                {state.activeRoute === 'calendar-tasks' && <GoogleSyncView />}
 
                 {state.activeRoute === 'command-center' && <ContextDrawer />}
               </div>
@@ -220,7 +266,9 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <WorkspaceProvider>
-          <WorkspaceShell />
+          <GoogleWorkspaceProvider>
+            <WorkspaceShell />
+          </GoogleWorkspaceProvider>
         </WorkspaceProvider>
       </AuthProvider>
     </ErrorBoundary>

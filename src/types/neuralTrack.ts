@@ -5,7 +5,8 @@ export type DomainRoute =
   | 'clients'
   | 'wellness'
   | 'waitlist'
-  | 'history';
+  | 'history'
+  | 'calendar-tasks';
 
 export interface SubtaskItem {
   id: string;

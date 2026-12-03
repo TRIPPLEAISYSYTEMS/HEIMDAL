@@ -10,8 +10,10 @@ import {
   Lock,
   Trophy,
   Settings,
+  CalendarClock,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { DomainRoute } from '../types/neuralTrack';
 
 export const Sidebar: React.FC = () => {
@@ -24,6 +26,8 @@ export const Sidebar: React.FC = () => {
     totalActiveUsers,
     setSettingsOpen,
   } = useWorkspace();
+  const { alarms, events, needsGoogleAuth } = useGoogleWorkspace();
+  const activeAlarmCount = alarms.filter((a) => a.status !== 'dismissed').length;
 
   const navItems: {
     id: DomainRoute;
@@ -116,6 +120,21 @@ export const Sidebar: React.FC = () => {
           {state.workHistory.length}
         </span>
       ),
+    },
+    {
+      id: 'calendar-tasks',
+      label: 'Calendar & Tasks',
+      icon: CalendarClock,
+      badge:
+        activeAlarmCount > 0 ? (
+          <span className="font-mono text-mono-sm text-warning tabular-nums">
+            {activeAlarmCount}
+          </span>
+        ) : !needsGoogleAuth && events.length > 0 ? (
+          <span className="font-mono text-mono-sm text-success tabular-nums">
+            {events.length}
+          </span>
+        ) : null,
     },
   ];
 
