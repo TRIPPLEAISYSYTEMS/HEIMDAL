@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AttachmentItem } from '../../types/neuralTrack';
 import { AttachmentEntityDomain, useWorkspace } from '../../context/WorkspaceContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   ATTACHMENT_FILE_ACCEPT,
   buildAttachmentFromFile,
@@ -59,6 +60,7 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
   compact = false,
 }) => {
   const { addEntityAttachment, deleteEntityAttachment, pushToast } = useWorkspace();
+  const { user } = useAuth();
 
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<'upload' | 'link'>('upload');
@@ -82,7 +84,7 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
           pushToast(check.reason, 'warning');
           continue;
         }
-        const { item } = buildAttachmentFromFile(file);
+        const { item } = buildAttachmentFromFile(file, user?.uid ?? null);
         const ok = await addEntityAttachment(domain, entityId, item, file);
         if (ok) addedCount += 1;
       }
@@ -121,7 +123,13 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
       setPreviewItem(att);
       return;
     }
-    const record = await getAttachmentBlob(att.storageKey);
+    const record = await getAttachmentBlob(
+      att.storageKey,
+      att.storagePath,
+      user?.uid ?? null,
+      att.name,
+      att.mimeType
+    );
     if (!record) {
       setPreviewItem(att);
       return;

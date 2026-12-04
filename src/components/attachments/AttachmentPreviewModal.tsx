@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Download, FileText, Film, Image as ImageIcon, Music, X, AlertCircle } from 'lucide-react';
 import { AttachmentItem } from '../../types/neuralTrack';
 import { formatFileBytes, getAttachmentBlob } from '../../lib/attachmentStorage';
+import { useAuth } from '../../context/AuthContext';
 
 interface AttachmentPreviewModalProps {
   attachment: AttachmentItem | null;
@@ -20,6 +21,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
   attachment,
   onClose,
 }) => {
+  const { user } = useAuth();
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [textPreview, setTextPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -59,7 +61,13 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
         return;
       }
 
-      const record = await getAttachmentBlob(attachment.storageKey);
+      const record = await getAttachmentBlob(
+        attachment.storageKey,
+        attachment.storagePath,
+        user?.uid ?? null,
+        attachment.name,
+        attachment.mimeType
+      );
       if (cancelled) return;
 
       if (!record) {
@@ -100,7 +108,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
         URL.revokeObjectURL(activeUrl);
       }
     };
-  }, [attachment]);
+  }, [attachment, user?.uid]);
 
   if (!attachment) return null;
 
@@ -179,10 +187,10 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
             <div className="bg-surface-container-low border border-outline-variant rounded p-5 text-center max-w-md flex flex-col items-center gap-2">
               <AlertCircle className="w-6 h-6 text-warning" />
               <span className="font-title text-title-sm text-on-surface">
-                File stored on original device
+                File unavailable right now
               </span>
               <p className="text-body-sm text-on-surface-variant">
-                Attachment metadata synced cleanly, while the local binary file stays in the browser storage of the device where it was uploaded. Re-upload here if you need local offline access on this device.
+                This file could not be downloaded from Supabase Storage or found in your local offline cache. Check your connection or verify the Supabase storage bucket policy in <code className="font-mono text-primary">supabase/schema.sql</code>.
               </p>
             </div>
           ) : isImage ? (

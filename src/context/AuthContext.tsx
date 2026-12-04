@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
-import type { User as FirebaseUser } from 'firebase/auth';
 import {
   getAuthRedirectUrl,
   getEmailConfirmedRedirectUrl,
@@ -9,13 +8,13 @@ import {
   supabase,
 } from '../lib/supabase';
 import {
-  formatFirebaseAuthError,
-  signInWithFirebaseGoogle,
-  signOutFirebaseGoogle,
-  subscribeFirebaseAuth,
-} from '../lib/firebaseAuth';
+  formatSupabaseGoogleError,
+  isRunningInIframe,
+  runSupabaseGoogleOAuthInPopup,
+} from '../lib/googleWorkspaceAuth';
 import { safeHttpsUrl } from '../lib/workspaceSync';
 import { clearUserLocalData } from '../lib/offlineCache';
+import { clearAllAttachmentBlobs } from '../lib/attachmentStorage';
 
 export interface AppUser {
   uid: string;
@@ -23,7 +22,7 @@ export interface AppUser {
   displayName: string;
   photoURL: string;
   emailVerified: boolean;
-  authProvider: 'firebase' | 'supabase';
+  authProvider: 'supabase';
 }
 
 interface AuthContextValue {
@@ -84,26 +83,6 @@ function mapSupabaseUser(u: SupabaseUser | null): AppUser | null {
   };
 }
 
-function mapFirebaseUser(u: FirebaseUser | null): AppUser | null {
-  if (!u) return null;
-  const rawEmail = typeof u.email === 'string' ? u.email.slice(0, 254) : '';
-  const rawName =
-    (typeof u.displayName === 'string' && u.displayName) ||
-    (rawEmail ? rawEmail.split('@')[0] : '') ||
-    'Operator';
-  const rawAvatar = typeof u.photoURL === 'string' ? u.photoURL : '';
-  const isGoogle = u.providerData.some((p) => p.providerId === 'google.com');
-
-  return {
-    uid: u.uid,
-    email: rawEmail,
-    displayName: rawName.slice(0, 120),
-    photoURL: safeHttpsUrl(rawAvatar, 512),
-    emailVerified: Boolean(u.emailVerified || isGoogle),
-    authProvider: 'firebase',
-  };
-}
-
 function formatSupabaseAuthError(error: unknown): string {
   const err = error as { message?: string; status?: number; code?: string } | null;
   const msg = (err?.message ?? '').toLowerCase();
@@ -140,7 +119,7 @@ function formatSupabaseAuthError(error: unknown): string {
 }
 
 async function syncUserProfileRow(u: AppUser): Promise<void> {
-  if (u.authProvider !== 'supabase' || !supabase || !u.email || !u.emailVerified) return;
+  if (!supabase || !u.email || !u.emailVerified) return;
   const { error } = await supabase.from('profiles').upsert(
     {
       id: u.uid,
@@ -223,9 +202,7 @@ function readOAuthErrorFromUrl(): string | null {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [supabaseUser, setSupabaseUser] = useState<AppUser | null>(null);
-  const [firebaseUser, setFirebaseUser] = useState<AppUser | null>(null);
-  const [supabaseReady, setSupabaseReady] = useState(!isSupabaseConfigured);
-  const [firebaseReady, setFirebaseReady] = useState(false);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
@@ -235,27 +212,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isEmailConfirmedRedirectUrl()
   );
 
-  const user = firebaseUser ?? supabaseUser;
-  const authReady = supabaseReady && firebaseReady;
-
-  useEffect(() => {
-    let active = true;
-    const unsubscribeFirebase = subscribeFirebaseAuth((fbUser) => {
-      if (!active) return;
-      const mapped = mapFirebaseUser(fbUser);
-      setFirebaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
-      setFirebaseReady(true);
-      if (mapped) {
-        setAuthError(null);
-        setGuestMode(false);
-        setEmailConfirmedPrompt(false);
-      }
-    });
-    return () => {
-      active = false;
-      unsubscribeFirebase();
-    };
-  }, []);
+  const user = supabaseUser;
 
   useEffect(() => {
     const urlError = readOAuthErrorFromUrl();
@@ -269,7 +226,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (!supabase) {
-      setSupabaseReady(true);
+      setAuthReady(true);
       return;
     }
 
@@ -294,14 +251,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         const mapped = mapSupabaseUser(data.session?.user ?? null);
         commitSupabaseUser(mapped);
-        setSupabaseReady(true);
+        setAuthReady(true);
         if (mapped) {
           setGuestMode(false);
         }
       })
       .catch(() => {
         if (active) {
-          setSupabaseReady(true);
+          setAuthReady(true);
         }
       });
 
@@ -310,7 +267,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!active) return;
       const mapped = mapSupabaseUser(session?.user ?? null);
       commitSupabaseUser(mapped);
-      setSupabaseReady(true);
+      setAuthReady(true);
       if (mapped) {
         setAuthError(null);
         setGuestMode(false);
@@ -333,7 +290,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Sync user profile row outside onAuthStateChange once Supabase auth state is committed
   useEffect(() => {
-    if (!user || user.authProvider !== 'supabase' || !user.emailVerified) return;
+    if (!user || !user.emailVerified) return;
     void syncUserProfileRow(user);
   }, [user]);
 
@@ -348,26 +305,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
+    const client = requireClient();
+    if (!client) return;
     setAuthLoading(true);
     setAuthError(null);
     setAuthNotice(null);
     try {
-      const fbUser = await signInWithFirebaseGoogle();
-      if (supabase) {
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-        setSupabaseUser(null);
+      if (isRunningInIframe()) {
+        const { session } = await runSupabaseGoogleOAuthInPopup({
+          includeWorkspaceScopes: false,
+        });
+        const mapped = mapSupabaseUser(session?.user ?? null);
+        if (mapped) {
+          setSupabaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
+          setGuestMode(false);
+          setEmailConfirmedPrompt(false);
+          scrubUrlAuthParams(false);
+          if (mapped.emailVerified) {
+            await syncUserProfileRow(mapped);
+          }
+        }
+        return;
       }
-      const mapped = mapFirebaseUser(fbUser);
-      setFirebaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
-      setGuestMode(false);
-      setEmailConfirmedPrompt(false);
-      scrubUrlAuthParams(false);
+
+      const { error } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: getAuthRedirectUrl(),
+          queryParams: {
+            prompt: 'select_account',
+          },
+        },
+      });
+      if (error) {
+        setAuthError(formatSupabaseGoogleError(error));
+      }
     } catch (error) {
-      setAuthError(formatFirebaseAuthError(error));
+      setAuthError(formatSupabaseGoogleError(error));
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [requireClient]);
 
   const signInWithEmail = useCallback(
     async (rawEmail: string, password: string) => {
@@ -387,8 +365,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAuthError(formatSupabaseAuthError(error));
           return;
         }
-        await signOutFirebaseGoogle().catch(() => {});
-        setFirebaseUser(null);
         const mapped = mapSupabaseUser(data.user);
         setSupabaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
         setGuestMode(false);
@@ -434,8 +410,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         if (data.session?.user) {
-          await signOutFirebaseGoogle().catch(() => {});
-          setFirebaseUser(null);
           const mapped = mapSupabaseUser(data.session.user);
           setSupabaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
           setGuestMode(false);
@@ -591,7 +565,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthError(null);
     setAuthNotice(null);
     try {
-      await signOutFirebaseGoogle().catch(() => {});
       if (supabase) {
         const { error } = await supabase.auth.signOut();
         if (error) {
@@ -604,7 +577,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } finally {
       clearUserLocalData(currentUid);
-      setFirebaseUser(null);
+      void clearAllAttachmentBlobs();
       setSupabaseUser(null);
       setGuestMode(false);
       setPasswordRecovery(false);

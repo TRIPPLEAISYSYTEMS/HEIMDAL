@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   FileText,
   Link2,
@@ -11,12 +11,21 @@ import {
   CheckSquare,
   CalendarClock,
   AlarmClock,
+  Upload,
+  Download,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { AttachmentPreviewModal } from './attachments/AttachmentPreviewModal';
+import {
+  ATTACHMENT_FILE_ACCEPT,
+  getAttachmentBlob,
+  normalizeExternalUrl,
+} from '../lib/attachmentStorage';
 import { safeHttpsUrl } from '../lib/workspaceSync';
+import type { AttachmentItem } from '../types/neuralTrack';
 
 function getTodayDateString(): string {
   const d = new Date();
@@ -41,6 +50,7 @@ export const ContextDrawer: React.FC = () => {
     addSubtask,
     deleteSubtask,
     addAttachment,
+    addTaskFileAttachment,
     deleteAttachment,
     cycleReminderState,
     updateScratchpad,
@@ -48,7 +58,7 @@ export const ContextDrawer: React.FC = () => {
     setActiveRoute,
   } = useWorkspace();
 
-  const { supabaseConfigured } = useAuth();
+  const { supabaseConfigured, user } = useAuth();
   const {
     needsGoogleAuth,
     googleLoading,
@@ -68,6 +78,9 @@ export const ContextDrawer: React.FC = () => {
   const [attName, setAttName] = useState('');
   const [attMeta, setAttMeta] = useState('');
   const [attType, setAttType] = useState<'file' | 'link'>('link');
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [previewAttachment, setPreviewAttachment] = useState<AttachmentItem | null>(null);
+  const taskFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [showQuickScheduler, setShowQuickScheduler] = useState(false);
   const [schedDate, setSchedDate] = useState(() => getTodayDateString());
@@ -83,6 +96,7 @@ export const ContextDrawer: React.FC = () => {
     setEditingTask(false);
     setShowAddAttachment(false);
     setShowQuickScheduler(false);
+    setPreviewAttachment(null);
   }, [selectedTask?.id]);
 
   if (!state.drawerOpen) return null;
@@ -119,11 +133,62 @@ export const ContextDrawer: React.FC = () => {
 
   const handleAddAttachment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (attType === 'file') {
+      taskFileInputRef.current?.click();
+      return;
+    }
     if (!attName.trim()) return;
-    addAttachment(selectedTask.id, attName, attMeta, attType);
+    const normalizedUrl = attMeta.trim() ? normalizeExternalUrl(attMeta) : '';
+    addAttachment(selectedTask.id, attName, normalizedUrl || attMeta, 'link');
     setAttName('');
     setAttMeta('');
     setShowAddAttachment(false);
+  };
+
+  const handleTaskFilesSelected = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setUploadingFile(true);
+    try {
+      let uploadedAny = false;
+      for (const file of Array.from(fileList)) {
+        const ok = await addTaskFileAttachment(selectedTask.id, file);
+        if (ok) uploadedAny = true;
+      }
+      if (uploadedAny) {
+        setShowAddAttachment(false);
+      }
+    } finally {
+      setUploadingFile(false);
+      if (taskFileInputRef.current) {
+        taskFileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleDownloadTaskFile = async (att: AttachmentItem) => {
+    if (!att.storageKey) {
+      pushToast(`${att.name} (${att.meta})`, 'primary');
+      return;
+    }
+    const record = await getAttachmentBlob(
+      att.storageKey,
+      att.storagePath,
+      user?.uid ?? null,
+      att.name,
+      att.mimeType
+    );
+    if (!record) {
+      setPreviewAttachment(att);
+      return;
+    }
+    const url = URL.createObjectURL(record.blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = att.name;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -447,36 +512,81 @@ export const ContextDrawer: React.FC = () => {
             onSubmit={handleAddAttachment}
             className="bg-surface-container border border-primary/30 rounded p-2.5 flex flex-col gap-2"
           >
-            <input
-              type="text"
-              value={attName}
-              onChange={(e) => setAttName(e.target.value)}
-              placeholder="Attachment label or filename..."
-              className="bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
-            />
-            <div className="flex flex-wrap items-center gap-1.5">
-              <select
-                value={attType}
-                onChange={(e) => setAttType(e.target.value as 'file' | 'link')}
-                className="bg-surface-container-low border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none shrink-0"
-              >
-                <option value="link">Link</option>
-                <option value="file">File</option>
-              </select>
-              <input
-                type="text"
-                value={attMeta}
-                onChange={(e) => setAttMeta(e.target.value)}
-                placeholder={attType === 'file' ? 'Size (e.g. 240KB)' : 'URL / note'}
-                className="flex-1 min-w-[110px] bg-surface-container-low border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
-              />
+            <div className="grid grid-cols-2 gap-1.5">
               <button
-                type="submit"
-                className="px-2.5 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer shrink-0"
+                type="button"
+                onClick={() => setAttType('link')}
+                className={`px-2 py-1 rounded text-[11px] font-label cursor-pointer transition-colors ${
+                  attType === 'link'
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-surface-container-low border border-outline-variant text-on-surface-variant'
+                }`}
               >
-                Add
+                Link
+              </button>
+              <button
+                type="button"
+                onClick={() => setAttType('file')}
+                className={`px-2 py-1 rounded text-[11px] font-label cursor-pointer transition-colors ${
+                  attType === 'file'
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-surface-container-low border border-outline-variant text-on-surface-variant'
+                }`}
+              >
+                Upload File
               </button>
             </div>
+
+            {attType === 'file' ? (
+              <div className="flex flex-col gap-1.5 items-center py-2 px-2 rounded border border-dashed border-outline-variant bg-surface-container-low">
+                <input
+                  ref={taskFileInputRef}
+                  type="file"
+                  multiple
+                  accept={ATTACHMENT_FILE_ACCEPT}
+                  onChange={(e) => void handleTaskFilesSelected(e.target.files)}
+                  className="hidden"
+                  aria-label="Upload task file attachment"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingFile}
+                  onClick={() => taskFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant hover:border-primary/50 text-on-surface hover:text-primary font-label text-label-sm cursor-pointer disabled:opacity-60"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadingFile ? 'Uploading...' : 'Choose File (max 25 MB)'}</span>
+                </button>
+                <span className="text-[11px] text-on-surface-variant text-center">
+                  Stored securely in Supabase Storage
+                </span>
+              </div>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  value={attName}
+                  onChange={(e) => setAttName(e.target.value)}
+                  placeholder="Link title..."
+                  className="bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={attMeta}
+                    onChange={(e) => setAttMeta(e.target.value)}
+                    placeholder="https://..."
+                    className="flex-1 min-w-[110px] bg-surface-container-low border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-2.5 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer shrink-0"
+                  >
+                    Add
+                  </button>
+                </div>
+              </>
+            )}
           </form>
         )}
 
@@ -487,6 +597,7 @@ export const ContextDrawer: React.FC = () => {
         ) : (
           selectedTask.attachments.map((att) => {
             const safeLink = att.type === 'link' ? safeHttpsUrl(att.meta) : '';
+            const isStoredFile = att.type !== 'link' && Boolean(att.storageKey);
             return (
               <div
                 key={att.id}
@@ -505,10 +616,16 @@ export const ContextDrawer: React.FC = () => {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => pushToast(`${att.name} (${att.meta})`, 'primary')}
+                    onClick={() => {
+                      if (isStoredFile) {
+                        setPreviewAttachment(att);
+                      } else {
+                        pushToast(`${att.name} (${att.meta})`, 'primary');
+                      }
+                    }}
                     className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                   >
-                    {att.type === 'file' ? (
+                    {att.type === 'file' || att.type === 'media' ? (
                       <FileText className="w-4 h-4 text-primary shrink-0" />
                     ) : (
                       <Link2 className="w-4 h-4 text-on-surface-variant shrink-0" />
@@ -517,10 +634,22 @@ export const ContextDrawer: React.FC = () => {
                   </button>
                 )}
                 <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                  {att.type === 'file' ? (
-                    <span className="font-mono text-mono-sm text-on-surface-variant">
-                      {att.meta}
-                    </span>
+                  {att.type === 'file' || att.type === 'media' ? (
+                    <>
+                      <span className="font-mono text-mono-sm text-on-surface-variant">
+                        {att.meta}
+                      </span>
+                      {isStoredFile && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadTaskFile(att)}
+                          aria-label={`Download ${att.name}`}
+                          className="text-on-surface-variant hover:text-primary cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </>
                   ) : safeLink ? (
                     <a
                       href={safeLink}
@@ -566,6 +695,11 @@ export const ContextDrawer: React.FC = () => {
           className="w-full flex-1 bg-surface-container border border-outline-variant rounded p-3 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none resize-none"
         />
       </div>
+
+      <AttachmentPreviewModal
+        attachment={previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
+      />
     </aside>
   );
 };

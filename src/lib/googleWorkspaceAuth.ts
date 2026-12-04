@@ -257,10 +257,15 @@ export async function runSupabaseGoogleOAuthInPopup(options: {
         if (supabase) {
           try {
             const { data: sessionData } = await supabase.auth.getSession();
-            if (sessionData.session?.provider_token) {
+            if (
+              sessionData.session?.user &&
+              (!options.includeWorkspaceScopes || sessionData.session.provider_token)
+            ) {
               await finishWithPayload({
                 type: OAUTH_MESSAGE_TYPE,
-                providerToken: sessionData.session.provider_token,
+                providerToken: sessionData.session.provider_token ?? null,
+                sbAccessToken: sessionData.session.access_token,
+                sbRefreshToken: sessionData.session.refresh_token,
               });
               return;
             }

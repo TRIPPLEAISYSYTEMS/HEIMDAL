@@ -31,6 +31,7 @@ export interface AttachmentItem {
   mimeType?: string;
   sizeBytes?: number;
   storageKey?: string;
+  storagePath?: string;
 }
 
 export interface PriorityTask {
@@ -238,6 +239,14 @@ export interface WorkspaceSettings {
   agent?: AgentSettings;
 }
 
+export interface PlatformAlarm {
+  id: string;
+  title: string;
+  triggerAtIso: string;
+  status: 'scheduled' | 'ringing' | 'dismissed';
+  syncedToCalendar: boolean;
+}
+
 export interface WorkspaceState {
   activeRoute: DomainRoute;
   focusLockActive: boolean;
@@ -264,5 +273,6 @@ export interface WorkspaceState {
   parkedIdeaCount: number;
   acknowledgedNotifications: string[];
   workHistory: WorkHistoryEntry[];
+  platformAlarms: PlatformAlarm[];
 }
 

@@ -105,6 +105,7 @@ export function createInitialWorkspaceState(): WorkspaceState {
     parkedIdeaCount: 0,
     acknowledgedNotifications: [],
     workHistory: [],
+    platformAlarms: [],
   };
 }
 

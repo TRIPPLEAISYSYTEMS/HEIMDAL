@@ -30,9 +30,12 @@ import {
   EffortTier,
   PrimaryFocusCategory,
   SubtaskItem,
+  PlatformAlarm,
 } from '../types/neuralTrack';
 import {
+  buildAttachmentFromFile,
   clearAllAttachmentBlobs,
+  clearUserCloudAttachments,
   deleteAttachmentBlob,
   deleteAttachmentBlobs,
   normalizeExternalUrl,
@@ -100,6 +103,7 @@ export interface WorkspaceContextValue {
   addSubtask: (taskId: string, title: string) => void;
   deleteSubtask: (taskId: string, subtaskId: string) => void;
   addAttachment: (taskId: string, name: string, meta: string, type: 'file' | 'link') => void;
+  addTaskFileAttachment: (taskId: string, file: File) => Promise<boolean>;
   deleteAttachment: (taskId: string, attachmentId: string) => void;
   cycleReminderState: (taskId: string, reminderId: string) => void;
   updateScratchpad: (taskId: string, text: string) => void;
@@ -214,6 +218,12 @@ export interface WorkspaceContextValue {
   ) => void;
   updateWorkHistoryEntry: (entryId: string, partial: Partial<WorkHistoryEntry>) => void;
   deleteWorkHistoryEntry: (entryId: string) => void;
+  // Platform Alarms (persisted in Supabase workspace state)
+  addPlatformAlarm: (title: string, triggerAtIso: string, syncedToCalendar?: boolean) => void;
+  snoozePlatformAlarm: (alarmId: string, minutes?: number) => void;
+  dismissPlatformAlarm: (alarmId: string) => void;
+  removePlatformAlarm: (alarmId: string) => void;
+  markPlatformAlarmsRinging: (alarmIds: string[]) => void;
   // Computed metrics
   lockedProjectProgress: number;
   pendingScopeCount: number;
@@ -326,9 +336,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const fresh = createInitialWorkspaceState();
     clearOfflineCache(true);
     void clearAllAttachmentBlobs();
+    if (user?.uid && emailVerified) {
+      void clearUserCloudAttachments(user.uid);
+    }
     setState(fresh);
     pushToast('Workspace reset to default state', 'warning');
-  }, [pushToast]);
+  }, [emailVerified, pushToast, user?.uid]);
 
   const selectTask = useCallback((taskId: string) => {
     setState((prev) => ({ ...prev, selectedTaskId: taskId }));
@@ -392,6 +405,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const deletePriorityTask = useCallback(
     (taskId: string) => {
+      const target = stateRef.current.priorityTasks.find((t) => t.id === taskId);
+      if (target?.attachments) {
+        void deleteAttachmentBlobs(target.attachments, user?.uid ?? null);
+      }
       setState((prev) => {
         const remaining = prev.priorityTasks.filter((t) => t.id !== taskId);
         return {
@@ -403,7 +420,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
       pushToast('Task removed', 'warning');
     },
-    [pushToast]
+    [pushToast, user?.uid]
   );
 
   const deferTaskToWaitlist = useCallback(
@@ -539,16 +556,67 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [pushToast]
   );
 
-  const deleteAttachment = useCallback((taskId: string, attachmentId: string) => {
-    setState((prev) => ({
-      ...prev,
-      priorityTasks: prev.priorityTasks.map((t) =>
-        t.id === taskId
-          ? { ...t, attachments: t.attachments.filter((a) => a.id !== attachmentId) }
-          : t
-      ),
-    }));
-  }, []);
+  const addTaskFileAttachment = useCallback(
+    async (taskId: string, file: File): Promise<boolean> => {
+      const validation = validateUploadFile(file);
+      if (!validation.ok) {
+        pushToast(validation.reason, 'warning');
+        return false;
+      }
+      const { item, storageKey } = buildAttachmentFromFile(file, user?.uid ?? null);
+      const saveResult = await saveAttachmentBlob(storageKey, file, {
+        ownerUid: user?.uid ?? null,
+        uploadToCloud: Boolean(user?.uid && emailVerified),
+      });
+      if (!saveResult.ok) {
+        pushToast('Unable to store attachment right now', 'warning');
+        return false;
+      }
+      const attachment: AttachmentItem = {
+        ...item,
+        id: createId('att'),
+        ...(saveResult.storagePath ? { storagePath: saveResult.storagePath } : {}),
+      };
+      setState((prev) => ({
+        ...prev,
+        priorityTasks: prev.priorityTasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                attachments: [...t.attachments, attachment],
+              }
+            : t
+        ),
+      }));
+      pushToast(
+        saveResult.syncedToCloud
+          ? `Uploaded "${attachment.name}" to Supabase`
+          : `Attached "${attachment.name}" locally (will sync online)`,
+        'success'
+      );
+      return true;
+    },
+    [emailVerified, pushToast, user?.uid]
+  );
+
+  const deleteAttachment = useCallback(
+    (taskId: string, attachmentId: string) => {
+      const task = stateRef.current.priorityTasks.find((t) => t.id === taskId);
+      const target = task?.attachments.find((a) => a.id === attachmentId);
+      if (target?.storageKey || target?.storagePath) {
+        void deleteAttachmentBlob(target.storageKey, target.storagePath, user?.uid ?? null);
+      }
+      setState((prev) => ({
+        ...prev,
+        priorityTasks: prev.priorityTasks.map((t) =>
+          t.id === taskId
+            ? { ...t, attachments: t.attachments.filter((a) => a.id !== attachmentId) }
+            : t
+        ),
+      }));
+    },
+    [user?.uid]
+  );
 
   const cycleReminderState = useCallback((taskId: string, reminderId: string) => {
     setState((prev) => ({
@@ -617,7 +685,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (unitId: string) => {
       const target = stateRef.current.academicUnits.find((u) => u.id === unitId);
       if (target?.attachments) {
-        void deleteAttachmentBlobs(target.attachments);
+        void deleteAttachmentBlobs(target.attachments, user?.uid ?? null);
       }
       setState((prev) => ({
         ...prev,
@@ -625,7 +693,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }));
       pushToast('Course unit removed', 'warning');
     },
-    [pushToast]
+    [pushToast, user?.uid]
   );
 
   const toggleAssignment = useCallback(
@@ -868,7 +936,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (ventureId: string) => {
       const target = stateRef.current.ventures.find((v) => v.id === ventureId);
       if (target?.attachments) {
-        void deleteAttachmentBlobs(target.attachments);
+        void deleteAttachmentBlobs(target.attachments, user?.uid ?? null);
       }
       setState((prev) => ({
         ...prev,
@@ -876,7 +944,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }));
       pushToast('Venture removed', 'warning');
     },
-    [pushToast]
+    [pushToast, user?.uid]
   );
 
   const addVentureTask = useCallback(
@@ -1066,7 +1134,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (projectId: string) => {
       const target = stateRef.current.clientProjects.find((p) => p.id === projectId);
       if (target?.attachments) {
-        void deleteAttachmentBlobs(target.attachments);
+        void deleteAttachmentBlobs(target.attachments, user?.uid ?? null);
       }
       setState((prev) => ({
         ...prev,
@@ -1074,7 +1142,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }));
       pushToast('Client project removed', 'warning');
     },
-    [pushToast]
+    [pushToast, user?.uid]
   );
 
   const advanceClientProject = useCallback(
@@ -1759,7 +1827,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (ideaId: string) => {
       const target = stateRef.current.waitlistIdeas.find((i) => i.id === ideaId);
       if (target?.attachments) {
-        void deleteAttachmentBlobs(target.attachments);
+        void deleteAttachmentBlobs(target.attachments, user?.uid ?? null);
       }
       setState((prev) => {
         const nextIdeas = prev.waitlistIdeas.filter((i) => i.id !== ideaId);
@@ -1771,7 +1839,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
       pushToast('Idea removed from waitlist', 'warning');
     },
-    [pushToast]
+    [pushToast, user?.uid]
   );
 
   const addEntityAttachment = useCallback(
@@ -1788,6 +1856,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       let normalizedMeta = item.meta.trim();
+      let resolvedStoragePath = item.storagePath;
+      let syncedToCloud = false;
+
       if (item.type === 'link') {
         const validUrl = normalizeExternalUrl(normalizedMeta);
         if (!validUrl) {
@@ -1802,11 +1873,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return false;
         }
         if (item.storageKey) {
-          const saved = await saveAttachmentBlob(item.storageKey, file);
-          if (!saved) {
-            pushToast('Browser storage unavailable — could not save file', 'warning');
+          const saveResult = await saveAttachmentBlob(item.storageKey, file, {
+            ownerUid: user?.uid ?? null,
+            uploadToCloud: Boolean(user?.uid && emailVerified),
+          });
+          if (!saveResult.ok) {
+            pushToast('Storage unavailable — could not save file', 'warning');
             return false;
           }
+          resolvedStoragePath = saveResult.storagePath ?? resolvedStoragePath;
+          syncedToCloud = saveResult.syncedToCloud;
         }
       }
 
@@ -1815,6 +1891,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         id: createId('att'),
         name: trimmedName,
         meta: normalizedMeta,
+        ...(resolvedStoragePath ? { storagePath: resolvedStoragePath } : {}),
       };
 
       const appendToList = <T extends { id: string; attachments?: AttachmentItem[] }>(
@@ -1840,10 +1917,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return { ...prev, academicUnits: appendToList(prev.academicUnits) };
       });
 
-      pushToast(`Attached "${trimmedName}"`, 'success');
+      pushToast(
+        file && syncedToCloud
+          ? `Uploaded "${trimmedName}" to Supabase`
+          : `Attached "${trimmedName}"`,
+        'success'
+      );
       return true;
     },
-    [pushToast]
+    [emailVerified, pushToast, user?.uid]
   );
 
   const deleteEntityAttachment = useCallback(
@@ -1863,8 +1945,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           : current.academicUnits;
       const entity = list.find((e) => e.id === entityId);
       const target = entity?.attachments?.find((a) => a.id === attachmentId);
-      if (target?.storageKey) {
-        await deleteAttachmentBlob(target.storageKey);
+      if (target?.storageKey || target?.storagePath) {
+        await deleteAttachmentBlob(target.storageKey, target.storagePath, user?.uid ?? null);
       }
 
       const removeFromList = <T extends { id: string; attachments?: AttachmentItem[] }>(
@@ -1894,7 +1976,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       pushToast('Attachment removed', 'warning');
     },
-    [pushToast]
+    [pushToast, user?.uid]
   );
 
   // History & Milestones CRUD
@@ -1981,6 +2063,76 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }));
   }, []);
 
+  // Platform Alarms (persisted inside WorkspaceState -> Supabase)
+  const addPlatformAlarm = useCallback(
+    (title: string, triggerAtIso: string, syncedToCalendar = false) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      const newAlarm: PlatformAlarm = {
+        id: createId('alarm'),
+        title: trimmed,
+        triggerAtIso,
+        status: 'scheduled',
+        syncedToCalendar,
+      };
+      setState((prev) => ({
+        ...prev,
+        platformAlarms: [newAlarm, ...prev.platformAlarms].sort(
+          (a, b) => new Date(a.triggerAtIso).getTime() - new Date(b.triggerAtIso).getTime()
+        ),
+      }));
+      pushToast(
+        `Alarm set for ${new Date(triggerAtIso).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}`,
+        'success'
+      );
+    },
+    [pushToast]
+  );
+
+  const snoozePlatformAlarm = useCallback(
+    (alarmId: string, minutes = 5) => {
+      const nextTime = new Date(Date.now() + minutes * 60 * 1000).toISOString();
+      setState((prev) => ({
+        ...prev,
+        platformAlarms: prev.platformAlarms.map((a) =>
+          a.id === alarmId ? { ...a, status: 'scheduled', triggerAtIso: nextTime } : a
+        ),
+      }));
+      pushToast(`Alarm snoozed for ${minutes} minutes`, 'primary');
+    },
+    [pushToast]
+  );
+
+  const dismissPlatformAlarm = useCallback((alarmId: string) => {
+    setState((prev) => ({
+      ...prev,
+      platformAlarms: prev.platformAlarms.map((a) =>
+        a.id === alarmId ? { ...a, status: 'dismissed' } : a
+      ),
+    }));
+  }, []);
+
+  const removePlatformAlarm = useCallback((alarmId: string) => {
+    setState((prev) => ({
+      ...prev,
+      platformAlarms: prev.platformAlarms.filter((a) => a.id !== alarmId),
+    }));
+  }, []);
+
+  const markPlatformAlarmsRinging = useCallback((alarmIds: string[]) => {
+    if (alarmIds.length === 0) return;
+    const dueSet = new Set(alarmIds);
+    setState((prev) => ({
+      ...prev,
+      platformAlarms: prev.platformAlarms.map((a) =>
+        dueSet.has(a.id) ? { ...a, status: 'ringing' } : a
+      ),
+    }));
+  }, []);
+
   // Computed Metrics
   const lockedProjectProgress = useMemo(() => {
     if (state.priorityTasks.length === 0) return 0;
@@ -2055,6 +2207,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       addSubtask,
       deleteSubtask,
       addAttachment,
+      addTaskFileAttachment,
       deleteAttachment,
       cycleReminderState,
       updateScratchpad,
@@ -2122,6 +2275,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       logMilestone,
       updateWorkHistoryEntry,
       deleteWorkHistoryEntry,
+      addPlatformAlarm,
+      snoozePlatformAlarm,
+      dismissPlatformAlarm,
+      removePlatformAlarm,
+      markPlatformAlarmsRinging,
       lockedProjectProgress,
       pendingScopeCount,
       pendingScopeHours,
@@ -2157,6 +2315,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       addSubtask,
       deleteSubtask,
       addAttachment,
+      addTaskFileAttachment,
       deleteAttachment,
       cycleReminderState,
       updateScratchpad,
@@ -2224,6 +2383,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       logMilestone,
       updateWorkHistoryEntry,
       deleteWorkHistoryEntry,
+      addPlatformAlarm,
+      snoozePlatformAlarm,
+      dismissPlatformAlarm,
+      removePlatformAlarm,
+      markPlatformAlarmsRinging,
       lockedProjectProgress,
       pendingScopeCount,
       pendingScopeHours,

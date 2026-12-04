@@ -162,7 +162,11 @@ export function clearUserLocalData(uid: string | null): void {
   try {
     if (safeUid) {
       localStorage.removeItem(`${LOCAL_MIRROR_PREFIX}${safeUid}`);
+      localStorage.removeItem(`heimdal_agent_chat_v2_${safeUid}`);
     }
+    localStorage.removeItem('heimdal_agent_chat_v2_local');
+    localStorage.removeItem('heimdal_agent_chat_v1');
+    localStorage.removeItem('heimdal_agent_chat_pending_v2');
     const existing = getOfflineCache();
     if (existing && (existing.ownerUid === safeUid || existing.ownerUid === null)) {
       localStorage.removeItem(OFFLINE_CACHE_KEY);
@@ -285,6 +289,7 @@ export function mergeOfflinePayloadWithRemote(
     parkedIdeaCount: mergedWaitlist.filter((i) => !i.promoted).length,
     acknowledgedNotifications: mergedAck,
     workHistory: mergeById(offline.workHistory, remote.workHistory),
+    platformAlarms: mergeById(remote.platformAlarms, offline.platformAlarms),
   };
 
   return sanitizeWorkspacePayload(mergedState);

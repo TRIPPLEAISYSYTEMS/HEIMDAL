@@ -36,17 +36,9 @@ import {
   GoogleConfirmDialog,
   PendingGoogleConfirmation,
 } from '../components/GoogleConfirmDialog';
-import { createId } from '../lib/id';
+import type { PlatformAlarm } from '../types/neuralTrack';
 
-export interface PlatformAlarm {
-  id: string;
-  title: string;
-  triggerAtIso: string;
-  status: 'scheduled' | 'ringing' | 'dismissed';
-  syncedToCalendar: boolean;
-}
-
-export type { GoogleWorkspaceUser };
+export type { GoogleWorkspaceUser, PlatformAlarm };
 
 interface GoogleWorkspaceContextValue {
   googleUser: GoogleWorkspaceUser | null;
@@ -132,7 +124,15 @@ function playSynthesizedChime(): void {
 }
 
 export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { pushToast } = useWorkspace();
+  const {
+    state,
+    pushToast,
+    addPlatformAlarm,
+    snoozePlatformAlarm: snoozeAlarm,
+    dismissPlatformAlarm: dismissAlarm,
+    removePlatformAlarm: removeAlarm,
+    markPlatformAlarmsRinging,
+  } = useWorkspace();
 
   const [googleUser, setGoogleUser] = useState<GoogleWorkspaceUser | null>(null);
   const [needsGoogleAuth, setNeedsGoogleAuth] = useState(true);
@@ -144,7 +144,7 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
   const [selectedTaskListId, setSelectedTaskListId] = useState<string>('@default');
   const [tasks, setTasks] = useState<GoogleTaskItem[]>([]);
   const [events, setEvents] = useState<GoogleCalendarEvent[]>([]);
-  const [alarms, setAlarms] = useState<PlatformAlarm[]>([]);
+  const alarms = state.platformAlarms;
 
   const [pendingConfirm, setPendingConfirm] = useState<PendingGoogleConfirmation | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -261,7 +261,6 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
       setSelectedTaskListId('@default');
       setTasks([]);
       setEvents([]);
-      setAlarms([]);
       setPendingConfirm(null);
       setGoogleError(null);
     };
@@ -280,10 +279,7 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
       });
       if (dueAlarms.length === 0) return;
 
-      const dueIds = new Set(dueAlarms.map((a) => a.id));
-      setAlarms((prev) =>
-        prev.map((alarm) => (dueIds.has(alarm.id) ? { ...alarm, status: 'ringing' } : alarm))
-      );
+      markPlatformAlarmsRinging(dueAlarms.map((a) => a.id));
       playSynthesizedChime();
       for (const alarm of dueAlarms) {
         pushToast(`Alarm: ${alarm.title}`, 'warning');
@@ -291,7 +287,7 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
     };
     const id = window.setInterval(tick, 5000);
     return () => window.clearInterval(id);
-  }, [pushToast]);
+  }, [markPlatformAlarmsRinging, pushToast]);
 
   const connectGoogleWorkspace = useCallback(async (): Promise<boolean> => {
     setGoogleLoading(true);
@@ -350,50 +346,6 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
     }
     await fetchAllWorkspaceData(token);
   }, [fetchAllWorkspaceData]);
-
-  const addPlatformAlarm = useCallback(
-    (title: string, triggerAtIso: string, syncedToCalendar = false) => {
-      const trimmed = title.trim();
-      if (!trimmed) return;
-      const newAlarm: PlatformAlarm = {
-        id: createId('alarm'),
-        title: trimmed,
-        triggerAtIso,
-        status: 'scheduled',
-        syncedToCalendar,
-      };
-      setAlarms((prev) =>
-        [newAlarm, ...prev].sort(
-          (a, b) => new Date(a.triggerAtIso).getTime() - new Date(b.triggerAtIso).getTime()
-        )
-      );
-      pushToast(`Alarm set for ${new Date(triggerAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, 'success');
-    },
-    [pushToast]
-  );
-
-  const snoozeAlarm = useCallback(
-    (alarmId: string, minutes = 5) => {
-      const nextTime = new Date(Date.now() + minutes * 60 * 1000).toISOString();
-      setAlarms((prev) =>
-        prev.map((a) =>
-          a.id === alarmId ? { ...a, status: 'scheduled', triggerAtIso: nextTime } : a
-        )
-      );
-      pushToast(`Alarm snoozed for ${minutes} minutes`, 'primary');
-    },
-    [pushToast]
-  );
-
-  const dismissAlarm = useCallback((alarmId: string) => {
-    setAlarms((prev) =>
-      prev.map((a) => (a.id === alarmId ? { ...a, status: 'dismissed' } : a))
-    );
-  }, []);
-
-  const removeAlarm = useCallback((alarmId: string) => {
-    setAlarms((prev) => prev.filter((a) => a.id !== alarmId));
-  }, []);
 
   const addGoogleTask = useCallback(
     async (input: {

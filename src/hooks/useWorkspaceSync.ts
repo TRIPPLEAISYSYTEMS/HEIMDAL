@@ -19,6 +19,7 @@ import {
   saveOfflineCache,
   stateFromPayload,
 } from '../lib/offlineCache';
+import { flushPendingAttachmentUploads } from '../lib/attachmentStorage';
 
 const INITIAL_PAYLOAD_JSON = JSON.stringify(
   sanitizeWorkspacePayload(createInitialWorkspaceState())
@@ -159,6 +160,7 @@ export function useWorkspaceSync({
         }
         saveLocalWorkspaceMirror(uid, nextState);
         clearOfflineCache(offlineRecord.ownerUid === null);
+        void flushPendingAttachmentUploads(uid);
         offlineNotifiedRef.current = false;
         cloudErrorNotifiedRef.current = false;
         pushToast(
@@ -193,10 +195,13 @@ export function useWorkspaceSync({
       const currentUser = userRef.current;
       if (
         currentUser?.uid &&
-        (emailVerifiedRef.current || currentUser.emailVerified) &&
-        getOfflineCache(currentUser.uid)
+        (emailVerifiedRef.current || currentUser.emailVerified)
       ) {
-        void flushOfflineQueue(currentUser.uid);
+        if (getOfflineCache(currentUser.uid)) {
+          void flushOfflineQueue(currentUser.uid);
+        } else {
+          void flushPendingAttachmentUploads(currentUser.uid);
+        }
       }
     };
     const handleOffline = () => {
@@ -371,6 +376,7 @@ export function useWorkspaceSync({
         } else {
           applyRemotePayload(existingRow.payload);
         }
+        void flushPendingAttachmentUploads(uid);
       } catch (err) {
         saveOfflineCache(uid, stateRef.current);
         if (!isTransientOfflineError(err) && !cancelled) {

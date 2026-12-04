@@ -12,6 +12,7 @@ import {
   HabitTrigger,
   LiftEntry,
   PipelineStage,
+  PlatformAlarm,
   PrimaryFocusCategory,
   PriorityTask,
   ReminderStep,
@@ -272,6 +273,12 @@ function sanitizeAttachments(raw: unknown): AttachmentItem[] {
     }
     if (typeof item.storageKey === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(item.storageKey)) {
       entry.storageKey = item.storageKey;
+    }
+    if (
+      typeof item.storagePath === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}\/[a-zA-Z0-9_-]{1,128}$/.test(item.storagePath)
+    ) {
+      entry.storagePath = item.storagePath;
     }
     out.push(entry);
   }
@@ -659,6 +666,32 @@ function sanitizeWorkHistory(raw: unknown): WorkHistoryEntry[] {
   return out;
 }
 
+const VALID_ALARM_STATUSES: readonly PlatformAlarm['status'][] = [
+  'scheduled',
+  'ringing',
+  'dismissed',
+];
+
+function sanitizePlatformAlarms(raw: unknown): PlatformAlarm[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PlatformAlarm[] = [];
+  for (let i = 0; i < raw.length && out.length < 100; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    const rawIso = clampStr(item.triggerAtIso, '', 64);
+    const parsedTime = rawIso ? new Date(rawIso).getTime() : NaN;
+    if (!Number.isFinite(parsedTime)) continue;
+    out.push({
+      id: clampId(item.id, 'alarm', i),
+      title: clampStr(item.title, 'Heimdal Alarm', 200),
+      triggerAtIso: new Date(parsedTime).toISOString(),
+      status: asEnum(item.status, VALID_ALARM_STATUSES, 'scheduled'),
+      syncedToCalendar: Boolean(item.syncedToCalendar),
+    });
+  }
+  return out;
+}
+
 export interface PersistedWorkspacePayload {
   activeRoute: DomainRoute;
   focusLockActive: boolean;
@@ -682,6 +715,7 @@ export interface PersistedWorkspacePayload {
   parkedIdeaCount: number;
   acknowledgedNotifications: string[];
   workHistory: WorkspaceState['workHistory'];
+  platformAlarms: WorkspaceState['platformAlarms'];
 }
 
 function byteSize(value: unknown): number {
@@ -761,6 +795,7 @@ export function sanitizePersistedPayload(raw: unknown): PersistedWorkspacePayloa
     parkedIdeaCount: waitlistIdeas.filter((idea) => !idea.promoted).length,
     acknowledgedNotifications,
     workHistory: sanitizeWorkHistory(src.workHistory),
+    platformAlarms: sanitizePlatformAlarms(src.platformAlarms),
   };
 
   return enforceByteBudget(sanitized);

@@ -20,6 +20,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import {
   DEFAULT_AGENT_SETTINGS,
   getProviderDefinition,
@@ -35,6 +37,15 @@ import {
   type ExecutedAgentAction,
   type ToolCallPayload,
 } from '../lib/agentExecutor';
+import {
+  type AgentUiMessage,
+  fetchSupabaseAgentMessages,
+  hasPendingAgentMessages,
+  loadLocalAgentMessages,
+  saveLocalAgentMessages,
+  subscribeSupabaseAgentMessages,
+  upsertSupabaseAgentMessages,
+} from '../lib/agentChatSync';
 import { createLiveVoiceController, type LiveVoiceController } from '../lib/liveVoiceClient';
 import { createId } from '../lib/id';
 import type { DomainRoute } from '../types/neuralTrack';
@@ -64,18 +75,6 @@ interface AgentApiMessage {
   geminiModelContent?: unknown;
   toolCalls?: ToolCallPayload[];
   toolResults?: { id: string; name: string; result: unknown }[];
-}
-
-interface AgentUiMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-  createdAt: string;
-  attachmentNames?: string[];
-  actions?: ExecutedAgentAction[];
-  providerName?: string;
-  modelUsed?: string;
-  isError?: boolean;
 }
 
 interface LiveTranscriptEntry {
@@ -110,8 +109,6 @@ interface SpeechRecognitionLike {
 }
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
-
-const CHAT_STORAGE_KEY = 'heimdal_agent_chat_v1';
 
 const ROUTE_LABELS: Record<DomainRoute, string> = {
   'command-center': 'Command Center',
@@ -169,23 +166,23 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function loadSavedMessages(): AgentUiMessage[] {
-  try {
-    const raw = localStorage.getItem(CHAT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.slice(-40) as AgentUiMessage[];
-    }
-  } catch {
-    // Ignore storage read issues
-  }
-  return [];
+function buildApiHistoryFromUi(messages: AgentUiMessage[]): AgentApiMessage[] {
+  return messages
+    .filter((m) => !m.isError && m.text.trim().length > 0)
+    .slice(-14)
+    .map((m) => ({
+      id: m.id,
+      role: m.role,
+      text: m.text,
+    }));
 }
 
 export const AgentView: React.FC = () => {
   const workspace = useWorkspace();
   const { state, setActiveRoute, setSettingsOpen, updateSettings, pushToast } = workspace;
+  const { user, emailVerified, authReady } = useAuth();
+  const isOnline = useOnlineStatus();
+  const userUid = user?.uid ?? null;
 
   const agentSettings = state.settings.agent ?? DEFAULT_AGENT_SETTINGS;
   const activeProviderDef = getProviderDefinition(agentSettings.provider);
@@ -194,8 +191,17 @@ export const AgentView: React.FC = () => {
   const [statusLoading, setStatusLoading] = useState(true);
   const [serverReachable, setServerReachable] = useState<'unknown' | 'ready' | 'unreachable'>('unknown');
 
-  const [uiMessages, setUiMessages] = useState<AgentUiMessage[]>(() => loadSavedMessages());
-  const apiHistoryRef = useRef<AgentApiMessage[]>([]);
+  const [uiMessages, setUiMessages] = useState<AgentUiMessage[]>(() =>
+    loadLocalAgentMessages(userUid)
+  );
+  const apiHistoryRef = useRef<AgentApiMessage[]>(buildApiHistoryFromUi(uiMessages));
+  const uiMessagesRef = useRef(uiMessages);
+  uiMessagesRef.current = uiMessages;
+  const applyingRemoteChatRef = useRef(false);
+  const cloudChatHydratedRef = useRef(false);
+  const lastSyncedChatJsonRef = useRef<string>('');
+  const syncChatUidRef = useRef<string | null | undefined>(undefined);
+  const chatSyncTimerRef = useRef<number | null>(null);
 
   const [inputText, setInputText] = useState('');
   const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
@@ -268,13 +274,176 @@ export const AgentView: React.FC = () => {
     void refreshProviders();
   }, [refreshProviders, state.settingsOpen, agentSettings.apiBaseUrl]);
 
+  // Hydrate & realtime-sync agent conversation thread from Supabase per user
   useEffect(() => {
-    try {
-      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(uiMessages.slice(-40)));
-    } catch {
-      // Ignore storage quota errors
+    if (!authReady) return;
+
+    if (!userUid || !emailVerified) {
+      cloudChatHydratedRef.current = false;
+      lastSyncedChatJsonRef.current = '';
+      const localMsgs = loadLocalAgentMessages(userUid);
+      applyingRemoteChatRef.current = true;
+      setUiMessages(localMsgs);
+      apiHistoryRef.current = buildApiHistoryFromUi(localMsgs);
+      return;
     }
-  }, [uiMessages]);
+
+    let cancelled = false;
+    cloudChatHydratedRef.current = false;
+    const localMsgs = loadLocalAgentMessages(userUid);
+    if (localMsgs.length > 0) {
+      applyingRemoteChatRef.current = true;
+      setUiMessages(localMsgs);
+      apiHistoryRef.current = buildApiHistoryFromUi(localMsgs);
+    }
+
+    const userProfile = {
+      email: user?.email,
+      displayName: user?.displayName,
+      photoURL: user?.photoURL,
+    };
+
+    const hydrate = async () => {
+      if (hasPendingAgentMessages(userUid)) {
+        const synced = await upsertSupabaseAgentMessages(userUid, localMsgs, userProfile);
+        if (!cancelled) {
+          cloudChatHydratedRef.current = true;
+          if (synced) {
+            lastSyncedChatJsonRef.current = JSON.stringify(localMsgs);
+            saveLocalAgentMessages(userUid, localMsgs, false);
+          }
+        }
+        return;
+      }
+
+      const remote = await fetchSupabaseAgentMessages(userUid);
+      if (cancelled) return;
+
+      if (remote.ok && remote.messages !== null) {
+        const serializedRemote = JSON.stringify(remote.messages);
+        lastSyncedChatJsonRef.current = serializedRemote;
+        saveLocalAgentMessages(userUid, remote.messages, false);
+        if (serializedRemote !== JSON.stringify(uiMessagesRef.current)) {
+          applyingRemoteChatRef.current = true;
+          setUiMessages(remote.messages);
+        }
+        apiHistoryRef.current = buildApiHistoryFromUi(remote.messages);
+        cloudChatHydratedRef.current = true;
+      } else if (remote.ok && remote.messages === null) {
+        if (localMsgs.length > 0) {
+          const seeded = await upsertSupabaseAgentMessages(userUid, localMsgs, userProfile);
+          if (!cancelled && seeded) {
+            lastSyncedChatJsonRef.current = JSON.stringify(localMsgs);
+            saveLocalAgentMessages(userUid, localMsgs, false);
+          }
+        } else {
+          lastSyncedChatJsonRef.current = '[]';
+        }
+        if (!cancelled) {
+          cloudChatHydratedRef.current = true;
+        }
+      }
+    };
+
+    void hydrate();
+
+    const unsubscribe = subscribeSupabaseAgentMessages(userUid, (remoteMsgs) => {
+      if (cancelled) return;
+      const serialized = JSON.stringify(remoteMsgs);
+      if (serialized === lastSyncedChatJsonRef.current) return;
+      lastSyncedChatJsonRef.current = serialized;
+      saveLocalAgentMessages(userUid, remoteMsgs, false);
+      applyingRemoteChatRef.current = true;
+      setUiMessages(remoteMsgs);
+      apiHistoryRef.current = buildApiHistoryFromUi(remoteMsgs);
+      cloudChatHydratedRef.current = true;
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      if (chatSyncTimerRef.current !== null) {
+        window.clearTimeout(chatSyncTimerRef.current);
+        chatSyncTimerRef.current = null;
+      }
+    };
+  }, [authReady, emailVerified, user?.displayName, user?.email, user?.photoURL, userUid]);
+
+  // Persist agent messages locally and debounce upsert to Supabase
+  useEffect(() => {
+    if (!authReady) return;
+
+    if (applyingRemoteChatRef.current) {
+      applyingRemoteChatRef.current = false;
+      return;
+    }
+
+    if (syncChatUidRef.current !== userUid) {
+      syncChatUidRef.current = userUid;
+      return;
+    }
+
+    const serialized = JSON.stringify(uiMessages);
+    if (!userUid || !emailVerified) {
+      saveLocalAgentMessages(userUid, uiMessages, uiMessages.length > 0);
+      return;
+    }
+
+    if (serialized === lastSyncedChatJsonRef.current && !hasPendingAgentMessages(userUid)) {
+      return;
+    }
+
+    saveLocalAgentMessages(userUid, uiMessages, true);
+
+    if (!isOnline || !cloudChatHydratedRef.current) {
+      return;
+    }
+
+    if (chatSyncTimerRef.current !== null) {
+      window.clearTimeout(chatSyncTimerRef.current);
+    }
+
+    const uid = userUid;
+    const snapshot = uiMessages;
+    const userProfile = {
+      email: user?.email,
+      displayName: user?.displayName,
+      photoURL: user?.photoURL,
+    };
+
+    chatSyncTimerRef.current = window.setTimeout(async () => {
+      chatSyncTimerRef.current = null;
+      const synced = await upsertSupabaseAgentMessages(uid, snapshot, userProfile);
+      if (synced) {
+        lastSyncedChatJsonRef.current = JSON.stringify(snapshot);
+        saveLocalAgentMessages(uid, snapshot, false);
+      }
+    }, 450);
+
+    return () => {
+      if (chatSyncTimerRef.current !== null) {
+        window.clearTimeout(chatSyncTimerRef.current);
+        chatSyncTimerRef.current = null;
+      }
+    };
+  }, [authReady, emailVerified, isOnline, uiMessages, user?.displayName, user?.email, user?.photoURL, userUid]);
+
+  // Flush any pending agent messages when browser reconnects
+  useEffect(() => {
+    if (!authReady || !userUid || !emailVerified || !isOnline) return;
+    if (!hasPendingAgentMessages(userUid)) return;
+    const snapshot = uiMessagesRef.current;
+    void upsertSupabaseAgentMessages(userUid, snapshot, {
+      email: user?.email,
+      displayName: user?.displayName,
+      photoURL: user?.photoURL,
+    }).then((synced) => {
+      if (synced) {
+        lastSyncedChatJsonRef.current = JSON.stringify(snapshot);
+        saveLocalAgentMessages(userUid, snapshot, false);
+      }
+    });
+  }, [authReady, emailVerified, isOnline, user?.displayName, user?.email, user?.photoURL, userUid]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -814,7 +983,19 @@ export const AgentView: React.FC = () => {
   const handleClearHistory = () => {
     apiHistoryRef.current = [];
     setUiMessages([]);
-    localStorage.removeItem(CHAT_STORAGE_KEY);
+    saveLocalAgentMessages(userUid, [], Boolean(userUid && !isOnline));
+    if (userUid && emailVerified && isOnline) {
+      void upsertSupabaseAgentMessages(userUid, [], {
+        email: user?.email,
+        displayName: user?.displayName,
+        photoURL: user?.photoURL,
+      }).then((synced) => {
+        if (synced) {
+          lastSyncedChatJsonRef.current = '[]';
+          saveLocalAgentMessages(userUid, [], false);
+        }
+      });
+    }
     pushToast('Cleared agent conversation thread.', 'primary');
   };
 
