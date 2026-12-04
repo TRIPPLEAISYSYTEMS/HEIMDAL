@@ -34,6 +34,7 @@ jobs:
         run: npm run lint && npm run build
         env:
           VITE_BASE_PATH: /HEIMDAL/
+          VITE_AGENT_API_BASE: ${{ vars.VITE_AGENT_API_BASE || secrets.VITE_AGENT_API_BASE }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
 

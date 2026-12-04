@@ -172,6 +172,18 @@ function sanitizeAgentSettings(raw: unknown): AgentSettings {
   const model = providerDef.models.some((m) => m.id === rawModel)
     ? rawModel
     : providerDef.models[0].id;
+  const rawBaseUrl = clampStr(src.apiBaseUrl, '', 240).trim().replace(/\/+$/, '');
+  let safeApiBaseUrl = '';
+  if (rawBaseUrl) {
+    try {
+      const parsed = new URL(rawBaseUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        safeApiBaseUrl = `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+      }
+    } catch {
+      safeApiBaseUrl = '';
+    }
+  }
   return {
     provider,
     model,
@@ -180,6 +192,7 @@ function sanitizeAgentSettings(raw: unknown): AgentSettings {
     standingInstructions: clampStr(src.standingInstructions, base.standingInstructions, 4000),
     voiceName: asEnum(src.voiceName, VALID_AGENT_VOICES, base.voiceName),
     reasoningDepth: asEnum(src.reasoningDepth, VALID_REASONING_DEPTHS, base.reasoningDepth),
+    apiBaseUrl: safeApiBaseUrl,
   };
 }
 

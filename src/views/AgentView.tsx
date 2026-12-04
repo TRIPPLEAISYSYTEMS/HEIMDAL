@@ -15,6 +15,7 @@ import {
   Trash2,
   Upload,
   Volume2,
+  VolumeX,
   X,
   AlertCircle,
 } from 'lucide-react';
@@ -22,6 +23,8 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import {
   DEFAULT_AGENT_SETTINGS,
   getProviderDefinition,
+  resolveAgentApiUrl,
+  resolveAgentWsUrl,
   type AgentProviderId,
   type AgentProviderStatus,
   type AgentReasoningDepth,
@@ -81,6 +84,32 @@ interface LiveTranscriptEntry {
   text: string;
   actions?: ExecutedAgentAction[];
 }
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: { transcript: string };
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: {
+    length: number;
+    [index: number]: SpeechRecognitionResultLike;
+  };
+}
+
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 const CHAT_STORAGE_KEY = 'heimdal_agent_chat_v1';
 
@@ -163,6 +192,7 @@ export const AgentView: React.FC = () => {
 
   const [providersStatus, setProvidersStatus] = useState<AgentProviderStatus[]>([]);
   const [statusLoading, setStatusLoading] = useState(true);
+  const [serverReachable, setServerReachable] = useState<'unknown' | 'ready' | 'unreachable'>('unknown');
 
   const [uiMessages, setUiMessages] = useState<AgentUiMessage[]>(() => loadSavedMessages());
   const apiHistoryRef = useRef<AgentApiMessage[]>([]);
@@ -173,15 +203,21 @@ export const AgentView: React.FC = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [runStatusText, setRunStatusText] = useState('');
 
-  // Live Voice State (gemini-3.8-live)
-  const [voiceState, setVoiceState] = useState<'idle' | 'connecting' | 'live' | 'error'>('idle');
+  // Live Voice & Speech Command State
+  const [voiceState, setVoiceState] = useState<'idle' | 'connecting' | 'live' | 'listening' | 'error'>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [agentSpeaking, setAgentSpeaking] = useState(false);
+  const [voiceSpeakBack, setVoiceSpeakBack] = useState(true);
+  const [speechInterim, setSpeechInterim] = useState('');
   const [liveTranscripts, setLiveTranscripts] = useState<LiveTranscriptEntry[]>([]);
   const [liveSidePrompt, setLiveSidePrompt] = useState('');
 
   const wsRef = useRef<WebSocket | null>(null);
   const voiceControllerRef = useRef<LiveVoiceController | null>(null);
+  const speechRecRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceSpeakBackRef = useRef(voiceSpeakBack);
+  voiceSpeakBackRef.current = voiceSpeakBack;
+  const autoSwitchedRef = useRef(false);
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
   const agentSettingsRef = useRef(agentSettings);
@@ -193,15 +229,36 @@ export const AgentView: React.FC = () => {
   const refreshProviders = useCallback(async () => {
     try {
       setStatusLoading(true);
-      const res = await fetch('/api/agent/providers');
-      if (res.ok) {
+      const url = resolveAgentApiUrl('/api/agent/providers', agentSettingsRef.current.apiBaseUrl);
+      const res = await fetch(url);
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as { providers?: AgentProviderStatus[] };
         if (Array.isArray(data.providers)) {
           setProvidersStatus(data.providers);
+          setServerReachable('ready');
+
+          if (!autoSwitchedRef.current) {
+            autoSwitchedRef.current = true;
+            const current = agentSettingsRef.current;
+            const curStatus = data.providers.find((p) => p.id === current.provider);
+            const nvidiaStatus = data.providers.find((p) => p.id === 'nvidia');
+            if (!curStatus?.configured && nvidiaStatus?.configured && current.provider !== 'nvidia') {
+              workspaceRef.current.updateSettings({
+                agent: {
+                  ...current,
+                  provider: 'nvidia',
+                  model: nvidiaStatus.models[0]?.id || 'meta/llama-3.3-70b-instruct',
+                },
+              });
+            }
+          }
+          return;
         }
       }
+      setServerReachable('unreachable');
     } catch {
-      // Ignore offline/network check errors
+      setServerReachable('unreachable');
     } finally {
       setStatusLoading(false);
     }
@@ -209,7 +266,7 @@ export const AgentView: React.FC = () => {
 
   useEffect(() => {
     void refreshProviders();
-  }, [refreshProviders, state.settingsOpen]);
+  }, [refreshProviders, state.settingsOpen, agentSettings.apiBaseUrl]);
 
   useEffect(() => {
     try {
@@ -234,6 +291,21 @@ export const AgentView: React.FC = () => {
   );
 
   const stopLiveVoice = useCallback(() => {
+    if (speechRecRef.current) {
+      try {
+        speechRecRef.current.stop();
+      } catch {
+        // Ignore speech recognition stop errors
+      }
+      speechRecRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore TTS cancel errors
+      }
+    }
     if (wsRef.current) {
       try {
         wsRef.current.close();
@@ -246,6 +318,7 @@ export const AgentView: React.FC = () => {
       voiceControllerRef.current.dispose();
       voiceControllerRef.current = null;
     }
+    setSpeechInterim('');
     setAgentSpeaking(false);
     setVoiceState('idle');
   }, []);
@@ -255,6 +328,25 @@ export const AgentView: React.FC = () => {
       stopLiveVoice();
     };
   }, [stopLiveVoice]);
+
+  const speakResponse = useCallback((text: string) => {
+    if (!voiceSpeakBackRef.current || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    const cleaned = text.replace(/[*_`#]/g, '').trim();
+    if (!cleaned) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(cleaned.slice(0, 600));
+      utterance.rate = 1.04;
+      utterance.onstart = () => setAgentSpeaking(true);
+      utterance.onend = () => setAgentSpeaking(false);
+      utterance.onerror = () => setAgentSpeaking(false);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setAgentSpeaking(false);
+    }
+  }, []);
 
   const appendLiveTranscript = useCallback(
     (speaker: LiveTranscriptEntry['speaker'], chunk: string, actions?: ExecutedAgentAction[]) => {
@@ -289,12 +381,86 @@ export const AgentView: React.FC = () => {
   );
 
   const startLiveVoice = async () => {
-    if (voiceState === 'connecting' || voiceState === 'live') {
+    if (voiceState === 'connecting' || voiceState === 'live' || voiceState === 'listening') {
       stopLiveVoice();
       return;
     }
 
     setVoiceError(null);
+
+    // Use Web Speech Voice Commands -> Active Provider (NVIDIA NIM / etc.) whenever not on configured Gemini Live
+    const useGeminiLive =
+      agentSettingsRef.current.provider === 'gemini' && Boolean(geminiStatus?.configured);
+
+    if (!useGeminiLive) {
+      const win = window as unknown as {
+        SpeechRecognition?: SpeechRecognitionCtor;
+        webkitSpeechRecognition?: SpeechRecognitionCtor;
+      };
+      const RecognitionCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
+      if (!RecognitionCtor) {
+        setVoiceError(
+          'Browser Speech Recognition is unavailable here. Use Chrome/Edge for hands-free voice commands with NVIDIA, or type directly below.'
+        );
+        setVoiceState('error');
+        return;
+      }
+
+      const rec = new RecognitionCtor();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = 'en-US';
+      speechRecRef.current = rec;
+      setVoiceState('listening');
+      setSpeechInterim('');
+
+      rec.onresult = (event) => {
+        let interim = '';
+        let finalText = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          const piece = res[0]?.transcript ?? '';
+          if (res.isFinal) {
+            finalText += `${piece} `;
+          } else {
+            interim += piece;
+          }
+        }
+        setSpeechInterim(interim.trim());
+        const spoken = finalText.trim();
+        if (spoken) {
+          setSpeechInterim('');
+          void handleSend(spoken, true);
+        }
+      };
+
+      rec.onerror = (ev) => {
+        if (ev.error === 'no-speech' || ev.error === 'aborted') return;
+        setVoiceError(`Voice recognition error: ${ev.error || 'microphone unavailable'}`);
+        setVoiceState('error');
+        speechRecRef.current = null;
+      };
+
+      rec.onend = () => {
+        if (speechRecRef.current === rec) {
+          speechRecRef.current = null;
+          setSpeechInterim('');
+          setVoiceState((prev) => (prev === 'error' ? 'error' : 'idle'));
+        }
+      };
+
+      try {
+        rec.start();
+      } catch (err) {
+        setVoiceError(
+          err instanceof Error ? err.message : 'Unable to start microphone voice recognition.'
+        );
+        setVoiceState('error');
+        speechRecRef.current = null;
+      }
+      return;
+    }
+
     setVoiceState('connecting');
     setLiveTranscripts([]);
 
@@ -303,8 +469,7 @@ export const AgentView: React.FC = () => {
     });
     voiceControllerRef.current = controller;
 
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${window.location.host}/api/agent/live`;
+    const wsUrl = resolveAgentWsUrl('/api/agent/live', agentSettingsRef.current.apiBaseUrl);
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
@@ -468,7 +633,7 @@ export const AgentView: React.FC = () => {
     }
   };
 
-  const handleSend = async (overridePrompt?: string) => {
+  const handleSend = async (overridePrompt?: string, speakReply = false) => {
     const text = (overridePrompt ?? inputText).trim();
     const filesSnapshot = [...pendingUploads];
     if ((!text && filesSnapshot.length === 0) || isRunning) return;
@@ -515,7 +680,8 @@ export const AgentView: React.FC = () => {
 
       for (let round = 0; round < 6; round++) {
         const snapshot = buildWorkspaceSnapshot(workspace.getLatestState());
-        const res = await fetch('/api/agent/chat', {
+        const chatUrl = resolveAgentApiUrl('/api/agent/chat', agentSettings.apiBaseUrl);
+        const res = await fetch(chatUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -597,6 +763,9 @@ export const AgentView: React.FC = () => {
           modelUsed,
         },
       ]);
+      if (speakReply) {
+        speakResponse(finalReplyText);
+      }
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : 'Unable to reach agent service.';
       setUiMessages((prev) => [
@@ -609,6 +778,9 @@ export const AgentView: React.FC = () => {
           isError: true,
         },
       ]);
+      if (speakReply) {
+        speakResponse(errMsg);
+      }
     } finally {
       setIsRunning(false);
       setRunStatusText('');
@@ -616,12 +788,19 @@ export const AgentView: React.FC = () => {
   };
 
   const handleDepthChange = (depth: AgentReasoningDepth) => {
-    const nextModel =
-      agentSettings.provider === 'gemini'
-        ? depth === 'fast'
-          ? 'gemini-3.1-flash-lite'
-          : 'gemini-4-hydrogen'
-        : agentSettings.model;
+    let nextModel = agentSettings.model;
+    if (agentSettings.provider === 'gemini') {
+      nextModel = depth === 'fast' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+    } else if (
+      agentSettings.provider === 'nvidia' &&
+      (agentSettings.model === 'meta/llama-3.3-70b-instruct' ||
+        agentSettings.model === 'nvidia/llama-3.1-nemotron-70b-instruct')
+    ) {
+      nextModel =
+        depth === 'deep'
+          ? 'nvidia/llama-3.1-nemotron-70b-instruct'
+          : 'meta/llama-3.3-70b-instruct';
+    }
 
     updateSettings({
       agent: {
@@ -679,7 +858,7 @@ export const AgentView: React.FC = () => {
                 </span>
               </div>
               <p className="text-body-sm text-on-surface-variant mt-0.5">
-                Full-platform autonomous workspace agent with document intake, structured tool execution, and real-time Gemini Live voice commands.
+                Full-platform autonomous workspace agent with document intake, structured tool execution, and hands-free voice commands.
               </p>
             </div>
           </div>
@@ -689,7 +868,7 @@ export const AgentView: React.FC = () => {
               type="button"
               onClick={startLiveVoice}
               className={`min-h-[38px] px-3.5 py-1.5 rounded-md border font-label text-label-sm inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                voiceState === 'live'
+                voiceState === 'live' || voiceState === 'listening'
                   ? 'bg-error-container border-error text-on-error-container'
                   : voiceState === 'connecting'
                   ? 'bg-warning-container border-warning text-on-warning-container'
@@ -701,15 +880,19 @@ export const AgentView: React.FC = () => {
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                   <span>Connecting Voice...</span>
                 </>
-              ) : voiceState === 'live' ? (
+              ) : voiceState === 'live' || voiceState === 'listening' ? (
                 <>
                   <MicOff className="w-4 h-4 shrink-0" />
-                  <span>Stop Live Voice</span>
+                  <span>Stop Voice</span>
                 </>
               ) : (
                 <>
                   <Mic className="w-4 h-4 shrink-0" />
-                  <span>Start Live Voice</span>
+                  <span>
+                    {agentSettings.provider === 'gemini' && geminiStatus?.configured
+                      ? 'Start Live Voice'
+                      : 'Voice Command'}
+                  </span>
                 </>
               )}
             </button>
@@ -740,9 +923,11 @@ export const AgentView: React.FC = () => {
               />
               {statusLoading
                 ? 'Checking server key...'
+                : serverReachable === 'unreachable'
+                ? 'Agent backend server not connected'
                 : activeProviderStatus?.configured
                 ? `${activeProviderDef.envVar} ready on server`
-                : `${activeProviderDef.envVar} missing in Settings > Secrets`}
+                : `${activeProviderDef.envVar} missing on server`}
             </span>
 
             {agentSettings.customContext.trim() && (
@@ -776,13 +961,33 @@ export const AgentView: React.FC = () => {
           </div>
         </div>
 
-        {!statusLoading && activeProviderStatus && !activeProviderStatus.configured && (
+        {!statusLoading && serverReachable === 'unreachable' && (
           <div className="rounded-md bg-warning-container/45 border border-warning/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-body-sm text-on-warning-container">
             <div className="flex items-center gap-2 min-w-0">
               <AlertCircle className="w-4 h-4 text-warning shrink-0" />
               <span>
-                Add <code className="font-mono text-on-surface">{activeProviderDef.envVar}</code> in{' '}
-                <strong>AI Studio Settings &gt; Secrets</strong> to execute turns with {activeProviderDef.name}, or switch to another configured provider in Workspace Settings.
+                Static host detected (such as GitHub Pages). Deploy this repo&apos;s Node server (<code className="font-mono text-on-surface">npm start</code>) with <code className="font-mono text-on-surface">{activeProviderDef.envVar}</code> on Render/Railway/Cloud Run, then set its URL in <strong>Providers &amp; Context</strong> (or <code className="font-mono text-on-surface">VITE_AGENT_API_BASE</code>).
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="px-2.5 py-1 rounded bg-surface-container border border-outline-variant hover:border-primary/50 text-on-surface font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Set Server URL
+            </button>
+          </div>
+        )}
+
+        {!statusLoading &&
+          serverReachable === 'ready' &&
+          activeProviderStatus &&
+          !activeProviderStatus.configured && (
+          <div className="rounded-md bg-warning-container/45 border border-warning/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-body-sm text-on-warning-container">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-warning shrink-0" />
+              <span>
+                Add <code className="font-mono text-on-surface">{activeProviderDef.envVar}</code> in your server secrets to execute turns with {activeProviderDef.name}, or switch to another configured provider in Workspace Settings.
               </span>
             </div>
             <button
@@ -796,7 +1001,7 @@ export const AgentView: React.FC = () => {
         )}
       </section>
 
-      {/* Gemini Live Voice Panel (visible when active, connecting, or errored) */}
+      {/* Voice Command & Live Voice Panel (visible when active, connecting, listening, or errored) */}
       {(voiceState !== 'idle' || voiceError) && (
         <section className="bg-surface-container border border-primary/45 rounded-lg p-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -805,7 +1010,7 @@ export const AgentView: React.FC = () => {
                 className={`w-8 h-8 rounded-full flex items-center justify-center border ${
                   agentSpeaking
                     ? 'bg-success-container border-success text-success animate-pulse'
-                    : voiceState === 'live'
+                    : voiceState === 'live' || voiceState === 'listening'
                     ? 'bg-primary-container border-primary text-primary'
                     : 'bg-warning-container border-warning text-warning'
                 }`}
@@ -814,9 +1019,16 @@ export const AgentView: React.FC = () => {
               </div>
               <div>
                 <p className="font-title text-title-sm text-on-surface">
-                  Gemini Live Voice ({agentSettings.voiceName}) ·{' '}
+                  {voiceState === 'listening'
+                    ? `Voice Commands (${activeProviderDef.name})`
+                    : `Gemini Live Voice (${agentSettings.voiceName})`}{' '}
+                  ·{' '}
                   {voiceState === 'connecting'
                     ? 'Connecting microphone & live session...'
+                    : voiceState === 'listening'
+                    ? agentSpeaking
+                      ? 'Speaking confirmation'
+                      : 'Listening — speak a workspace command'
                     : voiceState === 'live'
                     ? agentSpeaking
                       ? 'Speaking'
@@ -824,17 +1036,46 @@ export const AgentView: React.FC = () => {
                     : 'Voice disconnected'}
                 </p>
                 <p className="text-body-sm text-on-surface-variant">
-                  Powered by <span className="font-mono">gemini-3.8-live</span> · Hands-free workspace edits across Clients, Ventures, School, Wellness &amp; Focus
+                  {voiceState === 'listening'
+                    ? `Speech commands route directly to ${activeProviderDef.name} (${agentSettings.model}) and update your workspace automatically.`
+                    : 'Powered by gemini-3.8-live · Hands-free workspace edits across Clients, Ventures, School, Wellness & Focus'}
                 </p>
               </div>
             </div>
 
-            {!geminiStatus?.configured && !statusLoading && (
-              <span className="font-mono text-mono-sm text-warning">
-                Requires GEMINI_API_KEY in Settings &gt; Secrets
-              </span>
+            {voiceState === 'listening' ? (
+              <button
+                type="button"
+                onClick={() => setVoiceSpeakBack((prev) => !prev)}
+                className="px-2.5 py-1 rounded bg-surface-container-low border border-outline-variant hover:border-primary/50 text-on-surface font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {voiceSpeakBack ? (
+                  <>
+                    <Volume2 className="w-3.5 h-3.5 text-primary" />
+                    <span>Voice Reply On</span>
+                  </>
+                ) : (
+                  <>
+                    <VolumeX className="w-3.5 h-3.5 text-on-surface-variant" />
+                    <span>Voice Reply Muted</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              !geminiStatus?.configured &&
+              !statusLoading && (
+                <span className="font-mono text-mono-sm text-warning">
+                  Requires GEMINI_API_KEY in Settings &gt; Secrets
+                </span>
+              )
             )}
           </div>
+
+          {speechInterim && (
+            <div className="rounded bg-surface-container-low border border-primary/30 px-3 py-2 text-body-sm text-primary font-mono">
+              Hearing: &ldquo;{speechInterim}&rdquo;
+            </div>
+          )}
 
           {voiceError && (
             <div className="rounded bg-error-container/50 border border-error/40 px-3 py-2 text-body-sm text-on-error-container flex items-center justify-between gap-2">
@@ -1165,7 +1406,7 @@ export const AgentView: React.FC = () => {
               Drag &amp; drop meeting notes (.txt, .md, .pdf, images, audio) — files are extracted and attached to created projects.
             </span>
             <span>
-              Voice commands use <span className="font-mono text-on-surface">gemini-3.8-live</span>
+              Active Engine: <span className="font-mono text-on-surface">{activeProviderDef.name}</span>
             </span>
           </div>
         </div>

@@ -47,6 +47,7 @@ export interface AgentSettings {
   standingInstructions: string;
   voiceName: AgentVoiceName;
   reasoningDepth: AgentReasoningDepth;
+  apiBaseUrl?: string;
 }
 
 export const AGENT_VOICE_OPTIONS: { id: AgentVoiceName; label: string; character: string }[] = [
@@ -83,12 +84,12 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
     supportsVoiceLive: false,
     supportsFiles: 'text',
     models: [
+      { id: 'meta/llama-3.3-70b-instruct', label: 'Llama 3.3 70B Instruct', tierHint: 'Tool Agent' },
       {
         id: 'nvidia/llama-3.1-nemotron-70b-instruct',
         label: 'Nemotron 70B Instruct',
         tierHint: 'Balanced',
       },
-      { id: 'meta/llama-3.3-70b-instruct', label: 'Llama 3.3 70B Instruct', tierHint: 'General' },
       { id: 'qwen/qwen2.5-72b-instruct', label: 'Qwen 2.5 72B (NIM)', tierHint: 'Structured' },
       { id: 'deepseek-ai/deepseek-r1', label: 'DeepSeek R1 (NIM)', tierHint: 'Reasoning' },
     ],
@@ -271,16 +272,51 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
 ];
 
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
-  provider: 'gemini',
-  model: 'gemini-4-hydrogen',
+  provider: 'nvidia',
+  model: 'meta/llama-3.3-70b-instruct',
   agentName: 'Heimdal Operator',
   customContext: '',
   standingInstructions:
     'Always organize new client intakes with clear deliverables, concrete tasks, realistic deadlines, and accurate Effort Tier (Low Effort, Medium Effort, High Effort). Keep responses crisp and action-oriented.',
   voiceName: 'Zephyr',
   reasoningDepth: 'balanced',
+  apiBaseUrl: '',
 };
 
 export function getProviderDefinition(id: AgentProviderId): AgentProviderDefinition {
   return AGENT_PROVIDERS.find((p) => p.id === id) ?? AGENT_PROVIDERS[0];
+}
+
+export function normalizeAgentBaseUrl(raw?: string): string {
+  const envBase =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? (import.meta.env.VITE_AGENT_API_BASE as string | undefined)
+      : undefined;
+  const candidate = (raw?.trim() || envBase?.trim() || '').replace(/\/+$/, '');
+  if (!candidate) return '';
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+export function resolveAgentApiUrl(path: string, apiBaseUrl?: string): string {
+  const base = normalizeAgentBaseUrl(apiBaseUrl);
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  return base ? `${base}${cleanPath}` : cleanPath;
+}
+
+export function resolveAgentWsUrl(path: string, apiBaseUrl?: string): string {
+  const base = normalizeAgentBaseUrl(apiBaseUrl);
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  if (base) {
+    return `${base.replace(/^http/, 'ws')}${cleanPath}`;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}${cleanPath}`;
 }

@@ -9,6 +9,7 @@ import {
   AGENT_VOICE_OPTIONS,
   DEFAULT_AGENT_SETTINGS,
   getProviderDefinition,
+  resolveAgentApiUrl,
   type AgentProviderId,
   type AgentProviderStatus,
   type AgentReasoningDepth,
@@ -50,6 +51,7 @@ export const SettingsModal: React.FC = () => {
   const [agentInstructions, setAgentInstructions] = useState<string>(
     initialAgent.standingInstructions
   );
+  const [agentApiBaseUrl, setAgentApiBaseUrl] = useState<string>(initialAgent.apiBaseUrl ?? '');
   const [providerStatuses, setProviderStatuses] = useState<AgentProviderStatus[]>([]);
 
   const [confirmReset, setConfirmReset] = useState(false);
@@ -74,9 +76,10 @@ export const SettingsModal: React.FC = () => {
     setAgentDepth(ag.reasoningDepth);
     setAgentContext(ag.customContext);
     setAgentInstructions(ag.standingInstructions);
+    setAgentApiBaseUrl(ag.apiBaseUrl ?? '');
     setConfirmReset(false);
 
-    fetch('/api/agent/providers')
+    fetch(resolveAgentApiUrl('/api/agent/providers', ag.apiBaseUrl))
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { providers?: AgentProviderStatus[] } | null) => {
         if (data?.providers) setProviderStatuses(data.providers);
@@ -127,6 +130,7 @@ export const SettingsModal: React.FC = () => {
           agentInstructions.trim() || DEFAULT_AGENT_SETTINGS.standingInstructions,
         voiceName: agentVoice,
         reasoningDepth: agentDepth,
+        apiBaseUrl: agentApiBaseUrl.trim().replace(/\/+$/, ''),
       },
     });
     updateStreaks({
@@ -417,6 +421,19 @@ export const SettingsModal: React.FC = () => {
                 })}
               </div>
             </div>
+
+            <label className="flex flex-col gap-1 min-w-0">
+              <span className="text-body-sm text-on-surface-variant">
+                Agent Backend Server URL (required for GitHub Pages / static hosting; leave blank on full-stack host)
+              </span>
+              <input
+                type="url"
+                value={agentApiBaseUrl}
+                onChange={(e) => setAgentApiBaseUrl(e.target.value)}
+                placeholder="https://your-heimdal-backend.onrender.com"
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              />
+            </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="flex flex-col gap-1 min-w-0">

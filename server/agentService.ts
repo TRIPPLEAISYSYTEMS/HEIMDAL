@@ -240,7 +240,7 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
       if (msg.toolCalls && msg.toolCalls.length > 0) {
         openAiMessages.push({
           role: 'assistant',
-          content: msg.text || null,
+          content: msg.text || '',
           tool_calls: msg.toolCalls.map((tc) => ({
             id: tc.id,
             type: 'function',
@@ -273,11 +273,21 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
     headers['X-Title'] = 'Heimdal Command Center';
   }
 
+  const resolvedModel = req.model || provider.models[0].id;
+  const temperature =
+    req.agentConfig.reasoningDepth === 'fast'
+      ? 0.2
+      : req.agentConfig.reasoningDepth === 'deep'
+      ? 0.4
+      : 0.3;
+
   const bodyWithTools = {
-    model: req.model || provider.models[0].id,
+    model: resolvedModel,
     messages: openAiMessages,
     tools: getOpenAIToolsSchema(),
     tool_choice: 'auto',
+    temperature,
+    max_tokens: 4096,
   };
 
   let res = await fetch(provider.baseUrl, {
@@ -294,8 +304,10 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
         method: 'POST',
         headers,
         body: JSON.stringify({
-          model: req.model || provider.models[0].id,
+          model: resolvedModel,
           messages: openAiMessages,
+          temperature,
+          max_tokens: 4096,
         }),
       });
     } else {
@@ -316,7 +328,7 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
         content?: string | null;
         tool_calls?: {
           id?: string;
-          function?: { name?: string; arguments?: string };
+          function?: { name?: string; arguments?: unknown };
         }[];
       };
     }[];
@@ -326,15 +338,18 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
   const rawCalls = choiceMsg?.tool_calls ?? [];
   const toolCalls: AgentToolCall[] = rawCalls.map((tc, idx) => {
     let parsedArgs: Record<string, unknown> = {};
-    if (tc.function?.arguments) {
+    const rawArgs = tc.function?.arguments;
+    if (typeof rawArgs === 'string' && rawArgs.trim()) {
       try {
-        const parsed = JSON.parse(tc.function.arguments);
+        const parsed = JSON.parse(rawArgs);
         if (parsed && typeof parsed === 'object') {
           parsedArgs = parsed as Record<string, unknown>;
         }
       } catch {
         parsedArgs = {};
       }
+    } else if (rawArgs && typeof rawArgs === 'object') {
+      parsedArgs = rawArgs as Record<string, unknown>;
     }
     return {
       id: tc.id || `oa_${Date.now()}_${idx}`,
@@ -347,7 +362,7 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
     replyText: choiceMsg?.content ?? '',
     toolCalls,
     providerUsed: provider.id,
-    modelUsed: req.model || provider.models[0].id,
+    modelUsed: resolvedModel,
   };
 }
 
