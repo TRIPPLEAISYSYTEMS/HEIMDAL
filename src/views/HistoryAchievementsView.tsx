@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { computeAchievements, computeDomainStats } from '../lib/achievements';
+import {
+  computeAchievements,
+  computeDomainStats,
+  computeTrophyPoints,
+} from '../lib/achievements';
 import { VaultHeroBanner } from '../components/history/VaultHeroBanner';
 import { TrophyCabinetSection } from '../components/history/TrophyCabinetSection';
 import { DomainOutputMixCard } from '../components/history/DomainOutputMixCard';
@@ -21,6 +25,8 @@ export const HistoryAchievementsView: React.FC = () => {
   } = useWorkspace();
 
   const [selectedTrophyId, setSelectedTrophyId] = useState<string | null>(null);
+
+  const trophyPoints = useMemo(() => computeTrophyPoints(state), [state]);
 
   const achievements = useMemo(
     () => computeAchievements(state, longestVentureDaysActive),
@@ -46,6 +52,7 @@ export const HistoryAchievementsView: React.FC = () => {
     <main className="flex-1 min-w-0 p-4 sm:p-5 lg:p-gutter-xl flex flex-col gap-gutter-lg">
       <VaultHeroBanner
         state={state}
+        trophyPoints={trophyPoints}
         unlockedCount={unlockedCount}
         totalAchievements={achievements.length}
         longestVentureDaysActive={longestVentureDaysActive}
@@ -57,6 +64,7 @@ export const HistoryAchievementsView: React.FC = () => {
 
       <TrophyCabinetSection
         achievements={achievements}
+        trophyPoints={trophyPoints}
         unlockedCount={unlockedCount}
         onSelectTrophy={setSelectedTrophyId}
       />

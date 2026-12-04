@@ -1,7 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { WaitlistIdea } from '../types/neuralTrack';
+import { EffortTier, WaitlistIdea } from '../types/neuralTrack';
+import {
+  compareByEffortUrgency,
+  EFFORT_TIERS,
+  getEffortUrgencyMeta,
+} from '../lib/effortUrgency';
 import { ResourceAttachments } from '../components/attachments/ResourceAttachments';
 
 export const WaitlistIncubatorView: React.FC = () => {
@@ -17,19 +22,44 @@ export const WaitlistIncubatorView: React.FC = () => {
   const [newTitle, setNewTitle] = useState('');
   const [newDomain, setNewDomain] = useState('Ventures');
   const [newImpact, setNewImpact] = useState<'High Impact' | 'Med Impact'>('High Impact');
-  const [newEffort, setNewEffort] = useState<'Low Effort' | 'Med Effort' | 'High Effort'>(
-    'Low Effort'
-  );
+  const [newEffort, setNewEffort] = useState<EffortTier>('Low Effort');
   const [newQuadrant, setNewQuadrant] = useState<WaitlistIdea['quadrant']>('quick-win');
 
   const [editingIdeaId, setEditingIdeaId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Partial<WaitlistIdea>>({});
 
-  const quickWins = state.waitlistIdeas.filter((i) => i.quadrant === 'quick-win');
-  const bigBets = state.waitlistIdeas.filter((i) => i.quadrant === 'big-bet');
-  const queueItems = [...state.waitlistIdeas]
-    .filter((i) => i.quadrant === 'queue')
-    .sort((a, b) => b.roiScore - a.roiScore);
+  const quickWins = useMemo(
+    () =>
+      state.waitlistIdeas
+        .filter((i) => i.quadrant === 'quick-win')
+        .sort(
+          (a, b) =>
+            compareByEffortUrgency(a.effort, b.effort) || b.roiScore - a.roiScore
+        ),
+    [state.waitlistIdeas]
+  );
+
+  const bigBets = useMemo(
+    () =>
+      state.waitlistIdeas
+        .filter((i) => i.quadrant === 'big-bet')
+        .sort(
+          (a, b) =>
+            compareByEffortUrgency(a.effort, b.effort) || b.roiScore - a.roiScore
+        ),
+    [state.waitlistIdeas]
+  );
+
+  const queueItems = useMemo(
+    () =>
+      [...state.waitlistIdeas]
+        .filter((i) => i.quadrant === 'queue')
+        .sort(
+          (a, b) =>
+            compareByEffortUrgency(a.effort, b.effort) || b.roiScore - a.roiScore
+        ),
+    [state.waitlistIdeas]
+  );
 
   const handleAddIdea = (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,13 +136,15 @@ export const WaitlistIncubatorView: React.FC = () => {
         <select
           value={editForm.effort ?? idea.effort}
           onChange={(e) =>
-            setEditForm((f) => ({ ...f, effort: e.target.value as WaitlistIdea['effort'] }))
+            setEditForm((f) => ({ ...f, effort: e.target.value as EffortTier }))
           }
           className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
         >
-          <option value="Low Effort">Low Effort</option>
-          <option value="Med Effort">Med Effort</option>
-          <option value="High Effort">High Effort</option>
+          {EFFORT_TIERS.map((tier) => (
+            <option key={tier} value={tier}>
+              {tier} ({getEffortUrgencyMeta(tier).urgencyShort})
+            </option>
+          ))}
         </select>
         <input
           type="number"
@@ -168,10 +200,10 @@ export const WaitlistIncubatorView: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-display-sm text-on-surface">
-            Idea Waitlist &amp; Incubator
+            Idea/Project Waitlist &amp; Incubator
           </h1>
           <p className="text-body-md text-on-surface-variant">
-            Capture shiny-object ideas safely off your active execution plate and rank them by Impact vs. Effort.
+            Capture shiny-object ideas and future projects safely off your active execution plate, ranked by Effort Tier &amp; Urgency.
           </p>
         </div>
         <button
@@ -180,7 +212,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
-          Park New Idea
+          Park Idea / Project
         </button>
       </div>
 
@@ -193,7 +225,7 @@ export const WaitlistIncubatorView: React.FC = () => {
             type="text"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
-            placeholder="Describe shiny-object idea to park..."
+            placeholder="Describe idea or project to park..."
             className="w-full min-w-0 sm:col-span-2 lg:col-span-4 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
           />
           <select
@@ -225,14 +257,14 @@ export const WaitlistIncubatorView: React.FC = () => {
           </select>
           <select
             value={newEffort}
-            onChange={(e) =>
-              setNewEffort(e.target.value as 'Low Effort' | 'Med Effort' | 'High Effort')
-            }
+            onChange={(e) => setNewEffort(e.target.value as EffortTier)}
             className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
           >
-            <option value="Low Effort">Low Effort</option>
-            <option value="Med Effort">Med Effort</option>
-            <option value="High Effort">High Effort</option>
+            {EFFORT_TIERS.map((tier) => (
+              <option key={tier} value={tier}>
+                {tier} ({getEffortUrgencyMeta(tier).urgencyShort})
+              </option>
+            ))}
           </select>
           <div className="sm:col-span-2 lg:col-span-12 flex items-center justify-end gap-2">
             <button
@@ -264,7 +296,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           {quickWins.length === 0 ? (
             <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
               <span className="text-body-sm text-on-surface-variant">
-                No quick wins parked yet. Click &ldquo;Park New Idea&rdquo; above to capture one.
+                No quick wins parked yet. Click &ldquo;Park Idea / Project&rdquo; above to capture one.
               </span>
             </div>
           ) : null}
@@ -277,11 +309,20 @@ export const WaitlistIncubatorView: React.FC = () => {
                 className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex flex-col gap-1">
                     <span className="block font-title text-title-sm text-on-surface truncate">
                       {idea.title}
                     </span>
-                    <span className="text-body-sm text-on-surface-variant">{idea.summary}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-body-sm text-on-surface-variant">{idea.summary}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-sm font-mono text-[10px] whitespace-nowrap ${
+                          getEffortUrgencyMeta(idea.effort).urgencyBadgeClass
+                        }`}
+                      >
+                        {getEffortUrgencyMeta(idea.effort).urgencyShort}
+                      </span>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button
@@ -350,11 +391,20 @@ export const WaitlistIncubatorView: React.FC = () => {
                 className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex flex-col gap-1">
                     <span className="block font-title text-title-sm text-on-surface truncate">
                       {idea.title}
                     </span>
-                    <span className="text-body-sm text-on-surface-variant">{idea.summary}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-body-sm text-on-surface-variant">{idea.summary}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-sm font-mono text-[10px] whitespace-nowrap ${
+                          getEffortUrgencyMeta(idea.effort).urgencyBadgeClass
+                        }`}
+                      >
+                        {getEffortUrgencyMeta(idea.effort).urgencyShort}
+                      </span>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <span
@@ -401,7 +451,7 @@ export const WaitlistIncubatorView: React.FC = () => {
         <header className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-headline text-headline-md text-on-surface">Incubator Queue</h2>
           <span className="font-mono text-mono-sm text-on-surface-variant whitespace-nowrap">
-            Sorted by ROI Score
+            Sorted by Urgency (Effort Tier) &amp; ROI
           </span>
         </header>
         <div className="flex flex-col gap-2">
@@ -412,8 +462,9 @@ export const WaitlistIncubatorView: React.FC = () => {
               </span>
             </div>
           ) : null}
-          {queueItems.map((item) =>
-            editingIdeaId === item.id ? (
+          {queueItems.map((item) => {
+            const urgencyMeta = getEffortUrgencyMeta(item.effort);
+            return editingIdeaId === item.id ? (
               renderEditCard(item)
             ) : (
               <div
@@ -448,15 +499,14 @@ export const WaitlistIncubatorView: React.FC = () => {
                       {item.impact}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-sm font-label text-label-sm ${
-                        item.effort === 'Low Effort'
-                          ? 'bg-primary-container text-on-primary-container'
-                          : item.effort === 'High Effort'
-                          ? 'bg-warning-container text-on-warning-container'
-                          : 'bg-surface-container-highest text-on-surface-variant'
-                      }`}
+                      className={`px-2 py-0.5 rounded-sm font-label text-label-sm whitespace-nowrap ${urgencyMeta.effortBadgeClass}`}
                     >
-                      {item.effort}
+                      {urgencyMeta.effort}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-sm font-mono text-[11px] whitespace-nowrap ${urgencyMeta.urgencyBadgeClass}`}
+                    >
+                      {urgencyMeta.urgencyShort}
                     </span>
                     <button
                       type="button"
@@ -495,8 +545,8 @@ export const WaitlistIncubatorView: React.FC = () => {
                   compact
                 />
               </div>
-            )
-          )}
+            );
+          })}
         </div>
       </section>
     </main>

@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Pencil, Trash2, X } from 'lucide-react';
+import { Focus, Pencil, Trash2, X } from 'lucide-react';
 import { AcademicUnit } from '../../types/neuralTrack';
 import { ResourceAttachments } from '../attachments/ResourceAttachments';
 
 interface AcademicUnitCardProps {
   unit: AcademicUnit;
+  isFocused?: boolean;
+  onPromoteToFocus?: (unit: AcademicUnit) => void;
   onUpdateUnit: (unitId: string, partial: Partial<AcademicUnit>) => void;
   onDeleteUnit: (unitId: string) => void;
   onToggleAssignment: (unitId: string, assignmentId: string) => void;
@@ -26,6 +28,8 @@ function textTone(tone: AcademicUnit['tone']): string {
 
 export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
   unit,
+  isFocused = false,
+  onPromoteToFocus,
   onUpdateUnit,
   onDeleteUnit,
   onToggleAssignment,
@@ -150,7 +154,21 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
               >
                 {unit.code}
               </span>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {onPromoteToFocus && (
+                  <button
+                    type="button"
+                    onClick={() => onPromoteToFocus(unit)}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-label text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                      isFocused
+                        ? 'bg-primary text-on-primary'
+                        : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                    }`}
+                  >
+                    <Focus className="w-3 h-3 shrink-0" />
+                    <span>{isFocused ? 'In Focus ✓' : 'Focus'}</span>
+                  </button>
+                )}
                 <span
                   className={`px-2 py-0.5 rounded-sm font-mono text-mono-sm tabular-nums whitespace-nowrap ${badgeTone(
                     unit.tone

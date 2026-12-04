@@ -21,6 +21,11 @@ export const TunnelVisionModal: React.FC = () => {
     selectTask,
     togglePriorityTask,
     toggleSubtask,
+    toggleVentureTask,
+    toggleAssignment,
+    toggleAcademicDeliverable,
+    toggleClientDeliverable,
+    toggleClientTask,
     deferTaskToWaitlist,
     carryOverToFocus,
     pushToast,
@@ -45,6 +50,46 @@ export const TunnelVisionModal: React.FC = () => {
     () => collectCrossModuleCandidates(state),
     [state]
   );
+
+  const focusedVenture = useMemo(() => {
+    if (state.settings.primaryFocusCategory !== 'Venture' || !state.settings.primaryFocusEntityId) {
+      return null;
+    }
+    return state.ventures.find((v) => v.id === state.settings.primaryFocusEntityId) ?? null;
+  }, [state.settings.primaryFocusCategory, state.settings.primaryFocusEntityId, state.ventures]);
+
+  const focusedUnit = useMemo(() => {
+    if (state.settings.primaryFocusCategory !== 'School' || !state.settings.primaryFocusEntityId) {
+      return null;
+    }
+    return state.academicUnits.find((u) => u.id === state.settings.primaryFocusEntityId) ?? null;
+  }, [state.settings.primaryFocusCategory, state.settings.primaryFocusEntityId, state.academicUnits]);
+
+  const focusedDeliverable = useMemo(() => {
+    if (state.settings.primaryFocusCategory !== 'School' || !state.settings.primaryFocusEntityId) {
+      return null;
+    }
+    return (
+      state.academicDeliverables.find((d) => d.id === state.settings.primaryFocusEntityId) ?? null
+    );
+  }, [
+    state.settings.primaryFocusCategory,
+    state.settings.primaryFocusEntityId,
+    state.academicDeliverables,
+  ]);
+
+  const focusedClient = useMemo(() => {
+    if (state.settings.primaryFocusCategory !== 'Client' || !state.settings.primaryFocusEntityId) {
+      return null;
+    }
+    return (
+      state.clientProjects.find((c) => c.id === state.settings.primaryFocusEntityId) ?? null
+    );
+  }, [
+    state.settings.primaryFocusCategory,
+    state.settings.primaryFocusEntityId,
+    state.clientProjects,
+  ]);
 
   if (!state.tunnelVisionOpen) return null;
 
@@ -93,20 +138,176 @@ export const TunnelVisionModal: React.FC = () => {
         {/* Active Single Focus Target */}
         <div className="flex flex-col gap-2">
           <span className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">
-            {selectedEntry
+            {focusedVenture
+              ? `Focused Venture · ${focusedVenture.tasks.filter((t) => t.completed).length}/${focusedVenture.tasks.length} tasks`
+              : focusedUnit
+              ? `Focused Course · ${focusedUnit.code}`
+              : focusedDeliverable
+              ? `Focused Deliverable · ${focusedDeliverable.unitCode}`
+              : focusedClient
+              ? `Focused Client Project · ${focusedClient.client}`
+              : selectedEntry
               ? `Single Active Task · ${selectedEntry.reason}`
               : `${state.settings.primaryFocusCategory} Focus Block`}
           </span>
           <h2 id="tunnel-modal-title" className="font-headline text-headline-lg text-on-surface">
-            {activeTask?.title ?? state.settings.lockedProjectTitle}
+            {focusedVenture?.name ??
+              (focusedUnit ? `${focusedUnit.code} · ${focusedUnit.title}` : null) ??
+              focusedDeliverable?.title ??
+              focusedClient?.title ??
+              activeTask?.title ??
+              state.settings.lockedProjectTitle}
           </h2>
           <p className="text-body-sm text-on-surface-variant">
-            Secondary dashboards are muted. Finish this focus item or park lower-priority work into the Waitlist Incubator.
+            Secondary dashboards are muted. Cross off tasks (+1 Trophy Point each) or park lower-priority work into Idea/Project Waitlist.
           </p>
         </div>
 
+        {/* Focused Venture Checklist inside Tunnel Vision */}
+        {focusedVenture && focusedVenture.tasks.length > 0 && (
+          <div className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2">
+            <span className="font-label text-label-sm text-primary uppercase">
+              Venture Checklist ({focusedVenture.tasks.filter((t) => t.completed).length}/
+              {focusedVenture.tasks.length})
+            </span>
+            <div className="flex flex-col gap-1.5">
+              {focusedVenture.tasks.map((vt) => (
+                <label
+                  key={vt.id}
+                  className="flex items-center gap-2.5 text-body-sm cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={vt.completed}
+                    onChange={() => toggleVentureTask(focusedVenture.id, vt.id)}
+                    className="w-4 h-4 rounded-sm accent-success cursor-pointer shrink-0"
+                  />
+                  <span
+                    className={
+                      vt.completed ? 'line-through text-on-surface-variant' : 'text-on-surface'
+                    }
+                  >
+                    {vt.title}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Focused School Checklist inside Tunnel Vision */}
+        {focusedUnit && focusedUnit.assignments.length > 0 && (
+          <div className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2">
+            <span className="font-label text-label-sm text-primary uppercase">
+              Course Checklist ({focusedUnit.assignments.filter((a) => a.completed).length}/
+              {focusedUnit.assignments.length})
+            </span>
+            <div className="flex flex-col gap-1.5">
+              {focusedUnit.assignments.map((asgn) => (
+                <label
+                  key={asgn.id}
+                  className="flex items-center gap-2.5 text-body-sm cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={asgn.completed}
+                    onChange={() => toggleAssignment(focusedUnit.id, asgn.id)}
+                    className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+                  />
+                  <span
+                    className={
+                      asgn.completed ? 'line-through text-on-surface-variant' : 'text-on-surface'
+                    }
+                  >
+                    {asgn.title}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {focusedDeliverable && (
+          <div className="bg-surface-container-low border border-outline-variant rounded p-3">
+            <label className="flex items-center gap-2.5 text-body-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={focusedDeliverable.completed}
+                onChange={() => toggleAcademicDeliverable(focusedDeliverable.id)}
+                className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+              />
+              <span
+                className={
+                  focusedDeliverable.completed
+                    ? 'line-through text-on-surface-variant'
+                    : 'text-on-surface'
+                }
+              >
+                [{focusedDeliverable.type.toUpperCase()}] {focusedDeliverable.title}
+              </span>
+            </label>
+          </div>
+        )}
+
+        {focusedClient &&
+          ((focusedClient.deliverables?.length ?? 0) > 0 ||
+            (focusedClient.tasks?.length ?? 0) > 0) && (
+            <div className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2">
+              <span className="font-label text-label-sm text-primary uppercase">
+                Client Deliverables &amp; Tasks ({focusedClient.client})
+              </span>
+              <div className="flex flex-col gap-1.5">
+                {(focusedClient.deliverables ?? []).map((deliv) => (
+                  <label
+                    key={deliv.id}
+                    className="flex items-center gap-2.5 text-body-sm cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={deliv.completed}
+                      onChange={() => toggleClientDeliverable(focusedClient.id, deliv.id)}
+                      className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+                    />
+                    <span
+                      className={
+                        deliv.completed ? 'line-through text-on-surface-variant' : 'text-on-surface'
+                      }
+                    >
+                      [Deliverable] {deliv.title}
+                    </span>
+                  </label>
+                ))}
+                {(focusedClient.tasks ?? []).map((ct) => (
+                  <label
+                    key={ct.id}
+                    className="flex items-center gap-2.5 text-body-sm cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={ct.completed}
+                      onChange={() => toggleClientTask(focusedClient.id, ct.id)}
+                      className="w-4 h-4 rounded-sm accent-success cursor-pointer shrink-0"
+                    />
+                    <span
+                      className={
+                        ct.completed ? 'line-through text-on-surface-variant' : 'text-on-surface'
+                      }
+                    >
+                      {ct.title}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
         {/* Inline Subtasks inside Tunnel Vision */}
-        {activeTask && activeTask.subtasks.length > 0 && (
+        {!focusedVenture &&
+          !focusedUnit &&
+          !focusedDeliverable &&
+          !focusedClient &&
+          activeTask &&
+          activeTask.subtasks.length > 0 && (
           <div className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2">
             <span className="font-label text-label-sm text-on-surface-variant uppercase">
               Subtasks ({activeTask.subtasks.filter((s) => s.completed).length}/
@@ -153,7 +354,7 @@ export const TunnelVisionModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => deferTaskToWaitlist(activeTask.id)}
-                  title="Park this task in Idea Waitlist to clear your plate"
+                  title="Park this task in Idea/Project Waitlist to clear your plate"
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:border-warning/50 hover:text-warning font-label text-label-sm transition-colors cursor-pointer"
                 >
                   <Archive className="w-3.5 h-3.5" />

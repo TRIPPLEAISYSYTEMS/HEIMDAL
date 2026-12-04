@@ -4,6 +4,7 @@ import {
   AcademicUnit,
   AssignmentItem,
   AttachmentItem,
+  ClientDeliverable,
   ClientProject,
   DomainRoute,
   HabitItem,
@@ -27,6 +28,7 @@ import {
 } from '../types/neuralTrack';
 import { INITIAL_WORKSPACE_STATE } from '../data/initialState';
 import { getTodayDateInput } from './id';
+import { normalizeEffortTier } from './effortUrgency';
 
 const VALID_ROUTES: readonly DomainRoute[] = [
   'command-center',
@@ -64,11 +66,6 @@ const VALID_HABIT_KINDS: readonly HabitKind[] = ['build', 'quit'];
 const VALID_HABIT_TONES: readonly HabitItem['tone'][] = ['success', 'primary', 'warning'];
 const VALID_QUADRANTS: readonly WaitlistIdea['quadrant'][] = ['quick-win', 'big-bet', 'queue'];
 const VALID_IMPACTS: readonly WaitlistIdea['impact'][] = ['High Impact', 'Med Impact'];
-const VALID_EFFORTS: readonly WaitlistIdea['effort'][] = [
-  'Low Effort',
-  'Med Effort',
-  'High Effort',
-];
 const VALID_HISTORY_DOMAINS: readonly WorkHistoryEntry['domain'][] = [
   'Clients',
   'Ventures',
@@ -352,6 +349,7 @@ function sanitizeVentures(raw: unknown): VentureProduct[] {
       estimatedTimeline: clampStr(item.estimatedTimeline, '', 160),
       successCriteria: clampStr(item.successCriteria, '', 400),
       startedAt: clampStr(item.startedAt, fallbackDate, 32) || fallbackDate,
+      effort: normalizeEffortTier(item.effort, 16),
       tasks,
       tone: item.tone === 'success' ? 'success' : 'primary',
       attachments: sanitizeAttachments(item.attachments),
@@ -378,21 +376,53 @@ function sanitizeShippedReleases(raw: unknown): ShippedRelease[] {
   return out;
 }
 
+function sanitizeClientDeliverables(raw: unknown): ClientDeliverable[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ClientDeliverable[] = [];
+  for (let i = 0; i < raw.length && out.length < 50; i += 1) {
+    const item = raw[i];
+    if (!isPlainRecord(item)) continue;
+    const entry: ClientDeliverable = {
+      id: clampId(item.id, 'cdel', i),
+      title: clampStr(item.title, 'Deliverable', 200),
+      completed: Boolean(item.completed),
+    };
+    if (typeof item.description === 'string' && item.description.trim()) {
+      entry.description = clampStr(item.description, '', 500);
+    }
+    if (typeof item.dueDate === 'string' && item.dueDate.trim()) {
+      entry.dueDate = clampStr(item.dueDate, '', 64);
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
 function sanitizeClientProjects(raw: unknown): ClientProject[] {
   if (!Array.isArray(raw)) return [];
   const out: ClientProject[] = [];
   for (let i = 0; i < raw.length && out.length < 100; i += 1) {
     const item = raw[i];
     if (!isPlainRecord(item)) continue;
+    const hours = clampNum(item.effortHours, 0, 0, 10000);
     const project: ClientProject = {
       id: clampId(item.id, 'cp', i),
       title: clampStr(item.title, 'Client Project', 200),
       client: clampStr(item.client, 'Client', 120),
-      effortHours: clampNum(item.effortHours, 0, 0, 10000),
+      effortHours: hours,
+      effort: normalizeEffortTier(item.effort, hours),
       stage: asEnum(item.stage, VALID_PIPELINE_STAGES, 'Discovery'),
       statusLabel: clampStr(item.statusLabel, 'Active', 80),
+      deliverables: sanitizeClientDeliverables(item.deliverables),
+      tasks: sanitizeSubtasks(item.tasks),
       attachments: sanitizeAttachments(item.attachments),
     };
+    if (typeof item.description === 'string' && item.description.trim()) {
+      project.description = clampStr(item.description, '', 800);
+    }
+    if (typeof item.deadline === 'string' && item.deadline.trim()) {
+      project.deadline = clampStr(item.deadline, '', 64);
+    }
     if (typeof item.signedOff === 'boolean') project.signedOff = item.signedOff;
     if (typeof item.progress === 'number' && Number.isFinite(item.progress)) {
       project.progress = clampInt(item.progress, 0, 0, 100);
@@ -530,8 +560,9 @@ function sanitizeWaitlistIdeas(raw: unknown): WaitlistIdea[] {
       summary: clampStr(item.summary, '', 400),
       quadrant: asEnum(item.quadrant, VALID_QUADRANTS, 'queue'),
       impact: asEnum(item.impact, VALID_IMPACTS, 'High Impact'),
-      effort: asEnum(item.effort, VALID_EFFORTS, 'Low Effort'),
+      effort: normalizeEffortTier(item.effort, 6),
       roiScore: clampNum(item.roiScore, 8, 0, 10),
+      tasks: sanitizeSubtasks(item.tasks),
       attachments: sanitizeAttachments(item.attachments),
     };
     if (typeof item.statusBadge === 'string') {

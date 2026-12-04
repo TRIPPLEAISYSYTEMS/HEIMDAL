@@ -12,6 +12,7 @@ export const AcademicUnitsView: React.FC = () => {
   const {
     state,
     setSettingsOpen,
+    promoteToPrimaryFocus,
     addAcademicUnit,
     updateAcademicUnit,
     deleteAcademicUnit,
@@ -49,6 +50,18 @@ export const AcademicUnitsView: React.FC = () => {
       <DeliverablesTracker
         deliverables={state.academicDeliverables}
         academicUnits={state.academicUnits}
+        focusedEntityId={
+          state.settings.primaryFocusCategory === 'School'
+            ? state.settings.primaryFocusEntityId
+            : undefined
+        }
+        onPromoteDeliverable={(item) =>
+          promoteToPrimaryFocus({
+            category: 'School',
+            entityId: item.id,
+            title: `${item.unitCode} · ${item.title}`,
+          })
+        }
         onAddDeliverable={addAcademicDeliverable}
         onToggleDeliverable={toggleAcademicDeliverable}
         onUpdateDeliverable={updateAcademicDeliverable}
@@ -101,6 +114,17 @@ export const AcademicUnitsView: React.FC = () => {
               <AcademicUnitCard
                 key={unit.id}
                 unit={unit}
+                isFocused={
+                  state.settings.primaryFocusCategory === 'School' &&
+                  state.settings.primaryFocusEntityId === unit.id
+                }
+                onPromoteToFocus={(u) =>
+                  promoteToPrimaryFocus({
+                    category: 'School',
+                    entityId: u.id,
+                    title: `${u.code} · ${u.title}`,
+                  })
+                }
                 onUpdateUnit={updateAcademicUnit}
                 onDeleteUnit={deleteAcademicUnit}
                 onToggleAssignment={toggleAssignment}

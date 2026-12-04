@@ -99,7 +99,7 @@ export const Sidebar: React.FC = () => {
     },
     {
       id: 'waitlist',
-      label: 'Idea Waitlist',
+      label: 'Idea/Project Waitlist',
       icon: Lightbulb,
       badge: (
         <span

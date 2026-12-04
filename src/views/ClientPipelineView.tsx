@@ -1,33 +1,62 @@
-import React, { useState } from 'react';
-import { AlertTriangle, ArrowRight, Plus, Pencil, Trash2, RotateCcw, Check, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Plus,
+  Pencil,
+  Trash2,
+  RotateCcw,
+  Check,
+  X,
+} from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { ClientProject, PipelineStage, ScopeCreepItem } from '../types/neuralTrack';
-import { ResourceAttachments } from '../components/attachments/ResourceAttachments';
+import {
+  EffortTier,
+  PipelineStage,
+  ScopeCreepItem,
+} from '../types/neuralTrack';
+import {
+  compareByEffortUrgency,
+  EFFORT_TIERS,
+  getEffortUrgencyMeta,
+  normalizeEffortTier,
+} from '../lib/effortUrgency';
+import { createId } from '../lib/id';
+import { ClientProjectCard } from '../components/clients/ClientProjectCard';
 
 export const ClientPipelineView: React.FC = () => {
   const {
     state,
+    promoteToPrimaryFocus,
     addClientProject,
     updateClientProject,
     deleteClientProject,
     advanceClientProject,
+    addClientDeliverable,
+    toggleClientDeliverable,
+    deleteClientDeliverable,
+    addClientTask,
+    toggleClientTask,
+    deleteClientTask,
     resolveScopeCreep,
     addScopeCreep,
     updateScopeCreep,
     deleteScopeCreep,
-    lockedProjectProgress,
     pendingScopeHours,
   } = useWorkspace();
+
+  const [stageFilter, setStageFilter] = useState<'All' | PipelineStage>('All');
 
   const [showAddProject, setShowAddProject] = useState(false);
   const [projTitle, setProjTitle] = useState('');
   const [projClient, setProjClient] = useState('');
+  const [projDesc, setProjDesc] = useState('');
+  const [projDeadline, setProjDeadline] = useState('');
   const [projHours, setProjHours] = useState('20');
+  const [projEffort, setProjEffort] = useState<EffortTier>('Medium Effort');
   const [projStage, setProjStage] = useState<PipelineStage>('Discovery');
   const [projStatus, setProjStatus] = useState('Spec shared');
-
-  const [editingProjId, setEditingProjId] = useState<string | null>(null);
-  const [editProjForm, setEditProjForm] = useState<Partial<ClientProject>>({});
+  const [projStarterDeliverable, setProjStarterDeliverable] = useState('');
+  const [projStarterTask, setProjStarterTask] = useState('');
 
   const [showAddScope, setShowAddScope] = useState(false);
   const [scopeTitle, setScopeTitle] = useState('');
@@ -69,21 +98,68 @@ export const ClientPipelineView: React.FC = () => {
     },
   ];
 
+  const sortedProjects = useMemo(() => {
+    const stageOrder: Record<PipelineStage, number> = {
+      'In Progress': 0,
+      Review: 1,
+      Discovery: 2,
+      Delivered: 3,
+    };
+    return state.clientProjects
+      .filter((p) => (stageFilter === 'All' ? true : p.stage === stageFilter))
+      .sort(
+        (a, b) =>
+          (a.stage === 'Delivered' ? 1 : 0) - (b.stage === 'Delivered' ? 1 : 0) ||
+          compareByEffortUrgency(
+            normalizeEffortTier(a.effort, a.effortHours),
+            normalizeEffortTier(b.effort, b.effortHours)
+          ) ||
+          stageOrder[a.stage] - stageOrder[b.stage]
+      );
+  }, [state.clientProjects, stageFilter]);
+
   const handleAddProjectSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!projTitle.trim()) return;
     addClientProject({
       title: projTitle.trim(),
       client: projClient.trim() || 'New Client',
+      description: projDesc.trim() || undefined,
+      deadline: projDeadline.trim() || undefined,
       effortHours: Math.max(1, Number(projHours) || 16),
+      effort: projEffort,
       stage: projStage,
       statusLabel: projStatus.trim() || 'Active',
       signedOff: projStage === 'Delivered',
       progress: projStage === 'In Progress' ? 25 : undefined,
+      deliverables: projStarterDeliverable.trim()
+        ? [
+            {
+              id: createId('cdel'),
+              title: projStarterDeliverable.trim(),
+              dueDate: projDeadline.trim() || undefined,
+              completed: false,
+            },
+          ]
+        : [],
+      tasks: projStarterTask.trim()
+        ? [
+            {
+              id: createId('ct'),
+              title: projStarterTask.trim(),
+              completed: false,
+            },
+          ]
+        : [],
     });
     setProjTitle('');
     setProjClient('');
+    setProjDesc('');
+    setProjDeadline('');
     setProjHours('20');
+    setProjEffort('Medium Effort');
+    setProjStarterDeliverable('');
+    setProjStarterTask('');
     setShowAddProject(false);
   };
 
@@ -100,10 +176,10 @@ export const ClientPipelineView: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-display-sm text-on-surface">
-            Client Pipeline &amp; Scope Tracker
+            Client Pipeline &amp; Project Workspaces
           </h1>
           <p className="text-body-md text-on-surface-variant">
-            Track delivery stages, sprint capacity, and out-of-scope requests before they derail timelines.
+            Manage client deliverables, tasks, deadlines, effort tiers, progress trackers, and supporting documents.
           </p>
         </div>
         <button
@@ -112,55 +188,121 @@ export const ClientPipelineView: React.FC = () => {
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
-          <span>New Project</span>
+          <span>New Client Project</span>
         </button>
       </div>
 
       {showAddProject && (
         <form
           onSubmit={handleAddProjectSubmit}
-          className="bg-surface-container border border-primary/40 rounded-md p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5"
+          className="bg-surface-container border border-primary/40 rounded-md p-4 flex flex-col gap-3"
         >
-          <input
-            type="text"
-            value={projTitle}
-            onChange={(e) => setProjTitle(e.target.value)}
-            placeholder="Project title..."
-            className="w-full min-w-0 sm:col-span-2 lg:col-span-4 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+            <input
+              type="text"
+              required
+              value={projTitle}
+              onChange={(e) => setProjTitle(e.target.value)}
+              placeholder="Client project title..."
+              className="w-full min-w-0 sm:col-span-2 lg:col-span-4 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            />
+            <input
+              type="text"
+              value={projClient}
+              onChange={(e) => setProjClient(e.target.value)}
+              placeholder="Client / organization..."
+              className="w-full min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            />
+            <select
+              value={projEffort}
+              onChange={(e) => setProjEffort(e.target.value as EffortTier)}
+              aria-label="Client project effort tier"
+              className="w-full min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            >
+              {EFFORT_TIERS.map((tier) => (
+                <option key={tier} value={tier}>
+                  {tier} ({getEffortUrgencyMeta(tier).urgencyShort})
+                </option>
+              ))}
+            </select>
+            <select
+              value={projStage}
+              onChange={(e) => setProjStage(e.target.value as PipelineStage)}
+              aria-label="Client project stage"
+              className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            >
+              <option value="Discovery">Discovery</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Review">Review</option>
+              <option value="Delivered">Delivered</option>
+            </select>
+          </div>
+
+          <textarea
+            rows={2}
+            value={projDesc}
+            onChange={(e) => setProjDesc(e.target.value)}
+            placeholder="Project description, deliverables overview, and client expectations..."
+            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-none"
           />
-          <input
-            type="text"
-            value={projClient}
-            onChange={(e) => setProjClient(e.target.value)}
-            placeholder="Client name..."
-            className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
-          />
-          <input
-            type="number"
-            min={1}
-            value={projHours}
-            onChange={(e) => setProjHours(e.target.value)}
-            placeholder="Effort (hrs)"
-            className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
-          />
-          <select
-            value={projStage}
-            onChange={(e) => setProjStage(e.target.value as PipelineStage)}
-            className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
-          >
-            <option value="Discovery">Discovery</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Review">Review</option>
-            <option value="Delivered">Delivered</option>
-          </select>
-          <input
-            type="text"
-            value={projStatus}
-            onChange={(e) => setProjStatus(e.target.value)}
-            placeholder="Status note"
-            className="w-full min-w-0 sm:col-span-2 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
-          />
-          <div className="sm:col-span-2 lg:col-span-12 flex items-center justify-end gap-2 pt-0.5">
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+            <label className="flex flex-col gap-1 lg:col-span-3 min-w-0">
+              <span className="text-[11px] font-mono text-on-surface-variant">Deadline</span>
+              <input
+                type="date"
+                value={projDeadline}
+                onChange={(e) => setProjDeadline(e.target.value)}
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1 lg:col-span-2 min-w-0">
+              <span className="text-[11px] font-mono text-on-surface-variant">Scope Hours</span>
+              <input
+                type="number"
+                min={1}
+                value={projHours}
+                onChange={(e) => setProjHours(e.target.value)}
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1 lg:col-span-3 min-w-0">
+              <span className="text-[11px] font-mono text-on-surface-variant">
+                First Deliverable (Optional)
+              </span>
+              <input
+                type="text"
+                value={projStarterDeliverable}
+                onChange={(e) => setProjStarterDeliverable(e.target.value)}
+                placeholder="e.g. Architecture spec & UI kit"
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1 lg:col-span-2 min-w-0">
+              <span className="text-[11px] font-mono text-on-surface-variant">
+                First Task (Optional)
+              </span>
+              <input
+                type="text"
+                value={projStarterTask}
+                onChange={(e) => setProjStarterTask(e.target.value)}
+                placeholder="e.g. Kickoff call"
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1 lg:col-span-2 min-w-0">
+              <span className="text-[11px] font-mono text-on-surface-variant">Status Note</span>
+              <input
+                type="text"
+                value={projStatus}
+                onChange={(e) => setProjStatus(e.target.value)}
+                placeholder="Status note"
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              />
+            </label>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-0.5">
             <button
               type="button"
               onClick={() => setShowAddProject(false)}
@@ -172,245 +314,105 @@ export const ClientPipelineView: React.FC = () => {
               type="submit"
               className="px-4 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
-              Add Project
+              Create Client Project
             </button>
           </div>
         </form>
       )}
 
-      {/* 4-Column Pipeline Board */}
-      <section
-        aria-label="Client Pipeline Stages"
-        className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-gutter-md items-stretch"
-      >
+      {/* Stage Filter Strip */}
+      <section aria-label="Client Stage Overview" className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setStageFilter('All')}
+          className={`rounded-md p-3 border text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+            stageFilter === 'All'
+              ? 'bg-primary-container/60 border-primary/50 text-on-surface'
+              : 'bg-surface-container border-outline-variant text-on-surface-variant hover:border-primary/40'
+          }`}
+        >
+          <span className="font-label text-label-sm uppercase whitespace-nowrap">All Projects</span>
+          <span className="font-mono text-mono-md text-primary tabular-nums">
+            {state.clientProjects.length}
+          </span>
+        </button>
+
         {stages.map((stage) => {
-          const items = state.clientProjects.filter((p) => p.stage === stage.key);
-          const displayCount = items.length;
+          const count = state.clientProjects.filter((p) => p.stage === stage.key).length;
+          const active = stageFilter === stage.key;
           return (
-            <div
+            <button
               key={stage.key}
-              className={`bg-surface-container border ${stage.borderClass} rounded-md p-4 flex flex-col gap-3`}
+              type="button"
+              onClick={() => setStageFilter(active ? 'All' : stage.key)}
+              className={`rounded-md p-3 border text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                active
+                  ? 'bg-primary-container/60 border-primary/50'
+                  : `bg-surface-container ${stage.borderClass} hover:border-primary/40`
+              }`}
             >
-              <header className="flex items-center justify-between">
-                <span className={`font-label text-label-sm uppercase ${stage.labelClass}`}>
-                  {stage.key}
-                </span>
-                <span className={`font-mono text-mono-sm tabular-nums ${stage.countClass}`}>
-                  {displayCount}
-                </span>
-              </header>
-
-              {items.length === 0 && (
-                <div className="bg-surface-container-low/60 border border-dashed border-outline-variant rounded p-3 text-center">
-                  <span className="text-body-sm text-on-surface-variant">
-                    No {stage.key.toLowerCase()} projects
-                  </span>
-                </div>
-              )}
-
-              {items.map((proj) => {
-                const effectiveProgress = proj.isLocked ? lockedProjectProgress : proj.progress;
-                const isEditing = editingProjId === proj.id;
-
-                if (isEditing) {
-                  return (
-                    <form
-                      key={proj.id}
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        updateClientProject(proj.id, editProjForm);
-                        setEditingProjId(null);
-                      }}
-                      className="bg-surface-container-high border border-primary/50 rounded p-3 flex flex-col gap-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-label text-label-sm text-primary uppercase">
-                          Edit Project
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteClientProject(proj.id);
-                            setEditingProjId(null);
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-mono text-warning hover:underline cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Delete
-                        </button>
-                      </div>
-                      <input
-                        type="text"
-                        value={editProjForm.title ?? ''}
-                        onChange={(e) =>
-                          setEditProjForm((f) => ({ ...f, title: e.target.value }))
-                        }
-                        placeholder="Title"
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
-                      />
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <input
-                          type="text"
-                          value={editProjForm.client ?? ''}
-                          onChange={(e) =>
-                            setEditProjForm((f) => ({ ...f, client: e.target.value }))
-                          }
-                          placeholder="Client"
-                          className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
-                        />
-                        <input
-                          type="number"
-                          min={1}
-                          value={editProjForm.effortHours ?? 16}
-                          onChange={(e) =>
-                            setEditProjForm((f) => ({ ...f, effortHours: Number(e.target.value) }))
-                          }
-                          placeholder="Hours"
-                          className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <select
-                          value={editProjForm.stage ?? proj.stage}
-                          onChange={(e) =>
-                            setEditProjForm((f) => ({
-                              ...f,
-                              stage: e.target.value as PipelineStage,
-                            }))
-                          }
-                          className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
-                        >
-                          <option value="Discovery">Discovery</option>
-                          <option value="In Progress">In Progress</option>
-                          <option value="Review">Review</option>
-                          <option value="Delivered">Delivered</option>
-                        </select>
-                        <input
-                          type="text"
-                          value={editProjForm.statusLabel ?? ''}
-                          onChange={(e) =>
-                            setEditProjForm((f) => ({ ...f, statusLabel: e.target.value }))
-                          }
-                          placeholder="Status label"
-                          className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
-                        />
-                      </div>
-                      <label className="flex items-center gap-2 text-[12px] text-on-surface-variant cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(editProjForm.signedOff)}
-                          onChange={(e) =>
-                            setEditProjForm((f) => ({ ...f, signedOff: e.target.checked }))
-                          }
-                          className="w-3.5 h-3.5 accent-success"
-                        />
-                        <span>Mark Signed Off</span>
-                      </label>
-                      <div className="flex items-center gap-1.5 pt-1">
-                        <button
-                          type="submit"
-                          className="flex-1 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingProjId(null)}
-                          className="px-2.5 py-1 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
-                  );
-                }
-
-                return (
-                  <div
-                    key={proj.id}
-                    className={`group rounded p-3 flex flex-col gap-2 border ${
-                      proj.isLocked
-                        ? 'bg-surface-container-high border-primary/40'
-                        : 'bg-surface-container-low border-outline-variant'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-title text-title-sm text-on-surface truncate">
-                        {proj.title}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {proj.isLocked && effectiveProgress !== undefined && (
-                          <span className="font-mono text-mono-sm text-primary tabular-nums">
-                            {effectiveProgress}%
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingProjId(proj.id);
-                            setEditProjForm({
-                              title: proj.title,
-                              client: proj.client,
-                              effortHours: proj.effortHours,
-                              stage: proj.stage,
-                              statusLabel: proj.statusLabel,
-                              signedOff: proj.signedOff,
-                            });
-                          }}
-                          aria-label={`Edit ${proj.title}`}
-                          className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1 text-on-surface-variant hover:text-primary transition-opacity cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    <span className="text-body-sm text-on-surface-variant">
-                      {proj.client} · {proj.signedOff ? 'Signed off' : `${proj.effortHours}h scope`}
-                    </span>
-                    {proj.isLocked && effectiveProgress !== undefined ? (
-                      <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
-                        <div
-                          className="h-full bg-primary rounded-full transition-all duration-300"
-                          style={{ width: `${effectiveProgress}%` }}
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`font-mono text-mono-sm min-w-0 truncate ${
-                            stage.key === 'Review'
-                              ? 'text-warning'
-                              : stage.key === 'Delivered'
-                              ? 'text-success'
-                              : 'text-on-surface-variant'
-                          }`}
-                        >
-                          {proj.statusLabel}
-                        </span>
-                        {stage.key !== 'Delivered' && (
-                          <button
-                            type="button"
-                            onClick={() => advanceClientProject(proj.id)}
-                            className="inline-flex items-center gap-1 text-[11px] font-mono text-primary hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            Advance
-                            <ArrowRight className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    <ResourceAttachments
-                      domain="client"
-                      entityId={proj.id}
-                      attachments={proj.attachments}
-                      compact
-                    />
-                  </div>
-                );
-              })}
-            </div>
+              <span className={`font-label text-label-sm uppercase whitespace-nowrap ${stage.labelClass}`}>
+                {stage.key}
+              </span>
+              <span className={`font-mono text-mono-md tabular-nums ${stage.countClass}`}>
+                {count}
+              </span>
+            </button>
           );
         })}
+      </section>
+
+      {/* Rich Client Project Sections (sorted by Effort Urgency) */}
+      <section
+        aria-label="Client Project Details"
+        className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md items-start"
+      >
+        {sortedProjects.length === 0 ? (
+          <div className="xl:col-span-2 bg-surface-container border border-dashed border-outline-variant rounded-md p-6 text-center flex flex-col items-center gap-2.5">
+            <span className="text-body-md text-on-surface-variant">
+              {stageFilter === 'All'
+                ? 'No client projects yet. Create one to track deliverables, tasks, deadlines, effort tiers, and attachments.'
+                : `No client projects in ${stageFilter} stage.`}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (stageFilter !== 'All') setStageFilter('All');
+                else setShowAddProject(true);
+              }}
+              className="px-3.5 py-1.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
+            >
+              {stageFilter !== 'All' ? 'Show All Stages' : 'Add First Client Project'}
+            </button>
+          </div>
+        ) : (
+          sortedProjects.map((proj) => (
+            <ClientProjectCard
+              key={proj.id}
+              project={proj}
+              isFocused={
+                state.settings.primaryFocusCategory === 'Client' &&
+                state.settings.primaryFocusEntityId === proj.id
+              }
+              onPromoteToFocus={(p) =>
+                promoteToPrimaryFocus({
+                  category: 'Client',
+                  entityId: p.id,
+                  title: `${p.title} (${p.client})`,
+                })
+              }
+              onUpdate={updateClientProject}
+              onDelete={deleteClientProject}
+              onAdvanceStage={advanceClientProject}
+              onAddDeliverable={addClientDeliverable}
+              onToggleDeliverable={toggleClientDeliverable}
+              onDeleteDeliverable={deleteClientDeliverable}
+              onAddTask={addClientTask}
+              onToggleTask={toggleClientTask}
+              onDeleteTask={deleteClientTask}
+            />
+          ))
+        )}
       </section>
 
       {/* Scope Creep Radar */}
@@ -637,4 +639,3 @@ export const ClientPipelineView: React.FC = () => {
     </main>
   );
 };
-

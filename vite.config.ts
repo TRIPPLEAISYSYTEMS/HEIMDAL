@@ -95,9 +95,62 @@ export default defineConfig(() => {
         },
         devOptions: {
           enabled: true,
-          type: 'module',
+          type: 'classic',
         },
       }),
+      // When HMR is disabled (e.g., AI Studio preview with DISABLE_HMR=true),
+      // vite-plugin-pwa's dev entry script calls import.meta.hot.send() on an
+      // undefined transport. Guard the virtual module and strip the dev-sw
+      // HMR bootstrap tag while keeping virtual:pwa-register + manifest active.
+      (() => {
+        let hmrDisabled = process.env.DISABLE_HMR === 'true';
+        return [
+          {
+            name: 'pwa-no-hmr-virtual',
+            apply: 'serve' as const,
+            enforce: 'pre' as const,
+            configResolved(config: {server: {hmr: boolean | object}}) {
+              hmrDisabled = config.server.hmr === false || process.env.DISABLE_HMR === 'true';
+            },
+            resolveId(id: string) {
+              if (
+                hmrDisabled &&
+                (id === '/@vite-plugin-pwa/pwa-entry-point-loaded' ||
+                  id.endsWith('/@vite-plugin-pwa/pwa-entry-point-loaded'))
+              ) {
+                return '\0pwa-noop-dev-sw';
+              }
+              return undefined;
+            },
+            load(id: string) {
+              if (hmrDisabled && id === '\0pwa-noop-dev-sw') {
+                return 'export default function registerDevSW() {}';
+              }
+              return undefined;
+            },
+          },
+          {
+            name: 'pwa-no-hmr-html',
+            apply: 'serve' as const,
+            enforce: 'post' as const,
+            configResolved(config: {server: {hmr: boolean | object}}) {
+              hmrDisabled = config.server.hmr === false || process.env.DISABLE_HMR === 'true';
+            },
+            transformIndexHtml: {
+              order: 'post' as const,
+              handler(html: string) {
+                if (!hmrDisabled) {
+                  return html;
+                }
+                return html.replace(
+                  /<script id="vite-plugin-pwa:register-dev-sw"[\s\S]*?<\/script>\s*/g,
+                  ''
+                );
+              },
+            },
+          },
+        ];
+      })(),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

@@ -1,4 +1,5 @@
-import { PriorityTask, WorkspaceState } from '../types/neuralTrack';
+import { EffortTier, PriorityTask, WorkspaceState } from '../types/neuralTrack';
+import { getEffortUrgencyMeta, normalizeEffortTier } from './effortUrgency';
 
 export interface RankedFocusTask {
   task: PriorityTask;
@@ -14,6 +15,8 @@ export interface CrossModuleCandidate {
   duration: string;
   detail: string;
   scratchpad: string;
+  urgencyRank: number;
+  effort?: EffortTier;
 }
 
 const TAG_WEIGHT: Record<PriorityTask['tag'], number> = {
@@ -61,14 +64,19 @@ export function collectCrossModuleCandidates(state: WorkspaceState): CrossModule
     const nextTask = venture.tasks.find((t) => !t.completed);
     const title = nextTask ? `${venture.name}: ${nextTask.title}` : venture.name;
     if (activeTitles.has(title.toLowerCase())) continue;
+    const urgency = getEffortUrgencyMeta(venture.effort);
     candidates.push({
       id: `cand-v-${venture.id}`,
       sourceModule: 'Venture',
       title,
       tag: 'Venture',
       duration: '45m',
-      detail: venture.estimatedTimeline || venture.shortDescription || 'Active Venture',
-      scratchpad: `Pulled into Focus Mode from Venture "${venture.name}".`,
+      detail: `${urgency.effort} (${urgency.urgencyShort}) · ${
+        venture.estimatedTimeline || venture.shortDescription || 'Active Venture'
+      }`,
+      scratchpad: `Pulled into Focus Mode from Venture "${venture.name}" (${urgency.effort}).`,
+      urgencyRank: urgency.urgencyRank,
+      effort: urgency.effort,
     });
   }
 
@@ -86,6 +94,7 @@ export function collectCrossModuleCandidates(state: WorkspaceState): CrossModule
       duration: '45m',
       detail: deliv.dueDate ? `Due ${deliv.dueDate}` : `${typeLabel} due`,
       scratchpad: `Pulled into Focus Mode from School (${typeLabel}).`,
+      urgencyRank: 1,
     });
   }
 
@@ -93,14 +102,18 @@ export function collectCrossModuleCandidates(state: WorkspaceState): CrossModule
     if (project.stage === 'Delivered') continue;
     const candidateTitle = `${project.title} (${project.stage})`;
     if (activeTitles.has(candidateTitle.toLowerCase())) continue;
+    const effort = normalizeEffortTier(project.effort, project.effortHours);
+    const urgency = getEffortUrgencyMeta(effort);
     candidates.push({
       id: `cand-cp-${project.id}`,
       sourceModule: 'Clients',
       title: candidateTitle,
       tag: 'Deep Focus',
       duration: '45m',
-      detail: `${project.client} · ${project.statusLabel}`,
+      detail: `${effort} (${urgency.urgencyShort}) · ${project.client}`,
       scratchpad: `Pulled into Focus Mode from Client Pipeline (${project.client}).`,
+      urgencyRank: urgency.urgencyRank,
+      effort,
     });
   }
 
@@ -118,22 +131,28 @@ export function collectCrossModuleCandidates(state: WorkspaceState): CrossModule
       duration: '25m',
       detail: `${unit.title} · Due ${unit.dueLabel}`,
       scratchpad: `Pulled into Focus Mode from ${unit.code} (${unit.dueLabel}).`,
+      urgencyRank: 2,
     });
   }
 
   for (const idea of state.waitlistIdeas) {
-    if (idea.promoted || idea.quadrant !== 'quick-win') continue;
+    if (idea.promoted) continue;
     if (activeTitles.has(idea.title.toLowerCase())) continue;
+    const urgency = getEffortUrgencyMeta(idea.effort);
     candidates.push({
       id: `cand-idea-${idea.id}`,
       sourceModule: 'Waitlist',
       title: idea.title,
-      tag: idea.domain === 'Ventures' ? 'Venture' : 'Deep Focus',
+      tag: idea.domain === 'Ventures' ? 'Venture' : idea.domain === 'School' ? 'Academic' : 'Deep Focus',
       duration: '30m',
-      detail: `ROI ${idea.roiScore} · ${idea.impact}`,
-      scratchpad: `Quick-win pulled from Waitlist (${idea.domain}).`,
+      detail: `${urgency.effort} (${urgency.urgencyShort}) · ROI ${idea.roiScore}`,
+      scratchpad: `Pulled from Waitlist (${idea.domain} · ${urgency.effort}).`,
+      urgencyRank: urgency.urgencyRank,
+      effort: urgency.effort,
     });
   }
 
-  return candidates.slice(0, 6);
+  return candidates
+    .sort((a, b) => a.urgencyRank - b.urgencyRank)
+    .slice(0, 8);
 }

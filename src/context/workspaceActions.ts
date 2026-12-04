@@ -146,23 +146,48 @@ export function buildPromoteIdeaState(prev: WorkspaceState, ideaId: string): Wor
   if (!idea) return prev;
 
   const existing = prev.priorityTasks.find((t) => t.title === idea.title);
+  const starterSubtasks =
+    idea.tasks && idea.tasks.length > 0
+      ? idea.tasks.map((t) => ({ ...t }))
+      : [
+          {
+            id: createId('sub-p'),
+            title: 'Scope MVP acceptance criteria',
+            completed: false,
+          },
+          {
+            id: createId('sub-p2'),
+            title: 'Ship initial prototype / validate outcome',
+            completed: false,
+          },
+        ];
+
+  const mappedTag: PriorityTask['tag'] =
+    idea.domain === 'Ventures'
+      ? 'Venture'
+      : idea.domain === 'School'
+      ? 'Academic'
+      : idea.domain === 'Personal Wellness'
+      ? 'Physical'
+      : 'Deep Focus';
+
   const newTask: PriorityTask = {
     id: createId('task-promoted'),
     title: idea.title,
-    tag: 'Deep Focus',
+    tag: mappedTag,
     duration: '30m',
     completed: false,
-    subtasks: [
-      { id: createId('sub-p'), title: 'Scope MVP acceptance criteria', completed: false },
-    ],
+    subtasks: starterSubtasks,
     reminders: [
       { id: createId('rem-p'), label: '24h ✓', state: 'done' },
       { id: createId('rem-p'), label: '2h Active', state: 'active' },
       { id: createId('rem-p'), label: '15m Lock', state: 'upcoming' },
     ],
-    attachments: [],
-    scratchpad: `Promoted from Idea Waitlist (${idea.domain}).`,
+    attachments: idea.attachments ? [...idea.attachments] : [],
+    scratchpad: `Promoted from Idea/Project Waitlist (${idea.domain} · ${idea.effort}).`,
   };
+
+  const targetTaskId = existing ? existing.id : newTask.id;
 
   const nextIdeas = prev.waitlistIdeas.map((i) =>
     i.id === ideaId ? { ...i, promoted: true } : i
@@ -173,7 +198,14 @@ export function buildPromoteIdeaState(prev: WorkspaceState, ideaId: string): Wor
     waitlistIdeas: nextIdeas,
     parkedIdeaCount: countUnpromotedIdeas(nextIdeas),
     priorityTasks: existing ? prev.priorityTasks : [newTask, ...prev.priorityTasks],
-    selectedTaskId: existing ? existing.id : newTask.id,
+    selectedTaskId: targetTaskId,
+    settings: {
+      ...prev.settings,
+      lockedProjectTitle: idea.title,
+      lockedProjectDomain: 'Task',
+      primaryFocusCategory: 'Task',
+      primaryFocusEntityId: targetTaskId,
+    },
   };
 }
 
@@ -202,10 +234,11 @@ export function buildDeferredWaitlistState(
     summary: target.scratchpad.trim() || `Deferred from Focus Slot (${target.duration})`,
     quadrant: 'queue',
     impact: 'Med Impact',
-    effort: 'Med Effort',
+    effort: 'Medium Effort',
     roiScore: 7.8,
     statusBadge: 'Deferred',
     promoted: false,
+    tasks: target.subtasks.map((s) => ({ ...s })),
   };
 
   const nextIdeas = [parkedIdea, ...prev.waitlistIdeas];

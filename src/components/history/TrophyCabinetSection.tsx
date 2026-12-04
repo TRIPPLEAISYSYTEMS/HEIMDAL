@@ -1,15 +1,21 @@
 import React from 'react';
-import { AchievementBadge, rarityStyles } from '../../lib/achievements';
+import {
+  AchievementBadge,
+  TrophyPointsBreakdown,
+  rarityStyles,
+} from '../../lib/achievements';
 import { ACHIEVEMENT_ICON_MAP } from './achievementIconMap';
 
 interface TrophyCabinetSectionProps {
   achievements: AchievementBadge[];
+  trophyPoints: TrophyPointsBreakdown;
   unlockedCount: number;
   onSelectTrophy: (trophyId: string) => void;
 }
 
 export const TrophyCabinetSection: React.FC<TrophyCabinetSectionProps> = ({
   achievements,
+  trophyPoints,
   unlockedCount,
   onSelectTrophy,
 }) => {
@@ -21,12 +27,17 @@ export const TrophyCabinetSection: React.FC<TrophyCabinetSectionProps> = ({
             Trophy Cabinet &amp; Milestones
           </h2>
           <p className="text-body-sm text-on-surface-variant">
-            Click any trophy to inspect unlock criteria and copy a shareable victory card
+            Every crossed-off task earns +1 point. Complete all tasks in a Venture or reach a Milestone to unlock trophies.
           </p>
         </div>
-        <span className="font-mono text-mono-sm text-warning tabular-nums">
-          {unlockedCount} Unlocked · {achievements.length - unlockedCount} In Progress
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="px-2.5 py-0.5 rounded-sm bg-success-container text-on-success-container font-mono text-mono-sm tabular-nums whitespace-nowrap">
+            {trophyPoints.totalPoints} pts Earned
+          </span>
+          <span className="font-mono text-mono-sm text-warning tabular-nums whitespace-nowrap">
+            {unlockedCount} Unlocked · {achievements.length - unlockedCount} In Progress
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-gutter-md items-stretch">

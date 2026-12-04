@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, Pencil, Trash2, Check, X, Rocket } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { ShippedRelease } from '../types/neuralTrack';
 import { computeVentureDaysActive } from '../lib/ventures';
+import { compareByEffortUrgency } from '../lib/effortUrgency';
 import { AddVentureForm } from '../components/ventures/AddVentureForm';
 import { VentureCard } from '../components/ventures/VentureCard';
 
@@ -12,6 +13,7 @@ export const VenturesMetricsView: React.FC = () => {
     longestVentureDaysActive,
     totalVentureTasksDone,
     totalVentureTasksCount,
+    promoteToPrimaryFocus,
     addVenture,
     updateVenture,
     deleteVenture,
@@ -22,6 +24,12 @@ export const VenturesMetricsView: React.FC = () => {
     updateRelease,
     deleteRelease,
   } = useWorkspace();
+
+  const sortedVentures = useMemo(
+    () =>
+      [...state.ventures].sort((a, b) => compareByEffortUrgency(a.effort, b.effort)),
+    [state.ventures]
+  );
 
   const [showAddVenture, setShowAddVenture] = useState(false);
 
@@ -164,10 +172,21 @@ export const VenturesMetricsView: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md items-stretch">
-            {state.ventures.map((venture) => (
+            {sortedVentures.map((venture) => (
               <VentureCard
                 key={venture.id}
                 venture={venture}
+                isFocused={
+                  state.settings.primaryFocusCategory === 'Venture' &&
+                  state.settings.primaryFocusEntityId === venture.id
+                }
+                onPromoteToFocus={(v) =>
+                  promoteToPrimaryFocus({
+                    category: 'Venture',
+                    entityId: v.id,
+                    title: v.name,
+                  })
+                }
                 onUpdate={updateVenture}
                 onDelete={deleteVenture}
                 onAddTask={addVentureTask}

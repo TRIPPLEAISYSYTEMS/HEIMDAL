@@ -9,14 +9,116 @@ const BG_IMAGE_URL = `${import.meta.env.BASE_URL}assets/aistudio/image_1cd938f3.
 
 export const ConstellationBackground: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const bgParallaxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const mount = containerRef.current;
+    const bgEl = bgParallaxRef.current;
     if (!mount) return;
 
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const targetPointerNdc = new THREE.Vector2(0, 0);
+    const smoothPointerNdc = new THREE.Vector2(0, 0);
+    const bgSwayNdc = new THREE.Vector2(0, 0);
+    let pointerActive = false;
+    let pulseEnergy = 0;
+
+    const applyBgParallax = (nx: number, ny: number) => {
+      if (!bgEl) return;
+      if (prefersReducedMotion) {
+        bgEl.style.transform = 'scale(1)';
+        return;
+      }
+      const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      const h = typeof window !== 'undefined' ? window.innerHeight : 720;
+      const maxTx = Math.min(26, w * 0.032);
+      const maxTy = Math.min(18, h * 0.032);
+      const tx = -nx * maxTx;
+      const ty = ny * maxTy;
+      const ry = nx * 1.65;
+      const rx = ny * 1.25;
+      bgEl.style.transform = `perspective(1200px) translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg) scale(1.1)`;
+    };
+
+    applyBgParallax(0, 0);
+
+    const updatePointerFromClient = (clientX: number, clientY: number) => {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      targetPointerNdc.x = THREE.MathUtils.clamp((clientX / w) * 2 - 1, -1, 1);
+      targetPointerNdc.y = THREE.MathUtils.clamp(-(clientY / h) * 2 + 1, -1, 1);
+      pointerActive = true;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      updatePointerFromClient(e.clientX, e.clientY);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      updatePointerFromClient(e.clientX, e.clientY);
+      pulseEnergy = 1.0;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 0) {
+        updatePointerFromClient(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length > 0) {
+        updatePointerFromClient(e.touches[0].clientX, e.touches[0].clientY);
+        pulseEnergy = 1.0;
+      }
+    };
+
+    const onPointerLeave = () => {
+      pointerActive = false;
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    document.addEventListener('mouseleave', onPointerLeave);
+
+    const removePointerListeners = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchstart', onTouchStart);
+      document.removeEventListener('mouseleave', onPointerLeave);
+    };
+
+    const startParallaxOnlyFallback = () => {
+      if (prefersReducedMotion) {
+        return () => {
+          removePointerListeners();
+        };
+      }
+      let fallbackFrame = 0;
+      let lastTime = performance.now();
+      const startTime = lastTime;
+      const step = (now: number) => {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        const elapsed = (now - startTime) / 1000;
+        const targetX = pointerActive ? targetPointerNdc.x : Math.sin(elapsed * 0.14) * 0.18;
+        const targetY = pointerActive ? targetPointerNdc.y : Math.cos(elapsed * 0.11) * 0.14;
+        bgSwayNdc.x = THREE.MathUtils.damp(bgSwayNdc.x, targetX, pointerActive ? 6.0 : 1.8, dt);
+        bgSwayNdc.y = THREE.MathUtils.damp(bgSwayNdc.y, targetY, pointerActive ? 6.0 : 1.8, dt);
+        applyBgParallax(bgSwayNdc.x, bgSwayNdc.y);
+        fallbackFrame = requestAnimationFrame(step);
+      };
+      fallbackFrame = requestAnimationFrame(step);
+      return () => {
+        cancelAnimationFrame(fallbackFrame);
+        removePointerListeners();
+      };
+    };
 
     const detectSoftwareGl = (): { supported: boolean; isSoftware: boolean } => {
       try {
@@ -38,7 +140,9 @@ export const ConstellationBackground: React.FC = () => {
     };
 
     const { supported, isSoftware } = detectSoftwareGl();
-    if (!supported) return;
+    if (!supported) {
+      return startParallaxOnlyFallback();
+    }
 
     const width = window.innerWidth;
     const height = window.innerHeight;
@@ -55,7 +159,7 @@ export const ConstellationBackground: React.FC = () => {
         powerPreference: 'high-performance',
       });
     } catch {
-      return;
+      return startParallaxOnlyFallback();
     }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setPixelRatio(isSoftware ? 1 : Math.min(window.devicePixelRatio || 1, 2));
@@ -114,10 +218,6 @@ export const ConstellationBackground: React.FC = () => {
     distantGeo.setAttribute('aColor', new THREE.BufferAttribute(distantColors, 3));
 
     const pointerWorld = new THREE.Vector3(9999, 9999, 0);
-    const targetPointerNdc = new THREE.Vector2(9, 9);
-    const smoothPointerNdc = new THREE.Vector2(0, 0);
-    let pointerActive = false;
-    let pulseEnergy = 0;
 
     const starVertexShader = `
       attribute float aSize;
@@ -405,46 +505,6 @@ export const ConstellationBackground: React.FC = () => {
     const _ndcVec = new THREE.Vector3();
     const _dirVec = new THREE.Vector3();
 
-    const updatePointerFromClient = (clientX: number, clientY: number) => {
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
-      targetPointerNdc.x = (clientX / w) * 2 - 1;
-      targetPointerNdc.y = -(clientY / h) * 2 + 1;
-      pointerActive = true;
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      updatePointerFromClient(e.clientX, e.clientY);
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      updatePointerFromClient(e.clientX, e.clientY);
-      pulseEnergy = 1.0;
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        updatePointerFromClient(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    };
-
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        updatePointerFromClient(e.touches[0].clientX, e.touches[0].clientY);
-        pulseEnergy = 1.0;
-      }
-    };
-
-    const onPointerLeave = () => {
-      pointerActive = false;
-    };
-
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    document.addEventListener('mouseleave', onPointerLeave);
-
     const onResize = () => {
       const w = Math.max(1, window.innerWidth);
       const h = Math.max(1, window.innerHeight);
@@ -506,10 +566,16 @@ export const ConstellationBackground: React.FC = () => {
         smoothPointerNdc.y = THREE.MathUtils.damp(smoothPointerNdc.y, Math.cos(elapsed * 0.11) * 0.18, 1.5, dt);
       }
 
-      // Subtle starfield camera drift/parallax
+      // Subtle starfield camera drift/parallax + room-look sway on background image
       camera.position.x = THREE.MathUtils.damp(camera.position.x, smoothPointerNdc.x * 1.4, 3.0, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, smoothPointerNdc.y * 1.0, 3.0, dt);
       camera.lookAt(0, 0, 0);
+
+      const bgTargetX = pointerActive ? smoothPointerNdc.x : Math.sin(elapsed * 0.14) * 0.18;
+      const bgTargetY = pointerActive ? smoothPointerNdc.y : Math.cos(elapsed * 0.11) * 0.14;
+      bgSwayNdc.x = THREE.MathUtils.damp(bgSwayNdc.x, bgTargetX, pointerActive ? 6.0 : 1.8, dt);
+      bgSwayNdc.y = THREE.MathUtils.damp(bgSwayNdc.y, bgTargetY, pointerActive ? 6.0 : 1.8, dt);
+      applyBgParallax(bgSwayNdc.x, bgSwayNdc.y);
 
       pulseEnergy = Math.max(0, pulseEnergy - dt * 1.6);
 
@@ -706,11 +772,7 @@ export const ConstellationBackground: React.FC = () => {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchstart', onTouchStart);
-      document.removeEventListener('mouseleave', onPointerLeave);
+      removePointerListeners();
       window.removeEventListener('resize', onResize);
 
       scene.remove(distantPoints, nodePoints, constellationLines, yellowPoints);
@@ -738,12 +800,18 @@ export const ConstellationBackground: React.FC = () => {
           'radial-gradient(ellipse at 18% 12%, #0B1B48 0%, #06102B 44%, #030716 100%)',
       }}
     >
-      <img
-        src={BG_IMAGE_URL}
-        alt=""
-        draggable={false}
-        className="absolute inset-0 w-full h-full object-cover object-center opacity-55 select-none"
-      />
+      <div
+        ref={bgParallaxRef}
+        className="absolute inset-0 will-change-transform origin-center"
+        style={{ transform: 'perspective(1200px) translate3d(0px, 0px, 0px) scale(1.1)' }}
+      >
+        <img
+          src={BG_IMAGE_URL}
+          alt=""
+          draggable={false}
+          className="w-full h-full object-cover object-center opacity-55 select-none"
+        />
+      </div>
       <div
         className="absolute inset-0"
         style={{

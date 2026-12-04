@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { VentureProduct } from '../../types/neuralTrack';
+import { EffortTier, VentureProduct } from '../../types/neuralTrack';
 import { createId } from '../../lib/id';
 import { getDefaultVentureStartDate } from '../../lib/ventures';
+import { EFFORT_TIERS, getEffortUrgencyMeta } from '../../lib/effortUrgency';
 
 interface AddVentureFormProps {
   onAdd: (venture: Omit<VentureProduct, 'id'>) => void;
@@ -16,6 +17,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
   const [successCriteria, setSuccessCriteria] = useState('');
   const [startedAt, setStartedAt] = useState(() => getDefaultVentureStartDate());
   const [initialTasksText, setInitialTasksText] = useState('');
+  const [effort, setEffort] = useState<EffortTier>('Medium Effort');
   const [tone, setTone] = useState<VentureProduct['tone']>('success');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -39,6 +41,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
       estimatedTimeline: estimatedTimeline.trim(),
       successCriteria: successCriteria.trim(),
       startedAt: startedAt || getDefaultVentureStartDate(),
+      effort,
       tasks,
       tone,
     });
@@ -56,11 +59,11 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
           New Business Undertaking
         </span>
         <span className="font-mono text-[11px] text-on-surface-variant">
-          Define vision, timeline, success criteria &amp; initial checklist
+          Effort tier sets execution urgency automatically
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <label className="sm:col-span-2 flex flex-col gap-1 min-w-0">
           <span className="text-body-sm text-on-surface-variant">Venture Title *</span>
           <input
@@ -71,6 +74,21 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
             placeholder="e.g. Local Fleet SaaS / Boutique Agency..."
             className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none"
           />
+        </label>
+
+        <label className="flex flex-col gap-1 min-w-0">
+          <span className="text-body-sm text-on-surface-variant">Effort &amp; Urgency Tier</span>
+          <select
+            value={effort}
+            onChange={(e) => setEffort(e.target.value as EffortTier)}
+            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none"
+          >
+            {EFFORT_TIERS.map((tier) => (
+              <option key={tier} value={tier}>
+                {tier} ({getEffortUrgencyMeta(tier).urgencyShort})
+              </option>
+            ))}
+          </select>
         </label>
 
         <label className="flex flex-col gap-1 min-w-0">

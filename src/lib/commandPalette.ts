@@ -80,11 +80,11 @@ export function buildPaletteItems(
     {
       id: 'route-waitlist',
       kind: 'route',
-      title: 'Waitlist & Incubator',
-      subtitle: `${state.parkedIdeaCount} parked ideas ranked by ROI`,
+      title: 'Idea/Project Waitlist & Incubator',
+      subtitle: `${state.parkedIdeaCount} parked ideas & projects ranked by Effort & ROI`,
       badge: 'View',
       route: 'waitlist',
-      keywords: 'ideas waitlist incubator backlog',
+      keywords: 'ideas projects waitlist incubator backlog',
     },
     {
       id: 'route-history',

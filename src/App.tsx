@@ -50,7 +50,7 @@ const WorkspaceShell: React.FC = () => {
       ventures: 'Heimdal — Ventures & Metrics',
       clients: 'Heimdal — Client Pipeline & Scope',
       wellness: 'Heimdal — Personal Wellness',
-      waitlist: 'Heimdal — Waitlist & Incubator',
+      waitlist: 'Heimdal — Idea/Project Waitlist & Incubator',
       history: 'Heimdal — Achievements & Work History',
       'calendar-tasks': 'Heimdal — Calendar, Tasks & Alarms',
     };

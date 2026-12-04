@@ -6,6 +6,7 @@ import {
   ChevronUp,
   ClipboardList,
   FileText,
+  Focus,
   GraduationCap,
   Pencil,
   Plus,
@@ -21,6 +22,8 @@ import {
 interface DeliverablesTrackerProps {
   deliverables: AcademicDeliverable[];
   academicUnits: AcademicUnit[];
+  focusedEntityId?: string;
+  onPromoteDeliverable?: (item: AcademicDeliverable) => void;
   onAddDeliverable: (item: Omit<AcademicDeliverable, 'id'>) => void;
   onToggleDeliverable: (deliverableId: string) => void;
   onUpdateDeliverable: (
@@ -62,6 +65,8 @@ const DELIVERABLE_META: Record<
 export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
   deliverables,
   academicUnits,
+  focusedEntityId,
+  onPromoteDeliverable,
   onAddDeliverable,
   onToggleDeliverable,
   onUpdateDeliverable,
@@ -490,7 +495,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                       </div>
                     </button>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <span
                         className={`px-2 py-0.5 rounded-sm border font-mono text-mono-sm ${meta.badgeClass}`}
                       >
@@ -503,6 +508,20 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                         <Calendar className="w-3 h-3" />
                         <span>{item.dueDate}</span>
                       </span>
+                      {onPromoteDeliverable && (
+                        <button
+                          type="button"
+                          onClick={() => onPromoteDeliverable(item)}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-label text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                            focusedEntityId === item.id
+                              ? 'bg-primary text-on-primary'
+                              : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                          }`}
+                        >
+                          <Focus className="w-3 h-3 shrink-0" />
+                          <span>{focusedEntityId === item.id ? 'In Focus ✓' : 'Focus'}</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {

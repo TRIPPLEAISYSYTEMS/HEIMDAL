@@ -81,6 +81,8 @@ export interface StudyBlock {
   completed: boolean;
 }
 
+export type EffortTier = 'Low Effort' | 'Medium Effort' | 'High Effort';
+
 export interface VentureProduct {
   id: string;
   name: string;
@@ -89,6 +91,7 @@ export interface VentureProduct {
   estimatedTimeline: string;
   successCriteria: string;
   startedAt: string;
+  effort?: EffortTier;
   tasks: SubtaskItem[];
   tone: 'success' | 'primary';
   attachments?: AttachmentItem[];
@@ -105,16 +108,29 @@ export interface ShippedRelease {
 
 export type PipelineStage = 'Discovery' | 'In Progress' | 'Review' | 'Delivered';
 
+export interface ClientDeliverable {
+  id: string;
+  title: string;
+  description?: string;
+  dueDate?: string;
+  completed: boolean;
+}
+
 export interface ClientProject {
   id: string;
   title: string;
   client: string;
+  description?: string;
+  deadline?: string;
   effortHours: number;
+  effort?: EffortTier;
   signedOff?: boolean;
   stage: PipelineStage;
   progress?: number;
   statusLabel: string;
   isLocked?: boolean;
+  deliverables?: ClientDeliverable[];
+  tasks?: SubtaskItem[];
   attachments?: AttachmentItem[];
 }
 
@@ -178,10 +194,11 @@ export interface WaitlistIdea {
   summary: string;
   quadrant: 'quick-win' | 'big-bet' | 'queue';
   impact: 'High Impact' | 'Med Impact';
-  effort: 'Low Effort' | 'Med Effort' | 'High Effort';
+  effort: EffortTier;
   roiScore: number;
   statusBadge?: string;
   promoted?: boolean;
+  tasks?: SubtaskItem[];
   attachments?: AttachmentItem[];
 }
 

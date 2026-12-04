@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { CalendarRange, Plus, Trophy } from 'lucide-react';
 import { WorkHistoryEntry, WorkspaceState } from '../../types/neuralTrack';
+import { TrophyPointsBreakdown } from '../../lib/achievements';
 
 interface VaultHeroBannerProps {
   state: WorkspaceState;
+  trophyPoints: TrophyPointsBreakdown;
   unlockedCount: number;
   totalAchievements: number;
   longestVentureDaysActive: number;
@@ -21,6 +23,7 @@ interface VaultHeroBannerProps {
 
 export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
   state,
+  trophyPoints,
   unlockedCount,
   totalAchievements,
   longestVentureDaysActive,
@@ -66,6 +69,10 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
                 <span className="text-outline" aria-hidden="true">·</span>
                 <span className="text-primary tabular-nums">
                   {unlockedCount} / {totalAchievements} Trophies Unlocked
+                </span>
+                <span className="text-outline" aria-hidden="true">·</span>
+                <span className="text-success tabular-nums">
+                  {trophyPoints.totalPoints} Trophy Points
                 </span>
               </div>
               <h1 className="font-display text-display-sm text-on-surface text-balance">
@@ -153,15 +160,17 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          <div className="bg-surface-container-low/90 border border-outline-variant rounded p-3.5 flex flex-col gap-1">
+          <div className="bg-surface-container-low/90 border border-warning/35 rounded p-3.5 flex flex-col gap-1">
             <span className="font-label text-label-sm text-on-surface-variant uppercase">
-              Verified Wins Logged
+              Trophy Points (1 / Cross)
             </span>
-            <div className="flex items-baseline justify-between">
-              <span className="font-mono text-mono-lg text-primary tabular-nums">
-                {state.workHistory.length}
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-mono text-mono-lg text-warning tabular-nums">
+                {trophyPoints.totalPoints} pts
               </span>
-              <span className="font-mono text-mono-sm text-success">Live synced</span>
+              <span className="font-mono text-[11px] text-success truncate">
+                {trophyPoints.ventureTaskPoints}v · {trophyPoints.schoolTaskPoints}s · {trophyPoints.clientTaskPoints}c · {trophyPoints.focusTaskPoints}f
+              </span>
             </div>
           </div>
 

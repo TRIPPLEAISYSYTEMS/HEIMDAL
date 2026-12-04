@@ -1,11 +1,24 @@
 import React, { useState } from 'react';
-import { Calendar, CheckCircle2, Compass, Pencil, Plus, Target, Trash2, X } from 'lucide-react';
-import { VentureProduct } from '../../types/neuralTrack';
+import {
+  Calendar,
+  CheckCircle2,
+  Compass,
+  Focus,
+  Pencil,
+  Plus,
+  Target,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { EffortTier, VentureProduct } from '../../types/neuralTrack';
 import { computeVentureDaysActive, computeVentureTaskStats } from '../../lib/ventures';
+import { EFFORT_TIERS, getEffortUrgencyMeta } from '../../lib/effortUrgency';
 import { ResourceAttachments } from '../attachments/ResourceAttachments';
 
 interface VentureCardProps {
   venture: VentureProduct;
+  isFocused?: boolean;
+  onPromoteToFocus?: (venture: VentureProduct) => void;
   onUpdate: (ventureId: string, partial: Partial<VentureProduct>) => void;
   onDelete: (ventureId: string) => void;
   onAddTask: (ventureId: string, title: string) => void;
@@ -15,6 +28,8 @@ interface VentureCardProps {
 
 export const VentureCard: React.FC<VentureCardProps> = ({
   venture,
+  isFocused = false,
+  onPromoteToFocus,
   onUpdate,
   onDelete,
   onAddTask,
@@ -28,6 +43,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
   const daysActive = computeVentureDaysActive(venture.startedAt);
   const { done, total, pct } = computeVentureTaskStats(venture);
   const isSuccess = venture.tone === 'success';
+  const urgencyMeta = getEffortUrgencyMeta(venture.effort);
 
   if (isEditing) {
     return (
@@ -95,7 +111,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
             className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-none"
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <input
               type="text"
               value={editForm.estimatedTimeline ?? ''}
@@ -103,6 +119,19 @@ export const VentureCard: React.FC<VentureCardProps> = ({
               placeholder="Estimated timeline of completion..."
               className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
             />
+            <select
+              value={editForm.effort ?? urgencyMeta.effort}
+              onChange={(e) =>
+                setEditForm((f) => ({ ...f, effort: e.target.value as EffortTier }))
+              }
+              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            >
+              {EFFORT_TIERS.map((tier) => (
+                <option key={tier} value={tier}>
+                  {tier} ({getEffortUrgencyMeta(tier).urgencyShort})
+                </option>
+              ))}
+            </select>
             <select
               value={editForm.tone ?? 'primary'}
               onChange={(e) =>
@@ -146,9 +175,21 @@ export const VentureCard: React.FC<VentureCardProps> = ({
   return (
     <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-4">
       <div className="flex flex-col gap-3.5">
-        {/* Header: Title + Days Active + Edit */}
+        {/* Header: Title + Effort/Urgency + Promote to Focus + Days Active + Edit */}
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`px-2 py-0.5 rounded-sm font-label text-[11px] whitespace-nowrap ${urgencyMeta.effortBadgeClass}`}
+              >
+                {urgencyMeta.effort}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-sm font-mono text-[11px] whitespace-nowrap ${urgencyMeta.urgencyBadgeClass}`}
+              >
+                {urgencyMeta.urgencyLabel}
+              </span>
+            </div>
             <h3 className="font-headline text-headline-md text-on-surface truncate">
               {venture.name}
             </h3>
@@ -157,7 +198,21 @@ export const VentureCard: React.FC<VentureCardProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {onPromoteToFocus && (
+              <button
+                type="button"
+                onClick={() => onPromoteToFocus(venture)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
+                  isFocused
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                }`}
+              >
+                <Focus className="w-3.5 h-3.5 shrink-0" />
+                <span>{isFocused ? 'In Focus ✓' : 'Promote to Focus'}</span>
+              </button>
+            )}
             <span
               className={`px-2.5 py-0.5 rounded-sm font-mono text-mono-sm tabular-nums whitespace-nowrap ${
                 isSuccess
@@ -179,6 +234,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
                   estimatedTimeline: venture.estimatedTimeline,
                   successCriteria: venture.successCriteria,
                   startedAt: venture.startedAt,
+                  effort: urgencyMeta.effort,
                   tone: venture.tone,
                 });
               }}

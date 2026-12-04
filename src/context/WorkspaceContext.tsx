@@ -19,6 +19,7 @@ import {
   StudyBlock,
   VentureProduct,
   ShippedRelease,
+  ClientDeliverable,
   ClientProject,
   ScopeCreepItem,
   TrainingDay,
@@ -26,6 +27,9 @@ import {
   HabitItem,
   HabitKind,
   AttachmentItem,
+  EffortTier,
+  PrimaryFocusCategory,
+  SubtaskItem,
 } from '../types/neuralTrack';
 import {
   clearAllAttachmentBlobs,
@@ -45,6 +49,7 @@ import {
 } from '../lib/offlineCache';
 import { createId, formatTodayShort, getTodayDateInput } from '../lib/id';
 import { computeVentureDaysActive } from '../lib/ventures';
+import { normalizeEffortTier } from '../lib/effortUrgency';
 import { useToasts } from '../hooks/useToasts';
 import { useWorkspaceSync } from '../hooks/useWorkspaceSync';
 import {
@@ -60,6 +65,13 @@ import {
 
 export type AttachmentEntityDomain = 'venture' | 'waitlist' | 'client' | 'unit';
 
+export interface PromoteFocusInput {
+  category: PrimaryFocusCategory;
+  entityId: string;
+  title: string;
+  timeWindow?: string;
+}
+
 interface WorkspaceContextValue {
   state: WorkspaceState;
   setActiveRoute: (route: DomainRoute) => void;
@@ -72,6 +84,7 @@ interface WorkspaceContextValue {
   weeklyReviewOpen: boolean;
   setWeeklyReviewOpen: (open: boolean) => void;
   updateSettings: (partial: Partial<WorkspaceSettings>) => void;
+  promoteToPrimaryFocus: (input: PromoteFocusInput) => void;
   resetWorkspace: () => void;
   // Tasks & Context Drawer
   selectTask: (taskId: string) => void;
@@ -119,6 +132,17 @@ interface WorkspaceContextValue {
   updateClientProject: (projectId: string, partial: Partial<ClientProject>) => void;
   deleteClientProject: (projectId: string) => void;
   advanceClientProject: (projectId: string) => void;
+  addClientDeliverable: (projectId: string, deliverable: Omit<ClientDeliverable, 'id'>) => void;
+  toggleClientDeliverable: (projectId: string, deliverableId: string) => void;
+  updateClientDeliverable: (
+    projectId: string,
+    deliverableId: string,
+    partial: Partial<ClientDeliverable>
+  ) => void;
+  deleteClientDeliverable: (projectId: string, deliverableId: string) => void;
+  addClientTask: (projectId: string, title: string) => void;
+  toggleClientTask: (projectId: string, taskId: string) => void;
+  deleteClientTask: (projectId: string, taskId: string) => void;
   resolveScopeCreep: (itemId: string, action: 'add-on-scoped' | 'deferred' | 'pending') => void;
   addScopeCreep: (title: string, client: string, hours: number) => void;
   updateScopeCreep: (itemId: string, partial: Partial<ScopeCreepItem>) => void;
@@ -158,9 +182,10 @@ interface WorkspaceContextValue {
     title: string,
     domain?: string,
     impact?: 'High Impact' | 'Med Impact',
-    effort?: 'Low Effort' | 'Med Effort' | 'High Effort',
+    effort?: EffortTier | 'Med Effort',
     quadrant?: WaitlistIdea['quadrant'],
-    statusBadge?: string
+    statusBadge?: string,
+    tasks?: SubtaskItem[]
   ) => void;
   updateWaitlistIdea: (ideaId: string, partial: Partial<WaitlistIdea>) => void;
   deleteWaitlistIdea: (ideaId: string) => void;
@@ -271,6 +296,29 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [pushToast]
   );
 
+  const promoteToPrimaryFocus = useCallback(
+    (input: PromoteFocusInput) => {
+      const trimmedTitle = input.title.trim();
+      if (!trimmedTitle) return;
+      setState((prev) => ({
+        ...prev,
+        selectedTaskId:
+          input.category === 'Task' && input.entityId ? input.entityId : prev.selectedTaskId,
+        settings: {
+          ...prev.settings,
+          lockedProjectTitle: trimmedTitle,
+          lockedProjectDomain: input.category,
+          primaryFocusCategory: input.category,
+          primaryFocusEntityId: input.entityId,
+          primaryFocusTime:
+            input.timeWindow !== undefined ? input.timeWindow : prev.settings.primaryFocusTime,
+        },
+      }));
+      pushToast(`Promoted "${trimmedTitle}" to Primary Focus`, 'primary');
+    },
+    [pushToast]
+  );
+
   const resetWorkspace = useCallback(() => {
     const fresh = createInitialWorkspaceState();
     clearOfflineCache(true);
@@ -283,9 +331,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setState((prev) => ({ ...prev, selectedTaskId: taskId }));
   }, []);
 
-  const togglePriorityTask = useCallback((taskId: string) => {
-    setState((prev) => buildTogglePriorityTaskState(prev, taskId));
-  }, []);
+  const togglePriorityTask = useCallback(
+    (taskId: string) => {
+      const target = stateRef.current.priorityTasks.find((t) => t.id === taskId);
+      const willComplete = Boolean(target && !target.completed);
+      setState((prev) => buildTogglePriorityTaskState(prev, taskId));
+      if (willComplete && target) {
+        pushToast(`+1 Trophy Point · Completed "${target.title}"`, 'success');
+      }
+    },
+    [pushToast]
+  );
 
   const addPriorityTask = useCallback(
     (title: string, tag: PriorityTask['tag'], duration: string) => {
@@ -350,7 +406,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const target = stateRef.current.priorityTasks.find((t) => t.id === taskId);
       if (!target) return;
       setState((prev) => buildDeferredWaitlistState(prev, taskId).nextState);
-      pushToast(`Parked "${target.title}" into Idea Waitlist`, 'primary');
+      pushToast(`Parked "${target.title}" into Idea/Project Waitlist`, 'primary');
     },
     [pushToast]
   );
@@ -395,21 +451,30 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
   }, [pushToast]);
 
-  const toggleSubtask = useCallback((taskId: string, subtaskId: string) => {
-    setState((prev) => ({
-      ...prev,
-      priorityTasks: prev.priorityTasks.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              subtasks: t.subtasks.map((s) =>
-                s.id === subtaskId ? { ...s, completed: !s.completed } : s
-              ),
-            }
-          : t
-      ),
-    }));
-  }, []);
+  const toggleSubtask = useCallback(
+    (taskId: string, subtaskId: string) => {
+      const task = stateRef.current.priorityTasks.find((t) => t.id === taskId);
+      const sub = task?.subtasks.find((s) => s.id === subtaskId);
+      const willComplete = Boolean(sub && !sub.completed);
+      setState((prev) => ({
+        ...prev,
+        priorityTasks: prev.priorityTasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                subtasks: t.subtasks.map((s) =>
+                  s.id === subtaskId ? { ...s, completed: !s.completed } : s
+                ),
+              }
+            : t
+        ),
+      }));
+      if (willComplete && sub) {
+        pushToast(`+1 Trophy Point · "${sub.title}"`, 'success');
+      }
+    },
+    [pushToast]
+  );
 
   const addSubtask = useCallback((taskId: string, title: string) => {
     const trimmed = title.trim();
@@ -556,21 +621,64 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [pushToast]
   );
 
-  const toggleAssignment = useCallback((unitId: string, assignmentId: string) => {
-    setState((prev) => ({
-      ...prev,
-      academicUnits: prev.academicUnits.map((u) =>
-        u.id === unitId
-          ? {
-              ...u,
-              assignments: u.assignments.map((a) =>
-                a.id === assignmentId ? { ...a, completed: !a.completed } : a
-              ),
-            }
-          : u
-      ),
-    }));
-  }, []);
+  const toggleAssignment = useCallback(
+    (unitId: string, assignmentId: string) => {
+      const targetUnit = stateRef.current.academicUnits.find((u) => u.id === unitId);
+      const targetAssignment = targetUnit?.assignments.find((a) => a.id === assignmentId);
+      const willComplete = Boolean(targetAssignment && !targetAssignment.completed);
+      const willCompleteUnit = Boolean(
+        targetUnit &&
+          willComplete &&
+          targetUnit.assignments.length > 0 &&
+          targetUnit.assignments.every((a) => (a.id === assignmentId ? true : a.completed))
+      );
+
+      setState((prev) => {
+        const nextUnits = prev.academicUnits.map((u) =>
+          u.id === unitId
+            ? {
+                ...u,
+                assignments: u.assignments.map((a) =>
+                  a.id === assignmentId ? { ...a, completed: !a.completed } : a
+                ),
+              }
+            : u
+        );
+
+        let nextHistory = prev.workHistory;
+        if (willCompleteUnit && targetUnit) {
+          const milestoneTitle = `Completed Unit Deliverables: ${targetUnit.code}`;
+          if (!prev.workHistory.some((w) => w.title === milestoneTitle)) {
+            nextHistory = [
+              {
+                id: createId('wh-unit'),
+                title: milestoneTitle,
+                domain: 'School',
+                date: formatTodayShort(),
+                impact: `${targetUnit.assignments.length}/${targetUnit.assignments.length} done`,
+                detail: `Completed all tracked coursework tasks for ${targetUnit.title}.`,
+                tier: 'epic',
+              },
+              ...prev.workHistory,
+            ];
+          }
+        }
+
+        return {
+          ...prev,
+          academicUnits: nextUnits,
+          workHistory: nextHistory,
+        };
+      });
+
+      if (willCompleteUnit && targetUnit) {
+        pushToast(`Milestone & +1 Trophy Point! All tasks done for ${targetUnit.code}`, 'success');
+      } else if (willComplete && targetAssignment) {
+        pushToast(`+1 Trophy Point · "${targetAssignment.title}"`, 'success');
+      }
+    },
+    [pushToast]
+  );
 
   const addAssignment = useCallback(
     (unitId: string, title: string) => {
@@ -631,14 +739,22 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [pushToast]
   );
 
-  const toggleAcademicDeliverable = useCallback((deliverableId: string) => {
-    setState((prev) => ({
-      ...prev,
-      academicDeliverables: prev.academicDeliverables.map((d) =>
-        d.id === deliverableId ? { ...d, completed: !d.completed } : d
-      ),
-    }));
-  }, []);
+  const toggleAcademicDeliverable = useCallback(
+    (deliverableId: string) => {
+      const target = stateRef.current.academicDeliverables.find((d) => d.id === deliverableId);
+      const willComplete = Boolean(target && !target.completed);
+      setState((prev) => ({
+        ...prev,
+        academicDeliverables: prev.academicDeliverables.map((d) =>
+          d.id === deliverableId ? { ...d, completed: !d.completed } : d
+        ),
+      }));
+      if (willComplete && target) {
+        pushToast(`+1 Trophy Point · "${target.title}"`, 'success');
+      }
+    },
+    [pushToast]
+  );
 
   const updateAcademicDeliverable = useCallback(
     (deliverableId: string, partial: Partial<AcademicDeliverable>) => {
@@ -670,7 +786,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const willComplete = Boolean(target && !target.completed);
       setState((prev) => buildToggleStudyBlockState(prev, blockId).nextState);
       if (willComplete && target) {
-        pushToast(`Completed ${target.minutes}m block: ${target.title}`, 'success');
+        pushToast(`+1 Trophy Point · ${target.minutes}m block: ${target.title}`, 'success');
       }
     },
     [pushToast]
@@ -774,21 +890,67 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [pushToast]
   );
 
-  const toggleVentureTask = useCallback((ventureId: string, taskId: string) => {
-    setState((prev) => ({
-      ...prev,
-      ventures: prev.ventures.map((v) =>
-        v.id === ventureId
-          ? {
-              ...v,
-              tasks: v.tasks.map((t) =>
-                t.id === taskId ? { ...t, completed: !t.completed } : t
-              ),
-            }
-          : v
-      ),
-    }));
-  }, []);
+  const toggleVentureTask = useCallback(
+    (ventureId: string, taskId: string) => {
+      const venture = stateRef.current.ventures.find((v) => v.id === ventureId);
+      const task = venture?.tasks.find((t) => t.id === taskId);
+      const willComplete = Boolean(task && !task.completed);
+      const willCompleteVenture = Boolean(
+        venture &&
+          willComplete &&
+          venture.tasks.length > 0 &&
+          venture.tasks.every((t) => (t.id === taskId ? true : t.completed))
+      );
+
+      setState((prev) => {
+        const nextVentures = prev.ventures.map((v) =>
+          v.id === ventureId
+            ? {
+                ...v,
+                tasks: v.tasks.map((t) =>
+                  t.id === taskId ? { ...t, completed: !t.completed } : t
+                ),
+              }
+            : v
+        );
+
+        let nextHistory = prev.workHistory;
+        if (willCompleteVenture && venture) {
+          const milestoneTitle = `Completed Venture: ${venture.name}`;
+          if (!prev.workHistory.some((w) => w.title === milestoneTitle)) {
+            nextHistory = [
+              {
+                id: createId('wh-vc'),
+                title: milestoneTitle,
+                domain: 'Ventures',
+                date: formatTodayShort(),
+                impact: `${venture.tasks.length}/${venture.tasks.length} tasks done`,
+                detail: `Completed all checklist tasks for ${venture.name}.`,
+                tier: 'legendary',
+              },
+              ...prev.workHistory,
+            ];
+          }
+        }
+
+        return {
+          ...prev,
+          ventures: nextVentures,
+          workHistory: nextHistory,
+        };
+      });
+
+      if (willCompleteVenture && venture) {
+        pushToast(
+          `Trophy Earned! All tasks completed for ${venture.name} (+1 Trophy Point)`,
+          'success'
+        );
+      } else if (willComplete && task) {
+        pushToast(`+1 Trophy Point · Crossed off "${task.title}"`, 'success');
+      }
+    },
+    [pushToast]
+  );
 
   const deleteVentureTask = useCallback((ventureId: string, taskId: string) => {
     setState((prev) => ({
@@ -865,6 +1027,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           {
             ...project,
             id: createId('cp'),
+            deliverables: project.deliverables ?? [],
+            tasks: project.tasks ?? [],
             attachments: project.attachments ?? [],
           },
         ],
@@ -912,6 +1076,230 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     },
     [pushToast]
   );
+
+  const addClientDeliverable = useCallback(
+    (projectId: string, deliverable: Omit<ClientDeliverable, 'id'>) => {
+      const trimmed = deliverable.title.trim();
+      if (!trimmed) return;
+      setState((prev) => ({
+        ...prev,
+        clientProjects: prev.clientProjects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                deliverables: [
+                  ...(p.deliverables ?? []),
+                  {
+                    id: createId('cdel'),
+                    title: trimmed,
+                    description: deliverable.description?.trim() || undefined,
+                    dueDate: deliverable.dueDate?.trim() || undefined,
+                    completed: Boolean(deliverable.completed),
+                  },
+                ],
+              }
+            : p
+        ),
+      }));
+      pushToast(`Added deliverable: ${trimmed}`, 'success');
+    },
+    [pushToast]
+  );
+
+  const toggleClientDeliverable = useCallback(
+    (projectId: string, deliverableId: string) => {
+      const targetProj = stateRef.current.clientProjects.find((p) => p.id === projectId);
+      const targetDeliv = targetProj?.deliverables?.find((d) => d.id === deliverableId);
+      const willComplete = Boolean(targetDeliv && !targetDeliv.completed);
+
+      const nextDelivs = (targetProj?.deliverables ?? []).map((d) =>
+        d.id === deliverableId ? { ...d, completed: !d.completed } : d
+      );
+      const allDelivsDone =
+        nextDelivs.length > 0 && nextDelivs.every((d) => d.completed);
+      const allTasksDone =
+        (targetProj?.tasks ?? []).length === 0 ||
+        (targetProj?.tasks ?? []).every((t) => t.completed);
+      const willCompleteAll = Boolean(targetProj && willComplete && allDelivsDone && allTasksDone);
+
+      setState((prev) => {
+        let nextHistory = prev.workHistory;
+        if (willCompleteAll && targetProj) {
+          const milestoneTitle = `Completed Client Milestones: ${targetProj.title}`;
+          if (!prev.workHistory.some((w) => w.title === milestoneTitle)) {
+            nextHistory = [
+              {
+                id: createId('wh-cpdone'),
+                title: milestoneTitle,
+                domain: 'Clients',
+                date: formatTodayShort(),
+                impact: `${nextDelivs.length} deliverables done`,
+                detail: `Completed all deliverables & project tasks for ${targetProj.client}.`,
+                tier: 'epic',
+              },
+              ...prev.workHistory,
+            ];
+          }
+        }
+        return {
+          ...prev,
+          clientProjects: prev.clientProjects.map((p) =>
+            p.id === projectId
+              ? {
+                  ...p,
+                  deliverables: (p.deliverables ?? []).map((d) =>
+                    d.id === deliverableId ? { ...d, completed: !d.completed } : d
+                  ),
+                }
+              : p
+          ),
+          workHistory: nextHistory,
+        };
+      });
+
+      if (willCompleteAll && targetProj) {
+        pushToast(
+          `Milestone Reached! All items done for ${targetProj.title} (+1 Trophy Point)`,
+          'success'
+        );
+      } else if (willComplete && targetDeliv) {
+        pushToast(`+1 Trophy Point · Deliverable "${targetDeliv.title}"`, 'success');
+      }
+    },
+    [pushToast]
+  );
+
+  const updateClientDeliverable = useCallback(
+    (projectId: string, deliverableId: string, partial: Partial<ClientDeliverable>) => {
+      setState((prev) => ({
+        ...prev,
+        clientProjects: prev.clientProjects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                deliverables: (p.deliverables ?? []).map((d) =>
+                  d.id === deliverableId ? { ...d, ...partial } : d
+                ),
+              }
+            : p
+        ),
+      }));
+      pushToast('Deliverable updated', 'primary');
+    },
+    [pushToast]
+  );
+
+  const deleteClientDeliverable = useCallback((projectId: string, deliverableId: string) => {
+    setState((prev) => ({
+      ...prev,
+      clientProjects: prev.clientProjects.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              deliverables: (p.deliverables ?? []).filter((d) => d.id !== deliverableId),
+            }
+          : p
+      ),
+    }));
+  }, []);
+
+  const addClientTask = useCallback(
+    (projectId: string, title: string) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      setState((prev) => ({
+        ...prev,
+        clientProjects: prev.clientProjects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                tasks: [
+                  ...(p.tasks ?? []),
+                  { id: createId('ct'), title: trimmed, completed: false },
+                ],
+              }
+            : p
+        ),
+      }));
+      pushToast(`Added project task: ${trimmed}`, 'primary');
+    },
+    [pushToast]
+  );
+
+  const toggleClientTask = useCallback(
+    (projectId: string, taskId: string) => {
+      const targetProj = stateRef.current.clientProjects.find((p) => p.id === projectId);
+      const targetTask = targetProj?.tasks?.find((t) => t.id === taskId);
+      const willComplete = Boolean(targetTask && !targetTask.completed);
+      const nextTasks = (targetProj?.tasks ?? []).map((t) =>
+        t.id === taskId ? { ...t, completed: !t.completed } : t
+      );
+      const allTasksDone = nextTasks.length > 0 && nextTasks.every((t) => t.completed);
+      const allDelivsDone =
+        (targetProj?.deliverables ?? []).length === 0 ||
+        (targetProj?.deliverables ?? []).every((d) => d.completed);
+      const willCompleteAll = Boolean(targetProj && willComplete && allTasksDone && allDelivsDone);
+
+      setState((prev) => {
+        let nextHistory = prev.workHistory;
+        if (willCompleteAll && targetProj) {
+          const milestoneTitle = `Completed Client Milestones: ${targetProj.title}`;
+          if (!prev.workHistory.some((w) => w.title === milestoneTitle)) {
+            nextHistory = [
+              {
+                id: createId('wh-cpdone'),
+                title: milestoneTitle,
+                domain: 'Clients',
+                date: formatTodayShort(),
+                impact: `${nextTasks.length} tasks done`,
+                detail: `Completed all deliverables & project tasks for ${targetProj.client}.`,
+                tier: 'epic',
+              },
+              ...prev.workHistory,
+            ];
+          }
+        }
+        return {
+          ...prev,
+          clientProjects: prev.clientProjects.map((p) =>
+            p.id === projectId
+              ? {
+                  ...p,
+                  tasks: (p.tasks ?? []).map((t) =>
+                    t.id === taskId ? { ...t, completed: !t.completed } : t
+                  ),
+                }
+              : p
+          ),
+          workHistory: nextHistory,
+        };
+      });
+
+      if (willCompleteAll && targetProj) {
+        pushToast(
+          `Milestone Reached! All items done for ${targetProj.title} (+1 Trophy Point)`,
+          'success'
+        );
+      } else if (willComplete && targetTask) {
+        pushToast(`+1 Trophy Point · Crossed off "${targetTask.title}"`, 'success');
+      }
+    },
+    [pushToast]
+  );
+
+  const deleteClientTask = useCallback((projectId: string, taskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      clientProjects: prev.clientProjects.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              tasks: (p.tasks ?? []).filter((t) => t.id !== taskId),
+            }
+          : p
+      ),
+    }));
+  }, []);
 
   const resolveScopeCreep = useCallback(
     (itemId: string, action: 'add-on-scoped' | 'deferred' | 'pending') => {
@@ -1275,8 +1663,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Waitlist CRUD
   const promoteIdeaToFocusSlot = useCallback(
     (ideaId: string) => {
+      const target = stateRef.current.waitlistIdeas.find((i) => i.id === ideaId);
       setState((prev) => buildPromoteIdeaState(prev, ideaId));
-      pushToast('Idea promoted to Active Focus Slot', 'primary');
+      pushToast(
+        target
+          ? `Promoted "${target.title}" to Primary Focus`
+          : 'Idea promoted to Primary Focus',
+        'primary'
+      );
     },
     [pushToast]
   );
@@ -1286,31 +1680,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       title: string,
       domain = 'Ventures',
       impact: 'High Impact' | 'Med Impact' = 'High Impact',
-      effort: 'Low Effort' | 'Med Effort' | 'High Effort' = 'Low Effort',
+      effort: EffortTier | 'Med Effort' = 'Low Effort',
       quadrant?: WaitlistIdea['quadrant'],
-      statusBadge?: string
+      statusBadge?: string,
+      tasks?: SubtaskItem[]
     ) => {
       const trimmed = title.trim();
       if (!trimmed) return;
+      const normalizedEffort = normalizeEffortTier(effort);
       const roi =
-        impact === 'High Impact' && effort === 'Low Effort'
+        impact === 'High Impact' && normalizedEffort === 'Low Effort'
           ? 9.2
           : impact === 'High Impact'
           ? 8.4
           : 7.4;
       const resolvedQuadrant: WaitlistIdea['quadrant'] =
-        quadrant ?? (impact === 'High Impact' && effort === 'Low Effort' ? 'quick-win' : 'queue');
+        quadrant ??
+        (impact === 'High Impact' && normalizedEffort === 'Low Effort' ? 'quick-win' : 'queue');
       const newIdea: WaitlistIdea = {
         id: createId('idea'),
         title: trimmed,
         domain,
-        summary: `${domain} · Parked via Waitlist`,
+        summary: `${domain} · ${normalizedEffort}`,
         quadrant: resolvedQuadrant,
         impact,
-        effort,
+        effort: normalizedEffort,
         roiScore: roi,
         statusBadge,
         promoted: false,
+        tasks: tasks && tasks.length > 0 ? tasks : [],
         attachments: [],
       };
       setState((prev) => {
@@ -1321,7 +1719,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           parkedIdeaCount: countUnpromotedIdeas(nextIdeas),
         };
       });
-      pushToast(`Parked to Idea Waitlist: "${trimmed}"`, 'primary');
+      pushToast(`Parked to Idea/Project Waitlist: "${trimmed}"`, 'primary');
     },
     [pushToast]
   );
@@ -1628,6 +2026,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       weeklyReviewOpen,
       setWeeklyReviewOpen,
       updateSettings,
+      promoteToPrimaryFocus,
       resetWorkspace,
       selectTask,
       togglePriorityTask,
@@ -1671,6 +2070,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateClientProject,
       deleteClientProject,
       advanceClientProject,
+      addClientDeliverable,
+      toggleClientDeliverable,
+      updateClientDeliverable,
+      deleteClientDeliverable,
+      addClientTask,
+      toggleClientTask,
+      deleteClientTask,
       resolveScopeCreep,
       addScopeCreep,
       updateScopeCreep,
@@ -1721,6 +2127,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       commandPaletteOpen,
       weeklyReviewOpen,
       updateSettings,
+      promoteToPrimaryFocus,
       resetWorkspace,
       selectTask,
       togglePriorityTask,
@@ -1764,6 +2171,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateClientProject,
       deleteClientProject,
       advanceClientProject,
+      addClientDeliverable,
+      toggleClientDeliverable,
+      updateClientDeliverable,
+      deleteClientDeliverable,
+      addClientTask,
+      toggleClientTask,
+      deleteClientTask,
       resolveScopeCreep,
       addScopeCreep,
       updateScopeCreep,

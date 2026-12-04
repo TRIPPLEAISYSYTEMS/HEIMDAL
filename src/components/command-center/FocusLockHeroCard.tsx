@@ -13,12 +13,15 @@ import {
   Rocket,
   Trash2,
   Pencil,
+  Trophy,
   X,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { PrimaryFocusCategory, PriorityTask } from '../../types/neuralTrack';
 import { getTodayDateInput } from '../../lib/id';
 import { computeVentureTaskStats } from '../../lib/ventures';
+import { getEffortUrgencyMeta } from '../../lib/effortUrgency';
+import { computeClientProjectStats } from '../../lib/clients';
 
 const TAG_CLASS_MAP: Record<string, string> = {
   'Deep Focus': 'bg-primary-container text-on-primary-container',
@@ -49,6 +52,16 @@ export const FocusLockHeroCard: React.FC = () => {
     addPriorityTask,
     updatePriorityTask,
     deletePriorityTask,
+    toggleSubtask,
+    addSubtask,
+    toggleVentureTask,
+    addVentureTask,
+    toggleAssignment,
+    addAssignment,
+    toggleAcademicDeliverable,
+    toggleClientDeliverable,
+    toggleClientTask,
+    addClientTask,
     updateSettings,
     lockedProjectProgress,
   } = useWorkspace();
@@ -63,6 +76,7 @@ export const FocusLockHeroCard: React.FC = () => {
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('11:00');
   const [useTimeWindow, setUseTimeWindow] = useState(true);
+  const [inlineChecklistInput, setInlineChecklistInput] = useState('');
 
   const [showAddTask, setShowAddTask] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -76,11 +90,14 @@ export const FocusLockHeroCard: React.FC = () => {
 
   const selectableItems = useMemo(() => {
     if (focusCategory === 'Venture') {
-      return state.ventures.map((v) => ({
-        id: v.id,
-        title: v.name,
-        meta: v.estimatedTimeline || v.shortDescription || `${v.tasks.length} tasks`,
-      }));
+      return state.ventures.map((v) => {
+        const urgency = getEffortUrgencyMeta(v.effort);
+        return {
+          id: v.id,
+          title: v.name,
+          meta: `${urgency.effort} · ${v.tasks.filter((t) => t.completed).length}/${v.tasks.length} tasks`,
+        };
+      });
     }
     if (focusCategory === 'School') {
       const units = state.academicUnits.map((u) => ({
@@ -100,11 +117,14 @@ export const FocusLockHeroCard: React.FC = () => {
     if (focusCategory === 'Client') {
       return state.clientProjects
         .filter((c) => c.stage !== 'Delivered')
-        .map((c) => ({
-          id: c.id,
-          title: `${c.title} (${c.client})`,
-          meta: `${c.stage} · ${c.effortHours}h`,
-        }));
+        .map((c) => {
+          const urgency = getEffortUrgencyMeta(c.effort);
+          return {
+            id: c.id,
+            title: `${c.title} (${c.client})`,
+            meta: `${urgency.effort} · ${c.stage}`,
+          };
+        });
     }
     return state.priorityTasks
       .filter((t) => !t.completed)
@@ -122,29 +142,101 @@ export const FocusLockHeroCard: React.FC = () => {
     state.priorityTasks,
   ]);
 
+  const focusedVenture = useMemo(() => {
+    if (state.settings.primaryFocusCategory !== 'Venture' || !state.settings.primaryFocusEntityId) {
+      return null;
+    }
+    return state.ventures.find((v) => v.id === state.settings.primaryFocusEntityId) ?? null;
+  }, [state.settings.primaryFocusCategory, state.settings.primaryFocusEntityId, state.ventures]);
+
+  const focusedUnit = useMemo(() => {
+    if (state.settings.primaryFocusCategory !== 'School' || !state.settings.primaryFocusEntityId) {
+      return null;
+    }
+    return state.academicUnits.find((u) => u.id === state.settings.primaryFocusEntityId) ?? null;
+  }, [state.settings.primaryFocusCategory, state.settings.primaryFocusEntityId, state.academicUnits]);
+
+  const focusedDeliverable = useMemo(() => {
+    if (state.settings.primaryFocusCategory !== 'School' || !state.settings.primaryFocusEntityId) {
+      return null;
+    }
+    return (
+      state.academicDeliverables.find((d) => d.id === state.settings.primaryFocusEntityId) ?? null
+    );
+  }, [
+    state.settings.primaryFocusCategory,
+    state.settings.primaryFocusEntityId,
+    state.academicDeliverables,
+  ]);
+
+  const focusedPriorityTask = useMemo(() => {
+    if (state.settings.primaryFocusCategory !== 'Task') return null;
+    if (state.settings.primaryFocusEntityId) {
+      const byEntity = state.priorityTasks.find(
+        (t) => t.id === state.settings.primaryFocusEntityId
+      );
+      if (byEntity) return byEntity;
+    }
+    return null;
+  }, [state.settings.primaryFocusCategory, state.settings.primaryFocusEntityId, state.priorityTasks]);
+
+  const focusedClient = useMemo(() => {
+    if (state.settings.primaryFocusCategory !== 'Client' || !state.settings.primaryFocusEntityId) {
+      return null;
+    }
+    return state.clientProjects.find((c) => c.id === state.settings.primaryFocusEntityId) ?? null;
+  }, [
+    state.settings.primaryFocusCategory,
+    state.settings.primaryFocusEntityId,
+    state.clientProjects,
+  ]);
+
+  const relatedUnitDeliverables = useMemo(() => {
+    if (!focusedUnit) return [];
+    const codePrefix = focusedUnit.code.split(' · ')[0].trim().toLowerCase();
+    return state.academicDeliverables.filter((d) => {
+      const dCode = d.unitCode.split(' · ')[0].trim().toLowerCase();
+      return dCode === codePrefix || d.unitCode.toLowerCase() === focusedUnit.code.toLowerCase();
+    });
+  }, [focusedUnit, state.academicDeliverables]);
+
   const activePrimaryProgress = useMemo(() => {
-    const cat = state.settings.primaryFocusCategory;
-    const entityId = state.settings.primaryFocusEntityId;
-    if (cat === 'Venture' && entityId) {
-      const venture = state.ventures.find((v) => v.id === entityId);
-      if (venture) return computeVentureTaskStats(venture).pct;
+    if (focusedVenture) {
+      return computeVentureTaskStats(focusedVenture).pct;
     }
-    if (cat === 'Client' && entityId) {
-      const project = state.clientProjects.find((c) => c.id === entityId);
-      if (project && typeof project.progress === 'number') return project.progress;
+    if (focusedClient) {
+      return computeClientProjectStats(focusedClient).pct;
     }
-    if (cat === 'School' && entityId) {
-      const unit = state.academicUnits.find((u) => u.id === entityId);
-      if (unit) {
-        if (unit.assignments.length > 0) {
-          const done = unit.assignments.filter((a) => a.completed).length;
-          return Math.round((done / unit.assignments.length) * 100);
-        }
-        return Math.round(unit.gradePct);
+    if (focusedDeliverable) {
+      return focusedDeliverable.completed ? 100 : 0;
+    }
+    if (focusedUnit) {
+      const totalItems = focusedUnit.assignments.length + relatedUnitDeliverables.length;
+      if (totalItems > 0) {
+        const doneItems =
+          focusedUnit.assignments.filter((a) => a.completed).length +
+          relatedUnitDeliverables.filter((d) => d.completed).length;
+        return Math.round((doneItems / totalItems) * 100);
+      }
+      return Math.round(focusedUnit.gradePct);
+    }
+    if (focusedPriorityTask) {
+      if (focusedPriorityTask.completed) return 100;
+      if (focusedPriorityTask.subtasks.length > 0) {
+        const done = focusedPriorityTask.subtasks.filter((s) => s.completed).length;
+        return Math.round((done / focusedPriorityTask.subtasks.length) * 100);
       }
     }
     return lockedProjectProgress;
-  }, [state, lockedProjectProgress]);
+  }, [
+    focusedVenture,
+    focusedClient,
+    focusedDeliverable,
+    focusedUnit,
+    relatedUnitDeliverables,
+    focusedPriorityTask,
+    lockedProjectProgress,
+  ]);
 
   const openPicker = () => {
     setFocusCategory(state.settings.primaryFocusCategory || 'Task');
@@ -179,6 +271,12 @@ export const FocusLockHeroCard: React.FC = () => {
   const doneCount = state.priorityTasks.filter((t) => t.completed).length;
   const totalTasks = state.priorityTasks.length;
 
+  const focusedEffortMeta = focusedVenture
+    ? getEffortUrgencyMeta(focusedVenture.effort)
+    : focusedClient
+    ? getEffortUrgencyMeta(focusedClient.effort)
+    : null;
+
   return (
     <section aria-label="Primary Focus">
       <article
@@ -198,6 +296,13 @@ export const FocusLockHeroCard: React.FC = () => {
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-sm bg-surface-container-highest text-on-surface font-label text-label-sm whitespace-nowrap">
                 {state.settings.primaryFocusCategory || state.settings.lockedProjectDomain}
               </span>
+              {focusedEffortMeta && (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-sm font-mono text-mono-sm whitespace-nowrap ${focusedEffortMeta.urgencyBadgeClass}`}
+                >
+                  {focusedEffortMeta.effort} · {focusedEffortMeta.urgencyShort}
+                </span>
+              )}
               {state.settings.primaryFocusTime && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-warning-container/70 text-on-warning-container border border-warning/30 font-mono text-mono-sm whitespace-nowrap">
                   <Calendar className="w-3 h-3" />
@@ -435,6 +540,427 @@ export const FocusLockHeroCard: React.FC = () => {
             style={{ width: `${activePrimaryProgress}%` }}
           />
         </div>
+
+        {/* Inline Checklist for Promoted Venture / School Work / Client / Promoted Idea */}
+        {(focusedVenture ||
+          focusedUnit ||
+          focusedDeliverable ||
+          focusedClient ||
+          focusedPriorityTask) && (
+          <div className="bg-surface-container-low/90 border border-primary/35 rounded-md p-3.5 flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Trophy className="w-4 h-4 text-warning shrink-0" />
+                <span className="font-label text-label-sm text-primary uppercase tracking-wider">
+                  {focusedVenture
+                    ? `Focused Venture Tasks · ${focusedVenture.name}`
+                    : focusedUnit
+                    ? `Focused Course Checklist · ${focusedUnit.code}`
+                    : focusedDeliverable
+                    ? `Focused School Deliverable · ${focusedDeliverable.unitCode}`
+                    : focusedClient
+                    ? `Focused Client Project · ${focusedClient.title}`
+                    : `Focused Action Checklist · ${focusedPriorityTask?.title}`}
+                </span>
+              </div>
+              <span className="font-mono text-[11px] text-warning tabular-nums">
+                +1 Trophy Point per crossed task
+              </span>
+            </div>
+
+            {/* Venture Tasks inside Focus */}
+            {focusedVenture && (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  {focusedVenture.tasks.length === 0 ? (
+                    <span className="text-body-sm text-on-surface-variant">
+                      No tasks added to {focusedVenture.name} yet. Add one below to start earning Trophy Points.
+                    </span>
+                  ) : (
+                    focusedVenture.tasks.map((vt) => (
+                      <label
+                        key={vt.id}
+                        className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <input
+                            type="checkbox"
+                            checked={vt.completed}
+                            onChange={() => toggleVentureTask(focusedVenture.id, vt.id)}
+                            className="w-4 h-4 rounded-sm accent-success cursor-pointer shrink-0"
+                          />
+                          <span
+                            className={`text-body-sm truncate ${
+                              vt.completed
+                                ? 'line-through text-on-surface-variant'
+                                : 'text-on-surface'
+                            }`}
+                          >
+                            {vt.title}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-mono text-[11px] shrink-0 ${
+                            vt.completed ? 'text-success' : 'text-on-surface-variant'
+                          }`}
+                        >
+                          {vt.completed ? '+1 pt ✓' : '+1 pt'}
+                        </span>
+                      </label>
+                    ))
+                  )}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!inlineChecklistInput.trim()) return;
+                    addVentureTask(focusedVenture.id, inlineChecklistInput);
+                    setInlineChecklistInput('');
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={inlineChecklistInput}
+                    onChange={(e) => setInlineChecklistInput(e.target.value)}
+                    placeholder={`+ Add task to ${focusedVenture.name}...`}
+                    className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Add Task
+                  </button>
+                </form>
+              </>
+            )}
+
+            {/* School Unit Assignments + Matching Deliverables inside Focus */}
+            {focusedUnit && (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  {focusedUnit.assignments.map((asgn) => (
+                    <label
+                      key={asgn.id}
+                      className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={asgn.completed}
+                          onChange={() => toggleAssignment(focusedUnit.id, asgn.id)}
+                          className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+                        />
+                        <span
+                          className={`text-body-sm truncate ${
+                            asgn.completed
+                              ? 'line-through text-on-surface-variant'
+                              : 'text-on-surface'
+                          }`}
+                        >
+                          {asgn.title}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-mono text-[11px] shrink-0 ${
+                          asgn.completed ? 'text-success' : 'text-on-surface-variant'
+                        }`}
+                      >
+                        {asgn.completed ? '+1 pt ✓' : '+1 pt'}
+                      </span>
+                    </label>
+                  ))}
+                  {relatedUnitDeliverables.map((deliv) => (
+                    <label
+                      key={deliv.id}
+                      className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={deliv.completed}
+                          onChange={() => toggleAcademicDeliverable(deliv.id)}
+                          className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+                        />
+                        <span
+                          className={`text-body-sm truncate ${
+                            deliv.completed
+                              ? 'line-through text-on-surface-variant'
+                              : 'text-on-surface'
+                          }`}
+                        >
+                          [{deliv.type.toUpperCase()}] {deliv.title}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-mono text-[11px] shrink-0 ${
+                          deliv.completed ? 'text-success' : 'text-on-surface-variant'
+                        }`}
+                      >
+                        {deliv.completed ? '+1 pt ✓' : '+1 pt'}
+                      </span>
+                    </label>
+                  ))}
+                  {focusedUnit.assignments.length === 0 && relatedUnitDeliverables.length === 0 && (
+                    <span className="text-body-sm text-on-surface-variant">
+                      No coursework items yet for {focusedUnit.code}. Add one below.
+                    </span>
+                  )}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!inlineChecklistInput.trim()) return;
+                    addAssignment(focusedUnit.id, inlineChecklistInput);
+                    setInlineChecklistInput('');
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={inlineChecklistInput}
+                    onChange={(e) => setInlineChecklistInput(e.target.value)}
+                    placeholder={`+ Add deliverable to ${focusedUnit.code}...`}
+                    className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Add Task
+                  </button>
+                </form>
+              </>
+            )}
+
+            {/* Single Focused Academic Deliverable */}
+            {focusedDeliverable && (
+              <div className="flex flex-col gap-1.5">
+                <label className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <input
+                      type="checkbox"
+                      checked={focusedDeliverable.completed}
+                      onChange={() => toggleAcademicDeliverable(focusedDeliverable.id)}
+                      className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+                    />
+                    <span
+                      className={`text-body-sm truncate ${
+                        focusedDeliverable.completed
+                          ? 'line-through text-on-surface-variant'
+                          : 'text-on-surface'
+                      }`}
+                    >
+                      [{focusedDeliverable.type.toUpperCase()}] {focusedDeliverable.title}
+                      {focusedDeliverable.dueDate ? ` · Due ${focusedDeliverable.dueDate}` : ''}
+                    </span>
+                  </div>
+                  <span
+                    className={`font-mono text-[11px] shrink-0 ${
+                      focusedDeliverable.completed ? 'text-success' : 'text-on-surface-variant'
+                    }`}
+                  >
+                    {focusedDeliverable.completed ? '+1 pt ✓' : '+1 pt'}
+                  </span>
+                </label>
+              </div>
+            )}
+
+            {/* Focused Client Project Deliverables & Tasks inside Focus */}
+            {focusedClient && (
+              <>
+                {focusedClient.description && (
+                  <p className="text-body-sm text-on-surface-variant">
+                    {focusedClient.description}
+                  </p>
+                )}
+                <div className="flex flex-col gap-1.5">
+                  {(focusedClient.deliverables ?? []).map((deliv) => (
+                    <label
+                      key={deliv.id}
+                      className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-primary/25 hover:border-primary/50 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={deliv.completed}
+                          onChange={() => toggleClientDeliverable(focusedClient.id, deliv.id)}
+                          className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+                        />
+                        <span
+                          className={`text-body-sm truncate ${
+                            deliv.completed
+                              ? 'line-through text-on-surface-variant'
+                              : 'text-on-surface'
+                          }`}
+                        >
+                          [Deliverable] {deliv.title}
+                          {deliv.dueDate ? ` · Due ${deliv.dueDate}` : ''}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-mono text-[11px] shrink-0 ${
+                          deliv.completed ? 'text-success' : 'text-on-surface-variant'
+                        }`}
+                      >
+                        {deliv.completed ? '+1 pt ✓' : '+1 pt'}
+                      </span>
+                    </label>
+                  ))}
+                  {(focusedClient.tasks ?? []).map((ct) => (
+                    <label
+                      key={ct.id}
+                      className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={ct.completed}
+                          onChange={() => toggleClientTask(focusedClient.id, ct.id)}
+                          className="w-4 h-4 rounded-sm accent-success cursor-pointer shrink-0"
+                        />
+                        <span
+                          className={`text-body-sm truncate ${
+                            ct.completed
+                              ? 'line-through text-on-surface-variant'
+                              : 'text-on-surface'
+                          }`}
+                        >
+                          {ct.title}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-mono text-[11px] shrink-0 ${
+                          ct.completed ? 'text-success' : 'text-on-surface-variant'
+                        }`}
+                      >
+                        {ct.completed ? '+1 pt ✓' : '+1 pt'}
+                      </span>
+                    </label>
+                  ))}
+                  {(focusedClient.deliverables ?? []).length === 0 &&
+                    (focusedClient.tasks ?? []).length === 0 && (
+                      <span className="text-body-sm text-on-surface-variant">
+                        No deliverables or tasks yet for {focusedClient.title}. Add a task below.
+                      </span>
+                    )}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!inlineChecklistInput.trim()) return;
+                    addClientTask(focusedClient.id, inlineChecklistInput);
+                    setInlineChecklistInput('');
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={inlineChecklistInput}
+                    onChange={(e) => setInlineChecklistInput(e.target.value)}
+                    placeholder={`+ Add task to ${focusedClient.title}...`}
+                    className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Add Task
+                  </button>
+                </form>
+              </>
+            )}
+
+            {/* Focused Priority Task / Promoted Idea Checklist */}
+            {focusedPriorityTask && (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <label className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-primary/30 hover:border-primary/60 cursor-pointer">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={focusedPriorityTask.completed}
+                        onChange={() => togglePriorityTask(focusedPriorityTask.id)}
+                        className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+                      />
+                      <span
+                        className={`text-body-sm font-title truncate ${
+                          focusedPriorityTask.completed
+                            ? 'line-through text-on-surface-variant'
+                            : 'text-on-surface'
+                        }`}
+                      >
+                        Complete: {focusedPriorityTask.title}
+                      </span>
+                    </div>
+                    <span
+                      className={`font-mono text-[11px] shrink-0 ${
+                        focusedPriorityTask.completed ? 'text-success' : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {focusedPriorityTask.completed ? '+1 pt ✓' : '+1 pt'}
+                    </span>
+                  </label>
+                  {focusedPriorityTask.subtasks.map((sub) => (
+                    <label
+                      key={sub.id}
+                      className="flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={sub.completed}
+                          onChange={() => toggleSubtask(focusedPriorityTask.id, sub.id)}
+                          className="w-4 h-4 rounded-sm accent-success cursor-pointer shrink-0"
+                        />
+                        <span
+                          className={`text-body-sm truncate ${
+                            sub.completed
+                              ? 'line-through text-on-surface-variant'
+                              : 'text-on-surface'
+                          }`}
+                        >
+                          {sub.title}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-mono text-[11px] shrink-0 ${
+                          sub.completed ? 'text-success' : 'text-on-surface-variant'
+                        }`}
+                      >
+                        {sub.completed ? '+1 pt ✓' : '+1 pt'}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!inlineChecklistInput.trim()) return;
+                    addSubtask(focusedPriorityTask.id, inlineChecklistInput);
+                    setInlineChecklistInput('');
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={inlineChecklistInput}
+                    onChange={(e) => setInlineChecklistInput(e.target.value)}
+                    placeholder="+ Add checklist step..."
+                    className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Add Step
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Top Non-Negotiable Priority Tasks */}
         <div className="flex flex-col gap-2">

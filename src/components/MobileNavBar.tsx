@@ -77,7 +77,7 @@ export const MobileNavBar: React.FC = () => {
     },
     {
       id: 'waitlist',
-      label: 'Idea Waitlist',
+      label: 'Idea/Project Waitlist',
       meta: `${state.parkedIdeaCount} parked`,
       icon: Lightbulb,
     },

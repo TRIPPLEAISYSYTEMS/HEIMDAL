@@ -54,9 +54,9 @@ const CAPTURE_TARGET_META: {
   },
   {
     id: 'waitlist',
-    label: 'Waitlist Idea',
+    label: 'Waitlist Idea / Project',
     route: 'waitlist',
-    placeholder: 'Park raw idea without breaking focus...',
+    placeholder: 'Park raw idea or project without breaking focus...',
   },
   {
     id: 'school-cat',

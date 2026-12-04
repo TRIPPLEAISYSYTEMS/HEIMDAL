@@ -33,6 +33,52 @@ export interface DomainStat {
   pct: number;
 }
 
+export interface TrophyPointsBreakdown {
+  totalPoints: number;
+  ventureTaskPoints: number;
+  schoolTaskPoints: number;
+  focusTaskPoints: number;
+  clientTaskPoints: number;
+}
+
+export function computeTrophyPoints(state: WorkspaceState): TrophyPointsBreakdown {
+  const ventureTaskPoints = state.ventures.reduce(
+    (sum, v) => sum + v.tasks.filter((t) => t.completed).length,
+    0
+  );
+
+  const unitAssignmentPoints = state.academicUnits.reduce(
+    (sum, u) => sum + u.assignments.filter((a) => a.completed).length,
+    0
+  );
+  const deliverablePoints = state.academicDeliverables.filter((d) => d.completed).length;
+  const studyBlockPoints = state.studyBlocks.filter((b) => b.completed).length;
+  const schoolTaskPoints = unitAssignmentPoints + deliverablePoints + studyBlockPoints;
+
+  const priorityDonePoints = state.priorityTasks.filter((t) => t.completed).length;
+  const prioritySubtaskPoints = state.priorityTasks.reduce(
+    (sum, t) => sum + t.subtasks.filter((s) => s.completed).length,
+    0
+  );
+  const focusTaskPoints = priorityDonePoints + prioritySubtaskPoints;
+
+  const clientTaskPoints = state.clientProjects.reduce(
+    (sum, c) =>
+      sum +
+      (c.tasks ?? []).filter((t) => t.completed).length +
+      (c.deliverables ?? []).filter((d) => d.completed).length,
+    0
+  );
+
+  return {
+    totalPoints: ventureTaskPoints + schoolTaskPoints + focusTaskPoints + clientTaskPoints,
+    ventureTaskPoints,
+    schoolTaskPoints,
+    focusTaskPoints,
+    clientTaskPoints,
+  };
+}
+
 export function computeAchievements(
   state: WorkspaceState,
   longestVentureDaysActive: number
@@ -70,7 +116,76 @@ export function computeAchievements(
   const totalHabitWins = state.habits.reduce((sum, h) => sum + h.winsCount, 0);
   const totalCravingsBeaten = state.habits.reduce((sum, h) => sum + h.cravingsResisted, 0);
 
+  const ventureCompletionTrophies: AchievementBadge[] = state.ventures.map((v) => {
+    const done = v.tasks.filter((t) => t.completed).length;
+    const total = v.tasks.length;
+    const unlocked = total > 0 && done === total;
+    return {
+      id: `ach-venture-${v.id}`,
+      title: `${v.name} Trophy`,
+      subtitle:
+        total === 0
+          ? 'Add tasks inside this venture to unlock'
+          : `${done} / ${total} Venture Tasks Crossed Off`,
+      domain: 'Ventures',
+      rarity: total >= 3 ? 'Legendary' : 'Epic',
+      unlocked,
+      progressCurrent: done,
+      progressTarget: Math.max(1, total),
+      progressLabel: `${done} / ${total} tasks`,
+      earnedDate: unlocked ? 'All Tasks Complete' : 'In Progress',
+      criteria: `Complete every checklist task for "${v.name}".`,
+      metricHighlight: `+${done} trophy ${done === 1 ? 'point' : 'points'} earned from ${v.name}`,
+      iconKey: 'trophy',
+    };
+  });
+
+  const milestoneEntries = state.workHistory.filter(
+    (entry) => !entry.title.startsWith('Completed Venture: ')
+  );
+  const milestoneTrophies: AchievementBadge[] = milestoneEntries
+    .slice(0, 8)
+    .map((entry) => ({
+      id: `ach-milestone-${entry.id}`,
+      title: entry.title,
+      subtitle: `${entry.domain} Milestone · ${entry.impact}`,
+      domain: entry.domain,
+      rarity:
+        entry.tier === 'legendary'
+          ? 'Legendary'
+          : entry.tier === 'epic'
+          ? 'Epic'
+          : 'Rare',
+      unlocked: true,
+      progressCurrent: 1,
+      progressTarget: 1,
+      progressLabel: '1 / 1 milestone',
+      earnedDate: entry.date || 'Reached',
+      criteria: entry.detail || 'Milestone reached and verified in Heimdal.',
+      metricHighlight: entry.impact || 'Milestone Verified',
+      iconKey: entry.domain === 'Ventures' ? 'rocket' : 'trophy',
+    }));
+
+  const milestoneTotalCount = state.workHistory.length + state.shippedReleases.length;
+
   return [
+    ...ventureCompletionTrophies,
+    ...milestoneTrophies,
+    {
+      id: 'ach-milestone-first',
+      title: 'Milestone Trailblazer',
+      subtitle: `${milestoneTotalCount} Milestone${milestoneTotalCount === 1 ? '' : 's'} Reached`,
+      domain: 'Focus',
+      rarity: 'Epic',
+      unlocked: milestoneTotalCount >= 1,
+      progressCurrent: Math.min(1, milestoneTotalCount),
+      progressTarget: 1,
+      progressLabel: `${Math.min(1, milestoneTotalCount)} / 1 milestone`,
+      earnedDate: milestoneTotalCount >= 1 ? 'Unlocked' : 'In Progress',
+      criteria: 'Reach and log your first shipped milestone or completed venture.',
+      metricHighlight: `${state.workHistory.length} wins logged · ${state.shippedReleases.length} releases shipped`,
+      iconKey: 'trophy',
+    },
     {
       id: 'ach-habit-mastery',
       title: 'Habit Discipline',
@@ -200,7 +315,7 @@ export function computeAchievements(
       progressTarget: 1,
       progressLabel: `${promotedIdeasCount} / 1 promoted`,
       earnedDate: promotedIdeasCount > 0 ? 'Unlocked' : 'In Progress',
-      criteria: 'Promote a validated Quick Win from the Idea Waitlist into Focus Slot.',
+      criteria: 'Promote a validated Quick Win from the Idea/Project Waitlist into Focus Slot.',
       metricHighlight:
         promotedIdeasCount > 0
           ? `${promotedIdeasCount} high-impact idea promoted`

@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import {
   buildHeatmapCells,
   buildMonthLabels,
   computeAdherencePct,
 } from '../../lib/dashboardMetrics';
+import { compareByEffortUrgency, getEffortUrgencyMeta } from '../../lib/effortUrgency';
 
 function cellClass(level: number): string {
   if (level === 0) return 'bg-surface-container-highest';
@@ -27,11 +28,20 @@ export const AnalyticsWaitlistRow: React.FC = () => {
   const burnDownRemainingRatio =
     totalTasks > 0 ? Math.max(0, (totalTasks - doneCount) / totalTasks) : 1;
   const burnDownEndY = Math.round(70 - burnDownRemainingRatio * 62);
-  const topIdeas = state.waitlistIdeas.slice(0, 3);
+  const topIdeas = useMemo(
+    () =>
+      [...state.waitlistIdeas]
+        .sort(
+          (a, b) =>
+            compareByEffortUrgency(a.effort, b.effort) || b.roiScore - a.roiScore
+        )
+        .slice(0, 3),
+    [state.waitlistIdeas]
+  );
 
   return (
     <section
-      aria-label="Analytics and Idea Waitlist"
+      aria-label="Analytics and Idea/Project Waitlist"
       className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch"
     >
       {/* Left: Analytics & Consistency */}
@@ -150,16 +160,16 @@ export const AnalyticsWaitlistRow: React.FC = () => {
         </div>
       </article>
 
-      {/* Right: Idea Waitlist Incubator */}
+      {/* Right: Idea/Project Waitlist Incubator */}
       <article className="h-full bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-4">
         <div className="flex flex-col gap-3">
           <header className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <h2 className="font-headline text-headline-md text-on-surface truncate">
-                Idea Waitlist Incubator
+                Idea/Project Waitlist Incubator
               </h2>
               <p className="text-body-sm text-on-surface-variant">
-                Parked ideas ranked by Impact vs. Effort
+                Parked ideas &amp; projects ranked by Effort &amp; Urgency
               </p>
             </div>
             <button
@@ -175,63 +185,65 @@ export const AnalyticsWaitlistRow: React.FC = () => {
             {topIdeas.length === 0 ? (
               <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-5 text-center flex flex-col items-center gap-2">
                 <span className="text-body-sm text-on-surface-variant">
-                  No ideas parked yet. Use Command Palette (Ctrl+K) or open Waitlist to park ideas without breaking focus.
+                  No ideas or projects parked yet. Use Command Palette (Ctrl+K) or open Idea/Project Waitlist to park items without breaking focus.
                 </span>
                 <button
                   type="button"
                   onClick={() => setActiveRoute('waitlist')}
                   className="px-3 py-1.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
                 >
-                  Open Idea Waitlist →
+                  Open Idea/Project Waitlist →
                 </button>
               </div>
             ) : (
-              topIdeas.map((idea, idx) => (
-                <div
-                  key={idea.id}
-                  className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
-                >
-                  <span className="font-title text-title-sm text-on-surface">{idea.title}</span>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`px-2 py-0.5 rounded-sm font-label text-label-sm whitespace-nowrap ${
-                          idea.impact === 'High Impact'
-                            ? 'bg-success-container text-on-success-container'
-                            : 'bg-surface-container-highest text-on-surface-variant'
+              topIdeas.map((idea, idx) => {
+                const urgencyMeta = getEffortUrgencyMeta(idea.effort);
+                return (
+                  <div
+                    key={idea.id}
+                    className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
+                  >
+                    <span className="font-title text-title-sm text-on-surface">{idea.title}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-sm font-label text-label-sm whitespace-nowrap ${
+                            idea.impact === 'High Impact'
+                              ? 'bg-success-container text-on-success-container'
+                              : 'bg-surface-container-highest text-on-surface-variant'
+                          }`}
+                        >
+                          {idea.impact}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-sm font-label text-label-sm whitespace-nowrap ${urgencyMeta.effortBadgeClass}`}
+                        >
+                          {urgencyMeta.effort}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-sm font-mono text-[11px] whitespace-nowrap ${urgencyMeta.urgencyBadgeClass}`}
+                        >
+                          {urgencyMeta.urgencyShort}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={idea.promoted}
+                        onClick={() => promoteIdeaToFocusSlot(idea.id)}
+                        className={`shrink-0 px-2.5 py-1 rounded font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                          idea.promoted
+                            ? 'bg-success-container text-on-success-container cursor-default'
+                            : idx === 0
+                            ? 'bg-primary text-on-primary hover:bg-on-primary-container'
+                            : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
                         }`}
                       >
-                        {idea.impact}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-sm font-label text-label-sm whitespace-nowrap ${
-                          idea.effort === 'Low Effort'
-                            ? 'bg-primary-container text-on-primary-container'
-                            : idea.effort === 'High Effort'
-                            ? 'bg-warning-container text-on-warning-container'
-                            : 'bg-surface-container-highest text-on-surface-variant'
-                        }`}
-                      >
-                        {idea.effort}
-                      </span>
+                        {idea.promoted ? 'Promoted ✓' : 'Promote to Focus Slot'}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      disabled={idea.promoted}
-                      onClick={() => promoteIdeaToFocusSlot(idea.id)}
-                      className={`shrink-0 px-2.5 py-1 rounded font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
-                        idea.promoted
-                          ? 'bg-success-container text-on-success-container cursor-default'
-                          : idx === 0
-                          ? 'bg-primary text-on-primary hover:bg-on-primary-container'
-                          : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
-                      }`}
-                    >
-                      {idea.promoted ? 'Promoted ✓' : 'Promote to Focus Slot'}
-                    </button>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
