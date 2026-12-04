@@ -30,6 +30,16 @@ import { INITIAL_WORKSPACE_STATE } from '../data/initialState';
 import { getTodayDateInput } from './id';
 import { normalizeEffortTier } from './effortUrgency';
 
+import {
+  AGENT_PROVIDERS,
+  AGENT_VOICE_OPTIONS,
+  DEFAULT_AGENT_SETTINGS,
+  type AgentProviderId,
+  type AgentReasoningDepth,
+  type AgentSettings,
+  type AgentVoiceName,
+} from './agentProviders';
+
 const VALID_ROUTES: readonly DomainRoute[] = [
   'command-center',
   'school',
@@ -39,7 +49,12 @@ const VALID_ROUTES: readonly DomainRoute[] = [
   'waitlist',
   'history',
   'calendar-tasks',
+  'agent',
 ];
+
+const VALID_AGENT_PROVIDERS = AGENT_PROVIDERS.map((p) => p.id) as readonly AgentProviderId[];
+const VALID_AGENT_VOICES = AGENT_VOICE_OPTIONS.map((v) => v.id) as readonly AgentVoiceName[];
+const VALID_REASONING_DEPTHS: readonly AgentReasoningDepth[] = ['fast', 'balanced', 'deep'];
 
 const VALID_TASK_TAGS: readonly PriorityTask['tag'][] = [
   'Deep Focus',
@@ -148,6 +163,26 @@ export function safeHttpUrl(val: unknown, maxLen = 512): string {
   }
 }
 
+function sanitizeAgentSettings(raw: unknown): AgentSettings {
+  const base = DEFAULT_AGENT_SETTINGS;
+  const src = isPlainRecord(raw) ? raw : {};
+  const provider = asEnum(src.provider, VALID_AGENT_PROVIDERS, base.provider);
+  const providerDef = AGENT_PROVIDERS.find((p) => p.id === provider) ?? AGENT_PROVIDERS[0];
+  const rawModel = clampStr(src.model, providerDef.models[0].id, 160).trim();
+  const model = providerDef.models.some((m) => m.id === rawModel)
+    ? rawModel
+    : providerDef.models[0].id;
+  return {
+    provider,
+    model,
+    agentName: clampStr(src.agentName, base.agentName, 80) || base.agentName,
+    customContext: clampStr(src.customContext, base.customContext, 4000),
+    standingInstructions: clampStr(src.standingInstructions, base.standingInstructions, 4000),
+    voiceName: asEnum(src.voiceName, VALID_AGENT_VOICES, base.voiceName),
+    reasoningDepth: asEnum(src.reasoningDepth, VALID_REASONING_DEPTHS, base.reasoningDepth),
+  };
+}
+
 export function sanitizeSettings(raw: unknown): WorkspaceSettings {
   const base = INITIAL_WORKSPACE_STATE.settings;
   const src = isPlainRecord(raw) ? raw : {};
@@ -166,6 +201,7 @@ export function sanitizeSettings(raw: unknown): WorkspaceSettings {
     daysRemaining: clampInt(src.daysRemaining, base.daysRemaining, 0, 3650),
     dailyStudyFloorMins: clampInt(src.dailyStudyFloorMins, base.dailyStudyFloorMins, 0, 1440),
     avgCycleTime: clampStr(src.avgCycleTime, base.avgCycleTime, 60),
+    agent: sanitizeAgentSettings(src.agent),
   };
 }
 

@@ -104,6 +104,15 @@ export function buildPaletteItems(
       route: 'calendar-tasks',
       keywords: 'google calendar tasks alarms reminders sync',
     },
+    {
+      id: 'route-agent',
+      kind: 'route',
+      title: 'AI Agent & Live Voice',
+      subtitle: 'Autonomous platform agent, meeting-notes intake & voice commands',
+      badge: 'View',
+      route: 'agent',
+      keywords: 'ai agent voice gemini live nvidia qwen meeting notes automation',
+    },
   ];
 
   const actions: PaletteCommandItem[] = [

@@ -1,9 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, X, RotateCcw, Check, AlertTriangle } from 'lucide-react';
+import { Settings, X, RotateCcw, Check, AlertTriangle, Bot, KeyRound } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 
 import { PrimaryFocusCategory } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
+import {
+  AGENT_PROVIDERS,
+  AGENT_VOICE_OPTIONS,
+  DEFAULT_AGENT_SETTINGS,
+  getProviderDefinition,
+  type AgentProviderId,
+  type AgentProviderStatus,
+  type AgentReasoningDepth,
+  type AgentVoiceName,
+} from '../lib/agentProviders';
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -30,6 +40,18 @@ export const SettingsModal: React.FC = () => {
   const [gymRunStreakDays, setGymRunStreakDays] = useState(state.gymRunStreakDays);
   const [academicsStreakDays, setAcademicsStreakDays] = useState(state.academicsStreakDays);
 
+  const initialAgent = state.settings.agent ?? DEFAULT_AGENT_SETTINGS;
+  const [agentProvider, setAgentProvider] = useState<AgentProviderId>(initialAgent.provider);
+  const [agentModel, setAgentModel] = useState<string>(initialAgent.model);
+  const [agentName, setAgentName] = useState<string>(initialAgent.agentName);
+  const [agentVoice, setAgentVoice] = useState<AgentVoiceName>(initialAgent.voiceName);
+  const [agentDepth, setAgentDepth] = useState<AgentReasoningDepth>(initialAgent.reasoningDepth);
+  const [agentContext, setAgentContext] = useState<string>(initialAgent.customContext);
+  const [agentInstructions, setAgentInstructions] = useState<string>(
+    initialAgent.standingInstructions
+  );
+  const [providerStatuses, setProviderStatuses] = useState<AgentProviderStatus[]>([]);
+
   const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
@@ -44,7 +66,22 @@ export const SettingsModal: React.FC = () => {
     setAvgCycleTime(state.settings.avgCycleTime);
     setGymRunStreakDays(state.gymRunStreakDays);
     setAcademicsStreakDays(state.academicsStreakDays);
+    const ag = state.settings.agent ?? DEFAULT_AGENT_SETTINGS;
+    setAgentProvider(ag.provider);
+    setAgentModel(ag.model);
+    setAgentName(ag.agentName);
+    setAgentVoice(ag.voiceName);
+    setAgentDepth(ag.reasoningDepth);
+    setAgentContext(ag.customContext);
+    setAgentInstructions(ag.standingInstructions);
     setConfirmReset(false);
+
+    fetch('/api/agent/providers')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { providers?: AgentProviderStatus[] } | null) => {
+        if (data?.providers) setProviderStatuses(data.providers);
+      })
+      .catch(() => {});
   }, [state.settingsOpen, state.settings, state.gymRunStreakDays, state.academicsStreakDays]);
 
   useEffect(() => {
@@ -60,6 +97,15 @@ export const SettingsModal: React.FC = () => {
 
   if (!state.settingsOpen) return null;
 
+  const selectedProviderDef = getProviderDefinition(agentProvider);
+  const selectedProviderStatus = providerStatuses.find((p) => p.id === agentProvider);
+
+  const handleProviderChange = (nextProvider: AgentProviderId) => {
+    setAgentProvider(nextProvider);
+    const def = getProviderDefinition(nextProvider);
+    setAgentModel(def.models[0]?.id ?? '');
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     updateSettings({
@@ -72,6 +118,16 @@ export const SettingsModal: React.FC = () => {
       daysRemaining: Math.max(0, Number(daysRemaining) || 0),
       dailyStudyFloorMins: Math.max(10, Number(dailyStudyFloorMins) || 90),
       avgCycleTime: avgCycleTime.trim() || '—',
+      agent: {
+        provider: agentProvider,
+        model: agentModel || selectedProviderDef.models[0].id,
+        agentName: agentName.trim() || DEFAULT_AGENT_SETTINGS.agentName,
+        customContext: agentContext.trim(),
+        standingInstructions:
+          agentInstructions.trim() || DEFAULT_AGENT_SETTINGS.standingInstructions,
+        voiceName: agentVoice,
+        reasoningDepth: agentDepth,
+      },
     });
     updateStreaks({
       gymRunStreakDays: Math.max(0, Number(gymRunStreakDays) || 0),
@@ -257,6 +313,175 @@ export const SettingsModal: React.FC = () => {
                 />
               </label>
             </div>
+          </section>
+
+          {/* AI Agent, 12 Providers & Context */}
+          <section className="flex flex-col gap-3 pt-3 border-t border-outline-variant">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bot className="w-4 h-4 text-primary" />
+                <h3 className="font-label text-label-sm text-primary uppercase tracking-wider">
+                  AI Agent, 12 Providers &amp; Context
+                </h3>
+              </div>
+              <span className="font-mono text-mono-sm text-on-surface-variant">
+                {AGENT_PROVIDERS.length} providers available
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="text-body-sm text-on-surface-variant">Active AI Provider</span>
+                <select
+                  value={agentProvider}
+                  onChange={(e) => handleProviderChange(e.target.value as AgentProviderId)}
+                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                >
+                  {AGENT_PROVIDERS.map((p) => {
+                    const st = providerStatuses.find((s) => s.id === p.id);
+                    const tag = st ? (st.configured ? ' [Key Ready]' : ' [Missing Secret]') : '';
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {tag}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="text-body-sm text-on-surface-variant">Model</span>
+                <select
+                  value={agentModel}
+                  onChange={(e) => setAgentModel(e.target.value)}
+                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                >
+                  {selectedProviderDef.models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label} ({m.tierHint})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {/* Server-side Secret Status Info (no browser API key input fields) */}
+            <div className="rounded bg-surface-container-low border border-outline-variant px-3 py-2.5 flex flex-col gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-body-sm text-on-surface">
+                  <KeyRound className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span>
+                    Server Secret:{' '}
+                    <code className="font-mono text-primary">{selectedProviderDef.envVar}</code>
+                  </span>
+                </span>
+                <span
+                  className={`font-mono text-mono-sm ${
+                    selectedProviderStatus?.configured ? 'text-success' : 'text-warning'
+                  }`}
+                >
+                  {selectedProviderStatus
+                    ? selectedProviderStatus.configured
+                      ? 'Configured on Server'
+                      : 'Not Configured Yet'
+                    : 'Server Check Pending'}
+                </span>
+              </div>
+              <p className="text-[11px] text-on-surface-variant leading-relaxed">
+                {selectedProviderDef.description} To plug in or switch keys safely, set{' '}
+                <code className="font-mono text-on-surface">{selectedProviderDef.envVar}</code> in{' '}
+                <strong>AI Studio Settings &gt; Secrets</strong> (or server{' '}
+                <code className="font-mono">.env</code>). Keys stay server-side and are never stored in the browser.
+              </p>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {AGENT_PROVIDERS.map((p) => {
+                  const st = providerStatuses.find((s) => s.id === p.id);
+                  const active = p.id === agentProvider;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleProviderChange(p.id)}
+                      className={`px-2 py-0.5 rounded-sm border font-mono text-[11px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-primary-container border-primary text-primary'
+                          : st?.configured
+                          ? 'bg-success-container/35 border-success/40 text-on-success-container hover:border-primary/50'
+                          : 'bg-surface-container border-outline-variant text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {p.name.split(' ')[0]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="text-body-sm text-on-surface-variant">Agent Name</span>
+                <input
+                  type="text"
+                  value={agentName}
+                  onChange={(e) => setAgentName(e.target.value)}
+                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="text-body-sm text-on-surface-variant">Reasoning Depth</span>
+                <select
+                  value={agentDepth}
+                  onChange={(e) => setAgentDepth(e.target.value as AgentReasoningDepth)}
+                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                >
+                  <option value="fast">Fast</option>
+                  <option value="balanced">Balanced</option>
+                  <option value="deep">Deep</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="text-body-sm text-on-surface-variant">Live Voice (Gemini)</span>
+                <select
+                  value={agentVoice}
+                  onChange={(e) => setAgentVoice(e.target.value as AgentVoiceName)}
+                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                >
+                  {AGENT_VOICE_OPTIONS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label} ({v.character})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <label className="flex flex-col gap-1 min-w-0">
+              <span className="text-body-sm text-on-surface-variant">
+                Workspace Context (who you are, clients, semester goals, priorities)
+              </span>
+              <textarea
+                rows={2}
+                value={agentContext}
+                onChange={(e) => setAgentContext(e.target.value)}
+                placeholder="e.g. Final-year CS student running two freelance retainers and building Heimdal..."
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-y"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 min-w-0">
+              <span className="text-body-sm text-on-surface-variant">
+                Standing Instructions (how the agent should act on commands &amp; meeting notes)
+              </span>
+              <textarea
+                rows={2}
+                value={agentInstructions}
+                onChange={(e) => setAgentInstructions(e.target.value)}
+                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-y"
+              />
+            </label>
           </section>
 
           <PWAInstallButton variant="card" />

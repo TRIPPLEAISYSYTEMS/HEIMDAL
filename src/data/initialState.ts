@@ -1,4 +1,5 @@
 import { WorkspaceState } from '../types/neuralTrack';
+import { DEFAULT_AGENT_SETTINGS } from '../lib/agentProviders';
 
 const DEFAULT_TRAINING_DAYS: WorkspaceState['trainingDays'] = [
   {
@@ -84,6 +85,7 @@ export function createInitialWorkspaceState(): WorkspaceState {
       daysRemaining: 0,
       dailyStudyFloorMins: 90,
       avgCycleTime: '—',
+      agent: { ...DEFAULT_AGENT_SETTINGS },
     },
     priorityTasks: [],
     academicUnits: [],

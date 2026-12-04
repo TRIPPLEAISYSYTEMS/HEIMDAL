@@ -72,8 +72,9 @@ export interface PromoteFocusInput {
   timeWindow?: string;
 }
 
-interface WorkspaceContextValue {
+export interface WorkspaceContextValue {
   state: WorkspaceState;
+  getLatestState: () => WorkspaceState;
   setActiveRoute: (route: DomainRoute) => void;
   toggleFocusLock: () => void;
   toggleDrawer: () => void;
@@ -89,7 +90,7 @@ interface WorkspaceContextValue {
   // Tasks & Context Drawer
   selectTask: (taskId: string) => void;
   togglePriorityTask: (taskId: string) => void;
-  addPriorityTask: (title: string, tag: PriorityTask['tag'], duration: string) => void;
+  addPriorityTask: (title: string, tag: PriorityTask['tag'], duration: string) => string;
   updatePriorityTask: (taskId: string, partial: Partial<PriorityTask>) => void;
   deletePriorityTask: (taskId: string) => void;
   deferTaskToWaitlist: (taskId: string) => void;
@@ -103,7 +104,7 @@ interface WorkspaceContextValue {
   cycleReminderState: (taskId: string, reminderId: string) => void;
   updateScratchpad: (taskId: string, text: string) => void;
   // School / Academic Units
-  addAcademicUnit: (unit: Omit<AcademicUnit, 'id' | 'assignments'>) => void;
+  addAcademicUnit: (unit: Omit<AcademicUnit, 'id' | 'assignments'>) => string;
   updateAcademicUnit: (unitId: string, partial: Partial<AcademicUnit>) => void;
   deleteAcademicUnit: (unitId: string) => void;
   toggleAssignment: (unitId: string, assignmentId: string) => void;
@@ -118,7 +119,7 @@ interface WorkspaceContextValue {
   updateStudyBlock: (blockId: string, partial: Partial<StudyBlock>) => void;
   deleteStudyBlock: (blockId: string) => void;
   // Ventures
-  addVenture: (venture: Omit<VentureProduct, 'id'>) => void;
+  addVenture: (venture: Omit<VentureProduct, 'id'>) => string;
   updateVenture: (ventureId: string, partial: Partial<VentureProduct>) => void;
   deleteVenture: (ventureId: string) => void;
   addVentureTask: (ventureId: string, title: string) => void;
@@ -128,7 +129,7 @@ interface WorkspaceContextValue {
   updateRelease: (releaseId: string, partial: Partial<ShippedRelease>) => void;
   deleteRelease: (releaseId: string) => void;
   // Clients
-  addClientProject: (project: Omit<ClientProject, 'id'>) => void;
+  addClientProject: (project: Omit<ClientProject, 'id'>) => string;
   updateClientProject: (projectId: string, partial: Partial<ClientProject>) => void;
   deleteClientProject: (projectId: string) => void;
   advanceClientProject: (projectId: string) => void;
@@ -186,7 +187,7 @@ interface WorkspaceContextValue {
     quadrant?: WaitlistIdea['quadrant'],
     statusBadge?: string,
     tasks?: SubtaskItem[]
-  ) => void;
+  ) => string;
   updateWaitlistIdea: (ideaId: string, partial: Partial<WaitlistIdea>) => void;
   deleteWaitlistIdea: (ideaId: string) => void;
   // Supporting Documents, Media & Links across Ventures, Waitlist, Clients, School Units
@@ -262,6 +263,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     stateRef,
     pushToast,
   });
+
+  const getLatestState = useCallback(() => stateRef.current, []);
 
   const setActiveRoute = useCallback((route: DomainRoute) => {
     setState((prev) => ({ ...prev, activeRoute: route }));
@@ -344,11 +347,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const addPriorityTask = useCallback(
-    (title: string, tag: PriorityTask['tag'], duration: string) => {
+    (title: string, tag: PriorityTask['tag'], duration: string): string => {
       const trimmed = title.trim();
-      if (!trimmed) return;
+      if (!trimmed) return '';
+      const id = createId('task');
       const newTask: PriorityTask = {
-        id: createId('task'),
+        id,
         title: trimmed,
         tag,
         duration: duration.trim() || '30m',
@@ -368,6 +372,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         selectedTaskId: newTask.id,
       }));
       pushToast(`Added priority task: "${trimmed}"`, 'primary');
+      return id;
     },
     [pushToast]
   );
@@ -575,20 +580,22 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Academic Units CRUD
   const addAcademicUnit = useCallback(
-    (unit: Omit<AcademicUnit, 'id' | 'assignments'>) => {
+    (unit: Omit<AcademicUnit, 'id' | 'assignments'>): string => {
+      const id = createId('unit');
       setState((prev) => ({
         ...prev,
         academicUnits: [
           ...prev.academicUnits,
           {
             ...unit,
-            id: createId('unit'),
+            id,
             assignments: [],
             attachments: unit.attachments ?? [],
           },
         ],
       }));
       pushToast(`Added course unit: ${unit.title}`, 'success');
+      return id;
     },
     [pushToast]
   );
@@ -825,14 +832,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Ventures CRUD
   const addVenture = useCallback(
-    (venture: Omit<VentureProduct, 'id'>) => {
+    (venture: Omit<VentureProduct, 'id'>): string => {
+      const id = createId('v');
       setState((prev) => ({
         ...prev,
         ventures: [
           ...prev.ventures,
           {
             ...venture,
-            id: createId('v'),
+            id,
             startedAt: venture.startedAt || getTodayDateInput(),
             tasks: venture.tasks ?? [],
             attachments: venture.attachments ?? [],
@@ -840,6 +848,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ],
       }));
       pushToast(`Added venture: ${venture.name}`, 'success');
+      return id;
     },
     [pushToast]
   );
@@ -1019,14 +1028,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Client Pipeline & Scope CRUD
   const addClientProject = useCallback(
-    (project: Omit<ClientProject, 'id'>) => {
+    (project: Omit<ClientProject, 'id'>): string => {
+      const id = createId('cp');
       setState((prev) => ({
         ...prev,
         clientProjects: [
           ...prev.clientProjects,
           {
             ...project,
-            id: createId('cp'),
+            id,
             deliverables: project.deliverables ?? [],
             tasks: project.tasks ?? [],
             attachments: project.attachments ?? [],
@@ -1034,6 +1044,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ],
       }));
       pushToast(`Added project: ${project.title}`, 'success');
+      return id;
     },
     [pushToast]
   );
@@ -1685,9 +1696,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       quadrant?: WaitlistIdea['quadrant'],
       statusBadge?: string,
       tasks?: SubtaskItem[]
-    ) => {
+    ): string => {
       const trimmed = title.trim();
-      if (!trimmed) return;
+      if (!trimmed) return '';
+      const id = createId('idea');
       const normalizedEffort = normalizeEffortTier(effort);
       const roi =
         impact === 'High Impact' && normalizedEffort === 'Low Effort'
@@ -1699,7 +1711,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         quadrant ??
         (impact === 'High Impact' && normalizedEffort === 'Low Effort' ? 'quick-win' : 'queue');
       const newIdea: WaitlistIdea = {
-        id: createId('idea'),
+        id,
         title: trimmed,
         domain,
         summary: `${domain} · ${normalizedEffort}`,
@@ -1721,6 +1733,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         };
       });
       pushToast(`Parked to Idea/Project Waitlist: "${trimmed}"`, 'primary');
+      return id;
     },
     [pushToast]
   );
@@ -2017,6 +2030,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       state,
+      getLatestState,
       setActiveRoute,
       toggleFocusLock,
       toggleDrawer,
@@ -2120,6 +2134,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }),
     [
       state,
+      getLatestState,
       setActiveRoute,
       toggleFocusLock,
       toggleDrawer,

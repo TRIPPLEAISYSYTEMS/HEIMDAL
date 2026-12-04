@@ -10,10 +10,12 @@ import {
   Trophy,
   Settings,
   CalendarClock,
+  Bot,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { DomainRoute } from '../types/neuralTrack';
+import { DEFAULT_AGENT_SETTINGS } from '../lib/agentProviders';
 
 export const Sidebar: React.FC = () => {
   const {
@@ -134,6 +136,16 @@ export const Sidebar: React.FC = () => {
             {events.length}
           </span>
         ) : null,
+    },
+    {
+      id: 'agent',
+      label: 'AI Agent',
+      icon: Bot,
+      badge: (
+        <span className="font-mono text-[10px] uppercase text-primary">
+          {(state.settings.agent ?? DEFAULT_AGENT_SETTINGS).provider}
+        </span>
+      ),
     },
   ];
 

@@ -12,11 +12,13 @@ import {
   LogIn,
   AlarmClock,
   CalendarRange,
+  Bot,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { safeHttpsUrl } from '../lib/workspaceSync';
+import { DEFAULT_AGENT_SETTINGS, getProviderDefinition } from '../lib/agentProviders';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const TopBar: React.FC = () => {
@@ -68,6 +70,7 @@ export const TopBar: React.FC = () => {
     waitlist: 'Dump raw idea to waitlist without breaking focus...',
     history: 'Log achievement, milestone, or completed win...',
     'calendar-tasks': 'Set quick 15m platform alarm label...',
+    agent: 'Quick capture task or dump idea to waitlist...',
   };
 
   const onSubmitCapture = (e: React.FormEvent) => {
@@ -230,6 +233,13 @@ export const TopBar: React.FC = () => {
               : `${tasks.length} Tasks · ${events.length} Events`}
           </span>
         )}
+
+        {state.activeRoute === 'agent' && (
+          <span className="px-2.5 py-0.5 rounded-sm bg-primary-container text-on-primary-container border border-primary/30 font-mono text-mono-sm whitespace-nowrap">
+            {getProviderDefinition((state.settings.agent ?? DEFAULT_AGENT_SETTINGS).provider).name} ·{' '}
+            {(state.settings.agent ?? DEFAULT_AGENT_SETTINGS).model}
+          </span>
+        )}
       </div>
 
       {/* Center: Global Quick-Capture Bar (wraps below on < xl so lg 1024px sidebar view stays uncrowded) */}
@@ -290,6 +300,21 @@ export const TopBar: React.FC = () => {
         )}
 
         <PWAInstallButton variant="compact" />
+
+        {/* Quick AI Agent Button */}
+        <button
+          type="button"
+          onClick={() => setActiveRoute('agent')}
+          aria-label="Open AI Agent"
+          title="Open AI Agent & Live Voice"
+          className={`inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded border transition-colors cursor-pointer ${
+            state.activeRoute === 'agent'
+              ? 'bg-primary-container border-primary/60 text-primary'
+              : 'bg-surface-container border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/50'
+          }`}
+        >
+          <Bot className="w-4 h-4" />
+        </button>
 
         {/* Weekly Review Summary Button */}
         <button

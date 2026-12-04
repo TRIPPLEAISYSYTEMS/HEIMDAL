@@ -25,6 +25,7 @@ import { PersonalWellnessView } from './views/PersonalWellnessView';
 import { WaitlistIncubatorView } from './views/WaitlistIncubatorView';
 import { HistoryAchievementsView } from './views/HistoryAchievementsView';
 import { GoogleSyncView } from './views/GoogleSyncView';
+import { AgentView } from './views/AgentView';
 
 const WorkspaceShell: React.FC = () => {
   const { state, toasts, pushToast } = useWorkspace();
@@ -55,6 +56,7 @@ const WorkspaceShell: React.FC = () => {
       waitlist: 'Heimdal — Idea/Project Waitlist & Incubator',
       history: 'Heimdal — Achievements & Work History',
       'calendar-tasks': 'Heimdal — Calendar, Tasks & Alarms',
+      agent: 'Heimdal — AI Agent',
     };
     document.title = titles[state.activeRoute];
   }, [state.activeRoute]);
@@ -165,6 +167,7 @@ const WorkspaceShell: React.FC = () => {
                   {state.activeRoute === 'waitlist' && <WaitlistIncubatorView />}
                   {state.activeRoute === 'history' && <HistoryAchievementsView />}
                   {state.activeRoute === 'calendar-tasks' && <GoogleSyncView />}
+                  {state.activeRoute === 'agent' && <AgentView />}
                 </ErrorBoundary>
 
                 {state.activeRoute === 'command-center' && (

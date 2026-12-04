@@ -1,0 +1,231 @@
+export interface LiveVoiceController {
+  startMic: (onPcmBase64: (b64: string) => void) => Promise<void>;
+  stopMic: () => void;
+  enqueuePcm24kBase64: (b64: string) => void;
+  interruptPlayback: () => void;
+  dispose: () => void;
+}
+
+function downsampleTo16k(input: Float32Array, sourceRate: number): Int16Array {
+  if (sourceRate === 16000) {
+    const out = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return out;
+  }
+
+  const ratio = sourceRate / 16000;
+  const newLength = Math.max(1, Math.round(input.length / ratio));
+  const out = new Int16Array(newLength);
+  let offsetResult = 0;
+  let offsetBuffer = 0;
+
+  while (offsetResult < newLength) {
+    const nextOffsetBuffer = Math.min(input.length, Math.round((offsetResult + 1) * ratio));
+    let accum = 0;
+    let count = 0;
+    for (let i = offsetBuffer; i < nextOffsetBuffer; i++) {
+      accum += input[i];
+      count += 1;
+    }
+    const sample = count > 0 ? accum / count : input[Math.min(offsetBuffer, input.length - 1)] || 0;
+    const clamped = Math.max(-1, Math.min(1, sample));
+    out[offsetResult] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+    offsetResult += 1;
+    offsetBuffer = nextOffsetBuffer;
+  }
+  return out;
+}
+
+function int16ToBase64(pcm: Int16Array): string {
+  const bytes = new Uint8Array(pcm.buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToInt16(b64: string): Int16Array {
+  const binary = atob(b64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Int16Array(bytes.buffer);
+}
+
+export function createLiveVoiceController(
+  onSpeakingChange?: (speaking: boolean) => void
+): LiveVoiceController {
+  let captureCtx: AudioContext | null = null;
+  let micStream: MediaStream | null = null;
+  let sourceNode: MediaStreamAudioSourceNode | null = null;
+  let processorNode: ScriptProcessorNode | null = null;
+  let sinkGain: GainNode | null = null;
+
+  let playCtx: AudioContext | null = null;
+  let nextStartTime = 0;
+  const activeNodes = new Set<AudioBufferSourceNode>();
+
+  const notifySpeaking = () => {
+    onSpeakingChange?.(activeNodes.size > 0);
+  };
+
+  const ensurePlaybackContext = () => {
+    if (!playCtx) {
+      playCtx = new AudioContext({ sampleRate: 24000 });
+      nextStartTime = playCtx.currentTime;
+    }
+    if (playCtx.state === 'suspended') {
+      void playCtx.resume();
+    }
+    return playCtx;
+  };
+
+  const startMic = async (onPcmBase64: (b64: string) => void) => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Microphone access is not supported in this browser.');
+    }
+
+    ensurePlaybackContext();
+
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        sampleRate: 16000,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+
+    captureCtx = new AudioContext({ sampleRate: 16000 });
+    if (captureCtx.state === 'suspended') {
+      await captureCtx.resume();
+    }
+
+    sourceNode = captureCtx.createMediaStreamSource(micStream);
+    processorNode = captureCtx.createScriptProcessor(4096, 1, 1);
+    sinkGain = captureCtx.createGain();
+    sinkGain.gain.value = 0;
+
+    const inputRate = captureCtx.sampleRate;
+    processorNode.onaudioprocess = (event) => {
+      const floatData = event.inputBuffer.getChannelData(0);
+      const pcm16 = downsampleTo16k(floatData, inputRate);
+      onPcmBase64(int16ToBase64(pcm16));
+    };
+
+    sourceNode.connect(processorNode);
+    processorNode.connect(sinkGain);
+    sinkGain.connect(captureCtx.destination);
+  };
+
+  const stopMic = () => {
+    if (processorNode) {
+      processorNode.onaudioprocess = null;
+      try {
+        processorNode.disconnect();
+      } catch {
+        // Ignore disconnect error
+      }
+      processorNode = null;
+    }
+    if (sourceNode) {
+      try {
+        sourceNode.disconnect();
+      } catch {
+        // Ignore
+      }
+      sourceNode = null;
+    }
+    if (sinkGain) {
+      try {
+        sinkGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      sinkGain = null;
+    }
+    if (micStream) {
+      for (const track of micStream.getTracks()) {
+        track.stop();
+      }
+      micStream = null;
+    }
+    if (captureCtx) {
+      void captureCtx.close().catch(() => {});
+      captureCtx = null;
+    }
+  };
+
+  const enqueuePcm24kBase64 = (b64: string) => {
+    if (!b64) return;
+    const ctx = ensurePlaybackContext();
+    const int16 = base64ToInt16(b64);
+    if (int16.length === 0) return;
+
+    const float32 = new Float32Array(int16.length);
+    for (let i = 0; i < int16.length; i++) {
+      float32[i] = int16[i] / 0x8000;
+    }
+
+    const buffer = ctx.createBuffer(1, float32.length, 24000);
+    buffer.getChannelData(0).set(float32);
+
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    node.connect(ctx.destination);
+
+    const now = ctx.currentTime;
+    const startAt = Math.max(now + 0.015, nextStartTime);
+    nextStartTime = startAt + buffer.duration;
+
+    activeNodes.add(node);
+    notifySpeaking();
+
+    node.onended = () => {
+      activeNodes.delete(node);
+      notifySpeaking();
+    };
+
+    node.start(startAt);
+  };
+
+  const interruptPlayback = () => {
+    for (const node of activeNodes) {
+      try {
+        node.stop();
+      } catch {
+        // Ignore already stopped
+      }
+    }
+    activeNodes.clear();
+    if (playCtx) {
+      nextStartTime = playCtx.currentTime;
+    }
+    notifySpeaking();
+  };
+
+  const dispose = () => {
+    stopMic();
+    interruptPlayback();
+    if (playCtx) {
+      void playCtx.close().catch(() => {});
+      playCtx = null;
+    }
+  };
+
+  return {
+    startMic,
+    stopMic,
+    enqueuePcm24kBase64,
+    interruptPlayback,
+    dispose,
+  };
+}

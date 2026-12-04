@@ -17,6 +17,7 @@ import {
   CalendarClock,
   CalendarRange,
   Command,
+  Bot,
   LucideIcon,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -24,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { DomainRoute } from '../types/neuralTrack';
 import { safeHttpsUrl } from '../lib/workspaceSync';
+import { DEFAULT_AGENT_SETTINGS, getProviderDefinition } from '../lib/agentProviders';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const MobileNavBar: React.FC = () => {
@@ -49,7 +51,8 @@ export const MobileNavBar: React.FC = () => {
     state.activeRoute === 'wellness' ||
     state.activeRoute === 'waitlist' ||
     state.activeRoute === 'history' ||
-    state.activeRoute === 'calendar-tasks';
+    state.activeRoute === 'calendar-tasks' ||
+    state.activeRoute === 'agent';
 
   const primaryTabs: {
     id: DomainRoute;
@@ -97,6 +100,12 @@ export const MobileNavBar: React.FC = () => {
           ? 'Google sync'
           : `${events.length} events`,
       icon: CalendarClock,
+    },
+    {
+      id: 'agent',
+      label: 'AI Agent',
+      meta: getProviderDefinition((state.settings.agent ?? DEFAULT_AGENT_SETTINGS).provider).name,
+      icon: Bot,
     },
   ];
 

@@ -1,3 +1,5 @@
+import type { AgentSettings } from '../lib/agentProviders';
+
 export type DomainRoute =
   | 'command-center'
   | 'school'
@@ -6,7 +8,8 @@ export type DomainRoute =
   | 'wellness'
   | 'waitlist'
   | 'history'
-  | 'calendar-tasks';
+  | 'calendar-tasks'
+  | 'agent';
 
 export interface SubtaskItem {
   id: string;
@@ -232,6 +235,7 @@ export interface WorkspaceSettings {
   daysRemaining: number;
   dailyStudyFloorMins: number;
   avgCycleTime: string;
+  agent?: AgentSettings;
 }
 
 export interface WorkspaceState {
