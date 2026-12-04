@@ -131,7 +131,7 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
               type="text"
               value={newImpact}
               onChange={(e) => setNewImpact(e.target.value)}
-              placeholder="Impact (e.g. +5 lb PR or +14 teams)"
+              placeholder="Impact (e.g. +5 kg PR or +14 teams)"
               className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
             />
             <select

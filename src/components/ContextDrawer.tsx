@@ -13,6 +13,7 @@ import {
   AlarmClock,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { safeHttpsUrl } from '../lib/workspaceSync';
@@ -47,6 +48,7 @@ export const ContextDrawer: React.FC = () => {
     setActiveRoute,
   } = useWorkspace();
 
+  const { supabaseConfigured } = useAuth();
   const {
     needsGoogleAuth,
     googleLoading,
@@ -289,8 +291,14 @@ export const ContextDrawer: React.FC = () => {
           {needsGoogleAuth ? (
             <div className="bg-surface-container border border-outline-variant rounded p-2.5 flex flex-col gap-2">
               <p className="text-[12px] text-on-surface-variant">
-                Connect Google to push this task or sync Calendar reminders. You can also set an instant in-app alarm.
+                Connect Google via Supabase Auth to push this task or sync Calendar reminders. You can also set an instant in-app alarm.
               </p>
+              {!supabaseConfigured && (
+                <p className="text-[11px] text-warning">
+                  Requires <code className="font-mono">VITE_SUPABASE_URL</code> &amp;{' '}
+                  <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>.
+                </p>
+              )}
               <GoogleSignInButton
                 onClick={() => void connectGoogleWorkspace()}
                 loading={googleLoading}

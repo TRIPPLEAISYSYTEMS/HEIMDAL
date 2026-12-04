@@ -6,6 +6,8 @@ import { GoogleWorkspaceProvider, useGoogleWorkspace } from './context/GoogleWor
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConstellationBackground } from './components/ConstellationBackground';
 import { AuthGate } from './components/AuthGate';
+import { OAuthPopupCallback } from './components/OAuthPopupCallback';
+import { isOAuthPopupWindow } from './lib/googleWorkspaceAuth';
 import { Sidebar } from './components/Sidebar';
 import { MobileNavBar } from './components/MobileNavBar';
 import { TopBar } from './components/TopBar';
@@ -281,6 +283,10 @@ const WorkspaceShell: React.FC = () => {
 };
 
 export default function App() {
+  if (isOAuthPopupWindow()) {
+    return <OAuthPopupCallback />;
+  }
+
   return (
     <ErrorBoundary>
       <AuthProvider>

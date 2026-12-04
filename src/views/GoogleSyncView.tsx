@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Calendar, LogOut, RefreshCw } from 'lucide-react';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { safeHttpsUrl } from '../lib/workspaceSync';
 import { QuickAlarmsSection } from '../components/google-sync/QuickAlarmsSection';
@@ -39,6 +40,7 @@ export const GoogleSyncView: React.FC = () => {
     requestUpdateCalendarEventReminders,
     requestDeleteCalendarEvent,
   } = useGoogleWorkspace();
+  const { supabaseConfigured } = useAuth();
 
   const [prefill, setPrefill] = useState<CalendarEventPrefill | null>(null);
   const safePhoto = safeHttpsUrl(googleUser?.photoURL ?? '');
@@ -142,12 +144,19 @@ export const GoogleSyncView: React.FC = () => {
               Connect Google Tasks &amp; Google Calendar
             </h2>
             <p className="text-body-md text-on-surface-variant">
-              Sign in with Google to view your task lists, push tasks directly to Google Tasks, and create Google Calendar events with custom popup and email reminders.
+              Sign in with Google through Supabase Auth to view your task lists, push tasks directly to Google Tasks, and schedule Google Calendar event reminders.
             </p>
+            {!supabaseConfigured && (
+              <p className="text-body-sm text-warning mt-1">
+                Configure <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
+                <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> with the Google provider enabled in Supabase Dashboard to connect.
+              </p>
+            )}
           </div>
           <GoogleSignInButton
             onClick={() => void connectGoogleWorkspace()}
             loading={googleLoading}
+            disabled={!supabaseConfigured}
           />
         </section>
       ) : (

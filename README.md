@@ -11,10 +11,10 @@ Personal execution workspace combining daily non-negotiable focus, degree & stud
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor** in your Supabase project and run the contents of `supabase/schema.sql`.
-3. In **Authentication → Providers**, enable **Email** (and optionally **Google**).
+3. In **Authentication → Providers**, enable **Email** and **Google** (to enable Google Calendar & Tasks sync, add Google Calendar API and Google Tasks API in your Google Cloud project and include `https://<project-ref>.supabase.co/auth/v1/callback` as the authorized redirect URI).
 4. In **Authentication → URL Configuration**:
    - Set **Site URL** to your live URL (e.g. `https://<username>.github.io/HEIMDAL/`).
-   - Add redirect URLs for both local dev (`http://localhost:3000/`) and production (`https://<username>.github.io/HEIMDAL/`).
+   - Add redirect URLs for local dev (`http://localhost:3000/`), AI Studio preview if used, and production (`https://<username>.github.io/HEIMDAL/`).
 5. Copy `.env.example` to `.env` for local development and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 
 ## Local Development

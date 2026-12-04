@@ -8,7 +8,7 @@ const DEFAULT_TRAINING_DAYS: WorkspaceState['trainingDays'] = [
     subtitle: 'Upper / Push',
     completed: false,
     type: 'gym',
-    volumeLb: 0,
+    volumeKg: 0,
   },
   {
     id: 'td-tue',
@@ -26,7 +26,7 @@ const DEFAULT_TRAINING_DAYS: WorkspaceState['trainingDays'] = [
     subtitle: 'Pull / Back',
     completed: false,
     type: 'gym',
-    volumeLb: 0,
+    volumeKg: 0,
   },
   {
     id: 'td-thu',
@@ -44,7 +44,7 @@ const DEFAULT_TRAINING_DAYS: WorkspaceState['trainingDays'] = [
     subtitle: 'Lower / Legs',
     completed: false,
     type: 'gym',
-    volumeLb: 0,
+    volumeKg: 0,
   },
   {
     id: 'td-sat',

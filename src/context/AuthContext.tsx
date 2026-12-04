@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+import type { User as FirebaseUser } from 'firebase/auth';
 import {
   getAuthRedirectUrl,
   getEmailConfirmedRedirectUrl,
@@ -7,6 +8,12 @@ import {
   isSupabaseConfigured,
   supabase,
 } from '../lib/supabase';
+import {
+  formatFirebaseAuthError,
+  signInWithFirebaseGoogle,
+  signOutFirebaseGoogle,
+  subscribeFirebaseAuth,
+} from '../lib/firebaseAuth';
 import { safeHttpsUrl } from '../lib/workspaceSync';
 import { clearUserLocalData } from '../lib/offlineCache';
 
@@ -16,6 +23,7 @@ export interface AppUser {
   displayName: string;
   photoURL: string;
   emailVerified: boolean;
+  authProvider: 'firebase' | 'supabase';
 }
 
 interface AuthContextValue {
@@ -72,6 +80,27 @@ function mapSupabaseUser(u: SupabaseUser | null): AppUser | null {
     displayName: rawName.slice(0, 120),
     photoURL: safeHttpsUrl(rawAvatar, 512),
     emailVerified: verified,
+    authProvider: 'supabase',
+  };
+}
+
+function mapFirebaseUser(u: FirebaseUser | null): AppUser | null {
+  if (!u) return null;
+  const rawEmail = typeof u.email === 'string' ? u.email.slice(0, 254) : '';
+  const rawName =
+    (typeof u.displayName === 'string' && u.displayName) ||
+    (rawEmail ? rawEmail.split('@')[0] : '') ||
+    'Operator';
+  const rawAvatar = typeof u.photoURL === 'string' ? u.photoURL : '';
+  const isGoogle = u.providerData.some((p) => p.providerId === 'google.com');
+
+  return {
+    uid: u.uid,
+    email: rawEmail,
+    displayName: rawName.slice(0, 120),
+    photoURL: safeHttpsUrl(rawAvatar, 512),
+    emailVerified: Boolean(u.emailVerified || isGoogle),
+    authProvider: 'firebase',
   };
 }
 
@@ -111,7 +140,7 @@ function formatSupabaseAuthError(error: unknown): string {
 }
 
 async function syncUserProfileRow(u: AppUser): Promise<void> {
-  if (!supabase || !u.email || !u.emailVerified) return;
+  if (u.authProvider !== 'supabase' || !supabase || !u.email || !u.emailVerified) return;
   const { error } = await supabase.from('profiles').upsert(
     {
       id: u.uid,
@@ -134,7 +163,8 @@ function areSameAppUser(a: AppUser | null, b: AppUser | null): boolean {
     a.email === b.email &&
     a.displayName === b.displayName &&
     a.photoURL === b.photoURL &&
-    a.emailVerified === b.emailVerified
+    a.emailVerified === b.emailVerified &&
+    a.authProvider === b.authProvider
   );
 }
 
@@ -192,8 +222,10 @@ function readOAuthErrorFromUrl(): string | null {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<AppUser | null>(null);
-  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [supabaseUser, setSupabaseUser] = useState<AppUser | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<AppUser | null>(null);
+  const [supabaseReady, setSupabaseReady] = useState(!isSupabaseConfigured);
+  const [firebaseReady, setFirebaseReady] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
@@ -202,6 +234,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [emailConfirmedPrompt, setEmailConfirmedPrompt] = useState<boolean>(() =>
     isEmailConfirmedRedirectUrl()
   );
+
+  const user = firebaseUser ?? supabaseUser;
+  const authReady = supabaseReady && firebaseReady;
+
+  useEffect(() => {
+    let active = true;
+    const unsubscribeFirebase = subscribeFirebaseAuth((fbUser) => {
+      if (!active) return;
+      const mapped = mapFirebaseUser(fbUser);
+      setFirebaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
+      setFirebaseReady(true);
+      if (mapped) {
+        setAuthError(null);
+        setGuestMode(false);
+        setEmailConfirmedPrompt(false);
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribeFirebase();
+    };
+  }, []);
 
   useEffect(() => {
     const urlError = readOAuthErrorFromUrl();
@@ -215,15 +269,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (!supabase) {
-      setAuthReady(true);
+      setSupabaseReady(true);
       return;
     }
 
     const client = supabase;
     let active = true;
 
-    const commitUser = (mapped: AppUser | null) => {
-      setUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
+    const commitSupabaseUser = (mapped: AppUser | null) => {
+      setSupabaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
     };
 
     client.auth
@@ -239,15 +293,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
         const mapped = mapSupabaseUser(data.session?.user ?? null);
-        commitUser(mapped);
-        setAuthReady(true);
+        commitSupabaseUser(mapped);
+        setSupabaseReady(true);
         if (mapped) {
           setGuestMode(false);
         }
       })
       .catch(() => {
         if (active) {
-          setAuthReady(true);
+          setSupabaseReady(true);
         }
       });
 
@@ -255,8 +309,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const { data: subscriptionData } = client.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       const mapped = mapSupabaseUser(session?.user ?? null);
-      commitUser(mapped);
-      setAuthReady(true);
+      commitSupabaseUser(mapped);
+      setSupabaseReady(true);
       if (mapped) {
         setAuthError(null);
         setGuestMode(false);
@@ -277,9 +331,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  // Sync user profile row outside onAuthStateChange once auth state is committed
+  // Sync user profile row outside onAuthStateChange once Supabase auth state is committed
   useEffect(() => {
-    if (!user || !user.emailVerified) return;
+    if (!user || user.authProvider !== 'supabase' || !user.emailVerified) return;
     void syncUserProfileRow(user);
   }, [user]);
 
@@ -294,28 +348,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
-    const client = requireClient();
-    if (!client) return;
     setAuthLoading(true);
     setAuthError(null);
     setAuthNotice(null);
     try {
-      const { error } = await client.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: getAuthRedirectUrl(),
-          queryParams: { prompt: 'select_account' },
-        },
-      });
-      if (error) {
-        setAuthError(formatSupabaseAuthError(error));
+      const fbUser = await signInWithFirebaseGoogle();
+      if (supabase) {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        setSupabaseUser(null);
       }
+      const mapped = mapFirebaseUser(fbUser);
+      setFirebaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
+      setGuestMode(false);
+      setEmailConfirmedPrompt(false);
+      scrubUrlAuthParams(false);
     } catch (error) {
-      setAuthError(formatSupabaseAuthError(error));
+      setAuthError(formatFirebaseAuthError(error));
     } finally {
       setAuthLoading(false);
     }
-  }, [requireClient]);
+  }, []);
 
   const signInWithEmail = useCallback(
     async (rawEmail: string, password: string) => {
@@ -335,8 +387,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAuthError(formatSupabaseAuthError(error));
           return;
         }
+        await signOutFirebaseGoogle().catch(() => {});
+        setFirebaseUser(null);
         const mapped = mapSupabaseUser(data.user);
-        setUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
+        setSupabaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
         setGuestMode(false);
         setEmailConfirmedPrompt(false);
         scrubUrlAuthParams(false);
@@ -380,8 +434,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         if (data.session?.user) {
+          await signOutFirebaseGoogle().catch(() => {});
+          setFirebaseUser(null);
           const mapped = mapSupabaseUser(data.session.user);
-          setUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
+          setSupabaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
           setGuestMode(false);
           if (mapped) {
             await syncUserProfileRow(mapped);
@@ -509,7 +565,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return false;
       }
       const mapped = mapSupabaseUser(data.user);
-      setUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
+      setSupabaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
       if (mapped?.emailVerified) {
         await syncUserProfileRow(mapped);
         setAuthNotice('Email verified — cloud sync is now active.');
@@ -531,28 +587,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.dispatchEvent(new CustomEvent('heimdal:primary-signout'));
     }
 
-    if (!supabase) {
-      clearUserLocalData(currentUid);
-      setUser(null);
-      setGuestMode(false);
-      setPasswordRecovery(false);
-      setEmailConfirmedPrompt(false);
-      return;
-    }
-
     setAuthLoading(true);
     setAuthError(null);
     setAuthNotice(null);
     try {
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      await signOutFirebaseGoogle().catch(() => {});
+      if (supabase) {
+        const { error } = await supabase.auth.signOut();
+        if (error) {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        }
       }
     } catch {
-      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      if (supabase) {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
     } finally {
       clearUserLocalData(currentUid);
-      setUser(null);
+      setFirebaseUser(null);
+      setSupabaseUser(null);
       setGuestMode(false);
       setPasswordRecovery(false);
       setEmailConfirmedPrompt(false);

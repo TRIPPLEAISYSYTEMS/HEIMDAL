@@ -246,7 +246,7 @@ export function buildPaletteItems(
       id: `lift-${l.id}`,
       kind: 'entity' as const,
       title: l.name,
-      subtitle: `${l.weightLb} lb × ${l.reps} reps`,
+      subtitle: `${l.weightKg} kg · ${l.sets} sets × ${l.reps} reps`,
       badge: 'Lift',
       route: 'wellness' as const,
       keywords: `lift gym wellness ${l.name}`,

@@ -44,8 +44,9 @@ export const PersonalWellnessView: React.FC = () => {
   // Lifts add/edit
   const [showAddLift, setShowAddLift] = useState(false);
   const [newLiftName, setNewLiftName] = useState('');
-  const [newLiftWeight, setNewLiftWeight] = useState('135');
-  const [newLiftReps, setNewLiftReps] = useState('5');
+  const [newLiftWeight, setNewLiftWeight] = useState('60');
+  const [newLiftSets, setNewLiftSets] = useState('3');
+  const [newLiftReps, setNewLiftReps] = useState('8');
 
   const [editingLiftId, setEditingLiftId] = useState<string | null>(null);
   const [editLiftForm, setEditLiftForm] = useState<Partial<LiftEntry>>({});
@@ -72,9 +73,9 @@ export const PersonalWellnessView: React.FC = () => {
   const totalRunKm = state.trainingDays
     .filter((d) => d.completed && d.type === 'run')
     .reduce((sum, d) => sum + (d.distanceKm ?? 0), 0);
-  const totalLiftLb = state.trainingDays
+  const totalLiftKg = state.trainingDays
     .filter((d) => d.completed && d.type === 'gym')
-    .reduce((sum, d) => sum + (d.volumeLb ?? 0), 0);
+    .reduce((sum, d) => sum + (d.volumeKg ?? 0), 0);
 
   const handleSaveStreaks = (e: React.FormEvent) => {
     e.preventDefault();
@@ -265,7 +266,7 @@ export const PersonalWellnessView: React.FC = () => {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono text-mono-sm text-success tabular-nums">
-              {totalRunKm.toFixed(1)} km run · {totalLiftLb.toLocaleString()} lb lifted
+              {totalRunKm.toFixed(1)} km run · {totalLiftKg.toLocaleString()} kg lifted
             </span>
             <button
               type="button"
@@ -334,13 +335,13 @@ export const PersonalWellnessView: React.FC = () => {
             ) : editDayForm.type === 'gym' ? (
               <input
                 type="number"
-                step="100"
+                step="50"
                 min={0}
-                value={editDayForm.volumeLb ?? 0}
+                value={editDayForm.volumeKg ?? 0}
                 onChange={(e) =>
-                  setEditDayForm((f) => ({ ...f, volumeLb: Math.max(0, Number(e.target.value) || 0) }))
+                  setEditDayForm((f) => ({ ...f, volumeKg: Math.max(0, Number(e.target.value) || 0) }))
                 }
-                placeholder="Volume (lb)"
+                placeholder="Volume (kg)"
                 className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
             ) : (
@@ -376,7 +377,7 @@ export const PersonalWellnessView: React.FC = () => {
                     title: day.title,
                     subtitle: day.subtitle,
                     type: day.type,
-                    volumeLb: day.volumeLb ?? 0,
+                    volumeKg: day.volumeKg ?? 0,
                     distanceKm: day.distanceKm ?? 0,
                   });
                 } else {
@@ -446,38 +447,64 @@ export const PersonalWellnessView: React.FC = () => {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!newLiftName.trim()) return;
-                addLift(newLiftName, Number(newLiftWeight) || 135, Number(newLiftReps) || 5);
+                addLift(
+                  newLiftName,
+                  Math.max(0, Number(newLiftWeight) || 60),
+                  Math.max(1, Number(newLiftSets) || 3),
+                  Math.max(1, Number(newLiftReps) || 8)
+                );
                 setNewLiftName('');
                 setShowAddLift(false);
               }}
-              className="bg-surface-container-low border border-primary/30 rounded p-2.5 grid grid-cols-2 sm:grid-cols-6 gap-2"
+              className="bg-surface-container-low border border-primary/30 rounded p-2.5 grid grid-cols-2 sm:grid-cols-8 gap-2 items-end"
             >
-              <input
-                type="text"
-                value={newLiftName}
-                onChange={(e) => setNewLiftName(e.target.value)}
-                placeholder="Exercise name..."
-                className="w-full min-w-0 col-span-2 sm:col-span-3 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
-              />
-              <input
-                type="number"
-                min={5}
-                value={newLiftWeight}
-                onChange={(e) => setNewLiftWeight(e.target.value)}
-                placeholder="lb"
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
-              />
-              <input
-                type="number"
-                min={1}
-                value={newLiftReps}
-                onChange={(e) => setNewLiftReps(e.target.value)}
-                placeholder="reps"
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
-              />
+              <label className="col-span-2 sm:col-span-3 flex flex-col gap-1 min-w-0">
+                <span className="text-[11px] font-label text-on-surface-variant">Exercise</span>
+                <input
+                  type="text"
+                  value={newLiftName}
+                  onChange={(e) => setNewLiftName(e.target.value)}
+                  placeholder="Exercise name..."
+                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                />
+              </label>
+              <label className="col-span-1 sm:col-span-2 flex flex-col gap-1 min-w-0">
+                <span className="text-[11px] font-label text-on-surface-variant">Weight (kg)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={newLiftWeight}
+                  onChange={(e) => setNewLiftWeight(e.target.value)}
+                  placeholder="kg"
+                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                />
+              </label>
+              <label className="col-span-1 sm:col-span-1 flex flex-col gap-1 min-w-0">
+                <span className="text-[11px] font-label text-on-surface-variant">Sets</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={newLiftSets}
+                  onChange={(e) => setNewLiftSets(e.target.value)}
+                  placeholder="sets"
+                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                />
+              </label>
+              <label className="col-span-1 sm:col-span-1 flex flex-col gap-1 min-w-0">
+                <span className="text-[11px] font-label text-on-surface-variant">Reps</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={newLiftReps}
+                  onChange={(e) => setNewLiftReps(e.target.value)}
+                  placeholder="reps"
+                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                />
+              </label>
               <button
                 type="submit"
-                className="col-span-2 sm:col-span-1 w-full py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+                className="col-span-1 sm:col-span-1 w-full py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
               >
                 Add
               </button>
@@ -500,7 +527,12 @@ export const PersonalWellnessView: React.FC = () => {
                     key={lift.id}
                     onSubmit={(e) => {
                       e.preventDefault();
-                      updateLift(lift.id, editLiftForm);
+                      updateLift(lift.id, {
+                        ...editLiftForm,
+                        weightKg: Math.max(0, Number(editLiftForm.weightKg) || 0),
+                        sets: Math.max(1, Math.round(Number(editLiftForm.sets) || 1)),
+                        reps: Math.max(1, Math.round(Number(editLiftForm.reps) || 1)),
+                      });
                       setEditingLiftId(null);
                     }}
                     className="bg-surface-container-low border border-primary/40 rounded p-2.5 flex flex-wrap items-center gap-2"
@@ -511,26 +543,49 @@ export const PersonalWellnessView: React.FC = () => {
                       onChange={(e) =>
                         setEditLiftForm((f) => ({ ...f, name: e.target.value }))
                       }
+                      aria-label="Exercise name"
                       className="flex-1 min-w-[120px] bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                     />
-                    <input
-                      type="number"
-                      min={5}
-                      value={editLiftForm.weightLb ?? 135}
-                      onChange={(e) =>
-                        setEditLiftForm((f) => ({ ...f, weightLb: Number(e.target.value) }))
-                      }
-                      className="w-16 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      value={editLiftForm.reps ?? 5}
-                      onChange={(e) =>
-                        setEditLiftForm((f) => ({ ...f, reps: Number(e.target.value) }))
-                      }
-                      className="w-14 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
-                    />
+                    <label className="flex items-center gap-1 text-[11px] font-mono text-on-surface-variant">
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.5"
+                        value={editLiftForm.weightKg ?? 60}
+                        onChange={(e) =>
+                          setEditLiftForm((f) => ({ ...f, weightKg: Number(e.target.value) }))
+                        }
+                        aria-label="Weight in kg"
+                        className="w-16 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                      />
+                      <span>kg</span>
+                    </label>
+                    <label className="flex items-center gap-1 text-[11px] font-mono text-on-surface-variant">
+                      <input
+                        type="number"
+                        min={1}
+                        value={editLiftForm.sets ?? 3}
+                        onChange={(e) =>
+                          setEditLiftForm((f) => ({ ...f, sets: Number(e.target.value) }))
+                        }
+                        aria-label="Sets"
+                        className="w-14 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                      />
+                      <span>sets</span>
+                    </label>
+                    <label className="flex items-center gap-1 text-[11px] font-mono text-on-surface-variant">
+                      <input
+                        type="number"
+                        min={1}
+                        value={editLiftForm.reps ?? 8}
+                        onChange={(e) =>
+                          setEditLiftForm((f) => ({ ...f, reps: Number(e.target.value) }))
+                        }
+                        aria-label="Reps"
+                        className="w-14 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                      />
+                      <span>reps</span>
+                    </label>
                     <button
                       type="submit"
                       aria-label="Save lift"
@@ -566,22 +621,22 @@ export const PersonalWellnessView: React.FC = () => {
                           : 'text-on-surface-variant'
                       }`}
                     >
-                      {lift.weightLb} lb × {lift.reps}
-                      {lift.deltaLb > 0 ? ` (+${lift.deltaLb} lb)` : ''}
+                      {lift.weightKg} kg · {lift.sets} sets × {lift.reps} reps
+                      {lift.deltaKg > 0 ? ` (+${lift.deltaKg} kg)` : ''}
                     </span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => incrementLiftWeight(lift.id, -5)}
-                        aria-label={`Decrease ${lift.name} by 5 lb`}
+                        onClick={() => incrementLiftWeight(lift.id, -2.5)}
+                        aria-label={`Decrease ${lift.name} by 2.5 kg`}
                         className="w-8 h-8 sm:w-6 sm:h-6 rounded-sm bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
                       >
                         <Minus className="w-3 h-3" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => incrementLiftWeight(lift.id, 5)}
-                        aria-label={`Increase ${lift.name} by 5 lb`}
+                        onClick={() => incrementLiftWeight(lift.id, 2.5)}
+                        aria-label={`Increase ${lift.name} by 2.5 kg`}
                         className="w-8 h-8 sm:w-6 sm:h-6 rounded-sm bg-surface-container border border-outline-variant text-on-surface-variant hover:text-success hover:border-success/40 inline-flex items-center justify-center cursor-pointer"
                       >
                         <Plus className="w-3 h-3" />
@@ -592,7 +647,8 @@ export const PersonalWellnessView: React.FC = () => {
                           setEditingLiftId(lift.id);
                           setEditLiftForm({
                             name: lift.name,
-                            weightLb: lift.weightLb,
+                            weightKg: lift.weightKg,
+                            sets: lift.sets,
                             reps: lift.reps,
                           });
                         }}

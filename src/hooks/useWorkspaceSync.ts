@@ -64,6 +64,7 @@ export function useWorkspaceSync({
   const syncUidRef = useRef<string | null | undefined>(undefined);
 
   const userUid = user?.uid ?? null;
+  const userProvider = user?.authProvider ?? null;
   const userEmail = user?.email ?? null;
   const userDisplayName = user?.displayName ?? null;
   const userPhotoURL = user?.photoURL ?? null;
@@ -71,6 +72,7 @@ export function useWorkspaceSync({
   const flushOfflineQueue = useCallback(
     async (uid: string) => {
       if (!supabase) return;
+      if (userRef.current?.authProvider !== 'supabase') return;
       if (flushingOfflineRef.current) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       if (!emailVerifiedRef.current && !userRef.current?.emailVerified) return;
@@ -217,7 +219,7 @@ export function useWorkspaceSync({
 
   // Retry flushing offline cache periodically while online
   useEffect(() => {
-    if (!authReady || !userUid || !emailVerified || !isOnline) return;
+    if (!authReady || !userUid || userProvider !== 'supabase' || !emailVerified || !isOnline) return;
     if (!getOfflineCache(userUid)) return;
 
     void flushOfflineQueue(userUid);
@@ -255,7 +257,7 @@ export function useWorkspaceSync({
     const uid = userUid;
     prevUidRef.current = uid;
 
-    if (!emailVerified || !supabase) {
+    if (!emailVerified || !supabase || userProvider !== 'supabase') {
       cloudHydratedRef.current = false;
       const pendingOffline = getOfflineCache(uid);
       if (pendingOffline) {
@@ -417,6 +419,7 @@ export function useWorkspaceSync({
   }, [
     authReady,
     userUid,
+    userProvider,
     userEmail,
     userDisplayName,
     userPhotoURL,
@@ -444,8 +447,8 @@ export function useWorkspaceSync({
     const payload = sanitizeWorkspacePayload(state);
     const serialized = JSON.stringify(payload);
 
-    if (!userUid || !emailVerified || !supabase) {
-      if (serialized !== INITIAL_PAYLOAD_JSON) {
+    if (!userUid || !emailVerified || !supabase || userProvider !== 'supabase') {
+      if (serialized !== INITIAL_PAYLOAD_JSON && (!userUid || userProvider === 'supabase')) {
         saveOfflineCache(userUid, state);
       }
       return;
@@ -521,7 +524,7 @@ export function useWorkspaceSync({
         syncTimerRef.current = null;
       }
     };
-  }, [state, authReady, userUid, emailVerified, isOnline, pushToast, stateRef]);
+  }, [state, authReady, userUid, userProvider, emailVerified, isOnline, pushToast, stateRef]);
 
   return { isOnline };
 }

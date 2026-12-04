@@ -7,13 +7,13 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { User as FirebaseUser } from 'firebase/auth';
 import {
   clearCachedGoogleAccessToken,
   getCachedGoogleAccessToken,
   initGoogleWorkspaceAuth,
   signInWithGoogleWorkspace,
   signOutGoogleWorkspace,
+  type GoogleWorkspaceUser,
 } from '../lib/googleWorkspaceAuth';
 import {
   createCalendarReminderEvent,
@@ -36,7 +36,6 @@ import {
   GoogleConfirmDialog,
   PendingGoogleConfirmation,
 } from '../components/GoogleConfirmDialog';
-import { safeHttpsUrl } from '../lib/workspaceSync';
 import { createId } from '../lib/id';
 
 export interface PlatformAlarm {
@@ -47,12 +46,7 @@ export interface PlatformAlarm {
   syncedToCalendar: boolean;
 }
 
-export interface GoogleWorkspaceUser {
-  uid: string;
-  email: string;
-  displayName: string;
-  photoURL: string;
-}
+export type { GoogleWorkspaceUser };
 
 interface GoogleWorkspaceContextValue {
   googleUser: GoogleWorkspaceUser | null;
@@ -105,16 +99,6 @@ interface GoogleWorkspaceContextValue {
 }
 
 const GoogleWorkspaceContext = createContext<GoogleWorkspaceContextValue | null>(null);
-
-function mapFirebaseUser(u: FirebaseUser | null): GoogleWorkspaceUser | null {
-  if (!u) return null;
-  return {
-    uid: u.uid,
-    email: (u.email ?? '').slice(0, 254),
-    displayName: (u.displayName ?? u.email?.split('@')[0] ?? 'Google Account').slice(0, 120),
-    photoURL: safeHttpsUrl(u.photoURL ?? '', 512),
-  };
-}
 
 function playSynthesizedChime(): void {
   if (typeof window === 'undefined') return;
@@ -171,9 +155,12 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
   const alarmsRef = useRef(alarms);
   alarmsRef.current = alarms;
 
+  const lastFetchedTokenRef = useRef<string | null>(null);
+
   const handleApiError = useCallback(
     (err: unknown, fallbackMessage: string) => {
       if (err instanceof GoogleApiAuthError) {
+        lastFetchedTokenRef.current = null;
         clearCachedGoogleAccessToken();
         setNeedsGoogleAuth(true);
         setGoogleError(err.message);
@@ -220,12 +207,16 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
   useEffect(() => {
     const unsubscribe = initGoogleWorkspaceAuth(
       (user, token) => {
-        setGoogleUser(mapFirebaseUser(user));
+        setGoogleUser(user);
         setNeedsGoogleAuth(false);
-        void fetchAllWorkspaceData(token);
+        if (lastFetchedTokenRef.current !== token) {
+          lastFetchedTokenRef.current = token;
+          void fetchAllWorkspaceData(token);
+        }
       },
       (user) => {
-        setGoogleUser(mapFirebaseUser(user));
+        lastFetchedTokenRef.current = null;
+        setGoogleUser(user);
         setNeedsGoogleAuth(true);
         if (!user) {
           setTaskLists([]);
@@ -261,6 +252,7 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
   // Clear Google Workspace session & state when the primary Heimdal account signs out
   useEffect(() => {
     const handlePrimarySignOut = () => {
+      lastFetchedTokenRef.current = null;
       clearCachedGoogleAccessToken();
       void signOutGoogleWorkspace().catch(() => {});
       setGoogleUser(null);
@@ -305,9 +297,16 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
     setGoogleLoading(true);
     setGoogleError(null);
     try {
-      const { user, accessToken } = await signInWithGoogleWorkspace();
-      setGoogleUser(mapFirebaseUser(user));
+      const { user, accessToken, redirected } = await signInWithGoogleWorkspace();
+      if (redirected) {
+        return true;
+      }
+      if (!accessToken) {
+        throw new Error('Unable to obtain Google Workspace access token from Supabase.');
+      }
+      setGoogleUser(user);
       setNeedsGoogleAuth(false);
+      lastFetchedTokenRef.current = accessToken;
       await fetchAllWorkspaceData(accessToken);
       pushToast('Connected to Google Tasks & Calendar', 'success');
       return true;
@@ -325,6 +324,7 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
   }, [fetchAllWorkspaceData, pushToast]);
 
   const disconnectGoogleWorkspace = useCallback(async () => {
+    lastFetchedTokenRef.current = null;
     try {
       await signOutGoogleWorkspace();
     } catch {

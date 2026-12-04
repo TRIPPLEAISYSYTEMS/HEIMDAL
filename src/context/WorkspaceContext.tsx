@@ -166,7 +166,7 @@ interface WorkspaceContextValue {
   toggleTrainingDay: (dayId: string) => void;
   updateTrainingDay: (dayId: string, partial: Partial<TrainingDay>) => void;
   incrementLiftWeight: (liftId: string, delta: number) => void;
-  addLift: (name: string, weightLb: number, reps: number) => void;
+  addLift: (name: string, weightKg: number, sets: number, reps: number) => void;
   updateLift: (liftId: string, partial: Partial<LiftEntry>) => void;
   deleteLift: (liftId: string) => void;
   addHabitTrigger: (
@@ -1581,20 +1581,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           l.id === liftId
             ? {
                 ...l,
-                weightLb: Math.max(45, l.weightLb + delta),
-                deltaLb: l.deltaLb + delta,
+                weightKg: Math.max(0, Math.round((l.weightKg + delta) * 10) / 10),
+                deltaKg: Math.round((l.deltaKg + delta) * 10) / 10,
                 accent: 'success',
               }
             : l
         ),
       }));
-      pushToast(`Logged ${delta > 0 ? `+${delta}` : delta} lb progression`, 'success');
+      pushToast(`Logged ${delta > 0 ? `+${delta}` : delta} kg progression`, 'success');
     },
     [pushToast]
   );
 
   const addLift = useCallback(
-    (name: string, weightLb: number, reps: number) => {
+    (name: string, weightKg: number, sets: number, reps: number) => {
       const trimmed = name.trim();
       if (!trimmed) return;
       setState((prev) => ({
@@ -1604,9 +1604,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           {
             id: createId('lift'),
             name: trimmed,
-            weightLb: weightLb || 135,
-            reps: reps || 5,
-            deltaLb: 0,
+            weightKg: Math.max(0, weightKg || 60),
+            sets: Math.max(1, Math.round(sets || 3)),
+            reps: Math.max(1, Math.round(reps || 8)),
+            deltaKg: 0,
             accent: 'primary',
           },
         ],

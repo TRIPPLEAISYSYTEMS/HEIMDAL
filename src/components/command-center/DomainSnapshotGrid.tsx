@@ -44,11 +44,11 @@ export const DomainSnapshotGrid: React.FC = () => {
 
   const previewLifts = state.lifts.slice(0, 2);
   const todayTraining = state.trainingDays.find((d) => d.isToday) ?? state.trainingDays[0];
-  const weeklyVolumeLb = state.trainingDays.reduce((sum, d) => sum + (d.volumeLb ?? 0), 0);
+  const weeklyVolumeKg = state.trainingDays.reduce((sum, d) => sum + (d.volumeKg ?? 0), 0);
   const maxDayLoad = Math.max(
     1,
     ...state.trainingDays.map((d) =>
-      d.volumeLb && d.volumeLb > 0 ? d.volumeLb : (d.distanceKm ?? 0) * 800
+      d.volumeKg && d.volumeKg > 0 ? d.volumeKg : (d.distanceKm ?? 0) * 350
     )
   );
 
@@ -354,11 +354,11 @@ export const DomainSnapshotGrid: React.FC = () => {
                   <span className="text-on-surface truncate">{lift.name}</span>
                   <span
                     className={`font-mono text-mono-sm tabular-nums shrink-0 ${
-                      lift.deltaLb > 0 ? 'text-success' : 'text-on-surface-variant'
+                      lift.deltaKg > 0 ? 'text-success' : 'text-on-surface-variant'
                     }`}
                   >
-                    {lift.weightLb} × {lift.reps}
-                    {lift.deltaLb > 0 ? ` (+${lift.deltaLb})` : ''}
+                    {lift.weightKg} kg · {lift.sets}×{lift.reps}
+                    {lift.deltaKg > 0 ? ` (+${lift.deltaKg} kg)` : ''}
                   </span>
                 </div>
               ))
@@ -370,13 +370,13 @@ export const DomainSnapshotGrid: React.FC = () => {
           <div className="flex items-center justify-between">
             <span className="text-body-sm text-on-surface-variant">Weekly Volume</span>
             <span className="font-mono text-mono-sm text-on-surface tabular-nums">
-              {weeklyVolumeLb.toLocaleString()} lb
+              {weeklyVolumeKg.toLocaleString()} kg
             </span>
           </div>
           <div className="grid grid-cols-7 gap-1.5 items-end h-9 pt-1">
             {state.trainingDays.map((day) => {
               const load =
-                day.volumeLb && day.volumeLb > 0 ? day.volumeLb : (day.distanceKm ?? 0) * 800;
+                day.volumeKg && day.volumeKg > 0 ? day.volumeKg : (day.distanceKm ?? 0) * 350;
               const heightPx =
                 day.completed || load > 0
                   ? Math.max(8, Math.round((load / maxDayLoad) * 32))

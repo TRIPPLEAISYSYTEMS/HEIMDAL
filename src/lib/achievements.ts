@@ -91,17 +91,17 @@ export function computeAchievements(
   const completedTasksCount = state.priorityTasks.filter((t) => t.completed).length;
   const primaryLift =
     state.lifts.find((l) => l.name.toLowerCase().includes('bench')) ?? state.lifts[0];
-  const primaryLiftWeight = primaryLift?.weightLb ?? 0;
+  const primaryLiftWeight = primaryLift?.weightKg ?? 0;
   const topLiftsSummary =
     state.lifts.length > 0
       ? state.lifts
           .slice(0, 3)
-          .map((l) => `${l.weightLb} lb ${l.name}`)
+          .map((l) => `${l.weightKg} kg (${l.sets}×${l.reps}) ${l.name}`)
           .join(' · ')
       : 'No lifts tracked yet';
   const weeklyLiftVolume = state.trainingDays
     .filter((d) => d.completed && d.type === 'gym')
-    .reduce((sum, d) => sum + (d.volumeLb ?? 0), 0);
+    .reduce((sum, d) => sum + (d.volumeKg ?? 0), 0);
   const promotedIdeasCount = state.waitlistIdeas.filter((i) => i.promoted).length;
   const completedStudyBlocks = state.studyBlocks.filter((b) => b.completed).length;
   const ventureTasksDone = state.ventures.reduce(
@@ -207,15 +207,15 @@ export function computeAchievements(
       subtitle: topLiftsSummary,
       domain: 'Wellness',
       rarity: 'Legendary',
-      unlocked: primaryLiftWeight >= 205,
+      unlocked: primaryLiftWeight >= 100,
       progressCurrent: primaryLiftWeight,
-      progressTarget: 205,
+      progressTarget: 100,
       progressLabel: primaryLift
-        ? `${primaryLiftWeight} / 205 lb ${primaryLift.name}`
-        : '0 / 205 lb',
-      earnedDate: primaryLiftWeight >= 205 ? 'Unlocked' : 'In Progress',
-      criteria: 'Hit progressive overload PR of 205 lb+ on a compound lift.',
-      metricHighlight: `${weeklyLiftVolume.toLocaleString()} lb completed volume · ${state.gymRunStreakDays}d gym+run streak`,
+        ? `${primaryLiftWeight} / 100 kg ${primaryLift.name}`
+        : '0 / 100 kg',
+      earnedDate: primaryLiftWeight >= 100 ? 'Unlocked' : 'In Progress',
+      criteria: 'Hit progressive overload PR of 100 kg+ on a compound lift.',
+      metricHighlight: `${weeklyLiftVolume.toLocaleString()} kg completed volume · ${state.gymRunStreakDays}d gym+run streak`,
       iconKey: 'dumbbell',
     },
     {

@@ -150,16 +150,17 @@ export interface TrainingDay {
   completed: boolean;
   isToday?: boolean;
   type: 'gym' | 'run' | 'recovery';
-  volumeLb?: number;
+  volumeKg?: number;
   distanceKm?: number;
 }
 
 export interface LiftEntry {
   id: string;
   name: string;
-  weightLb: number;
+  weightKg: number;
+  sets: number;
   reps: number;
-  deltaLb: number;
+  deltaKg: number;
   accent?: 'success' | 'primary' | 'muted';
 }
 

@@ -251,7 +251,7 @@ export function mergeOfflinePayloadWithRemote(
     if (!offDay) return day;
     const offlineChanged =
       offDay.completed ||
-      (offDay.volumeLb ?? 0) > 0 ||
+      (offDay.volumeKg ?? 0) > 0 ||
       (offDay.distanceKm ?? 0) > 0 ||
       (defDay && (offDay.title !== defDay.title || offDay.subtitle !== defDay.subtitle));
     return offlineChanged ? { ...day, ...offDay } : day;

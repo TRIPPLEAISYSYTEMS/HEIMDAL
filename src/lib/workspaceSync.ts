@@ -467,8 +467,10 @@ function sanitizeTrainingDays(raw: unknown): TrainingDay[] {
       type: asEnum(item.type, VALID_TRAINING_TYPES, 'gym'),
     };
     if (typeof item.isToday === 'boolean') day.isToday = item.isToday;
-    if (typeof item.volumeLb === 'number' && Number.isFinite(item.volumeLb)) {
-      day.volumeLb = clampNum(item.volumeLb, 0, 0, 1000000);
+    if (typeof item.volumeKg === 'number' && Number.isFinite(item.volumeKg)) {
+      day.volumeKg = clampNum(item.volumeKg, 0, 0, 1000000);
+    } else if (typeof item.volumeLb === 'number' && Number.isFinite(item.volumeLb)) {
+      day.volumeKg = Math.round(clampNum(item.volumeLb, 0, 0, 1000000) * 0.453592);
     }
     if (typeof item.distanceKm === 'number' && Number.isFinite(item.distanceKm)) {
       day.distanceKm = clampNum(item.distanceKm, 0, 0, 1000);
@@ -484,12 +486,25 @@ function sanitizeLifts(raw: unknown): LiftEntry[] {
   for (let i = 0; i < raw.length && out.length < 50; i += 1) {
     const item = raw[i];
     if (!isPlainRecord(item)) continue;
+    const weightKg =
+      typeof item.weightKg === 'number' && Number.isFinite(item.weightKg)
+        ? clampNum(item.weightKg, 60, 0, 1500)
+        : typeof item.weightLb === 'number' && Number.isFinite(item.weightLb)
+        ? Math.round(clampNum(item.weightLb, 135, 0, 3000) * 0.453592 * 2) / 2
+        : 60;
+    const deltaKg =
+      typeof item.deltaKg === 'number' && Number.isFinite(item.deltaKg)
+        ? clampNum(item.deltaKg, 0, -500, 500)
+        : typeof item.deltaLb === 'number' && Number.isFinite(item.deltaLb)
+        ? Math.round(clampNum(item.deltaLb, 0, -1000, 1000) * 0.453592 * 2) / 2
+        : 0;
     const entry: LiftEntry = {
       id: clampId(item.id, 'lift', i),
       name: clampStr(item.name, 'Lift', 120),
-      weightLb: clampNum(item.weightLb, 45, 0, 3000),
-      reps: clampInt(item.reps, 5, 1, 500),
-      deltaLb: clampNum(item.deltaLb, 0, -1000, 1000),
+      weightKg,
+      sets: clampInt(item.sets, 3, 1, 100),
+      reps: clampInt(item.reps, 8, 1, 500),
+      deltaKg,
     };
     if (item.accent === 'success' || item.accent === 'primary' || item.accent === 'muted') {
       entry.accent = item.accent;
