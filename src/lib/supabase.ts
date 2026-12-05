@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { persistentAuthStorage } from './authStorage';
 
 const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
 const rawAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
@@ -26,6 +27,16 @@ function isValidSupabaseUrl(value: string): boolean {
 
 export const isSupabaseConfigured =
   isValidSupabaseUrl(rawUrl) && rawAnonKey.length > 0;
+
+export const MAIN_SUPABASE_STORAGE_KEY = (() => {
+  if (!isValidSupabaseUrl(rawUrl)) return 'heimdal-main-auth-token';
+  try {
+    const hostPrefix = new URL(rawUrl).hostname.split('.')[0];
+    return `sb-${hostPrefix}-auth-token`;
+  } catch {
+    return 'heimdal-main-auth-token';
+  }
+})();
 
 export function isEmailConfirmedRedirectUrl(): boolean {
   if (typeof window === 'undefined') return false;
@@ -133,6 +144,8 @@ function isOAuthPopupContext(): boolean {
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl, rawAnonKey, {
       auth: {
+        storageKey: MAIN_SUPABASE_STORAGE_KEY,
+        storage: persistentAuthStorage,
         flowType: 'pkce',
         autoRefreshToken: true,
         persistSession: true,
@@ -150,6 +163,7 @@ export const supabaseCalendar: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl, rawAnonKey, {
       auth: {
         storageKey: CALENDAR_SUPABASE_STORAGE_KEY,
+        storage: persistentAuthStorage,
         flowType: 'pkce',
         autoRefreshToken: true,
         persistSession: true,

@@ -117,7 +117,15 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      onUpdateEntry(entry.id, editEntryForm);
+                      const title = (editEntryForm.title ?? entry.title).trim();
+                      if (!title) return;
+                      onUpdateEntry(entry.id, {
+                        ...editEntryForm,
+                        title,
+                        impact: (editEntryForm.impact ?? entry.impact).trim() || entry.impact,
+                        date: (editEntryForm.date ?? entry.date).trim() || entry.date,
+                        detail: (editEntryForm.detail ?? entry.detail).trim(),
+                      });
                       setEditingEntryId(null);
                     }}
                     className="glass-panel rounded p-3.5 flex flex-col gap-2.5"

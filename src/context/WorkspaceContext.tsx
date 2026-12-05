@@ -257,7 +257,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, emailVerified, authReady } = useAuth();
 
-  const [state, setState] = useState<WorkspaceState>(() => {
+  const [state, setStateRaw] = useState<WorkspaceState>(() => {
     const uid = user?.uid ?? null;
     const offline = getOfflineCache(uid);
     if (offline) {
@@ -275,7 +275,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
 
   const stateRef = useRef<WorkspaceState>(state);
-  stateRef.current = state;
+  const setState = useCallback<React.Dispatch<React.SetStateAction<WorkspaceState>>>(
+    (action) => {
+      const next =
+        typeof action === 'function'
+          ? (action as (prevState: WorkspaceState) => WorkspaceState)(stateRef.current)
+          : action;
+      stateRef.current = next;
+      setStateRaw(next);
+    },
+    []
+  );
 
   const { toasts, pushToast } = useToasts();
 

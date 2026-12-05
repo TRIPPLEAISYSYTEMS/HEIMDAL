@@ -486,7 +486,7 @@ export const ClientPipelineView: React.FC = () => {
               </span>
             </div>
           ) : null}
-          {state.scopeCreepItems.map((item, idx) => {
+          {state.scopeCreepItems.map((item) => {
             const isEditingScope = editingScopeId === item.id;
             if (isEditingScope) {
               return (
@@ -566,7 +566,7 @@ export const ClientPipelineView: React.FC = () => {
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   {item.status === 'pending' ? (
-                    idx % 2 === 0 ? (
+                    <>
                       <button
                         type="button"
                         onClick={() => resolveScopeCreep(item.id, 'add-on-scoped')}
@@ -574,7 +574,6 @@ export const ClientPipelineView: React.FC = () => {
                       >
                         Log Formal Add-On
                       </button>
-                    ) : (
                       <button
                         type="button"
                         onClick={() => resolveScopeCreep(item.id, 'deferred')}
@@ -582,7 +581,7 @@ export const ClientPipelineView: React.FC = () => {
                       >
                         Defer to Phase 3
                       </button>
-                    )
+                    </>
                   ) : (
                     <>
                       <span

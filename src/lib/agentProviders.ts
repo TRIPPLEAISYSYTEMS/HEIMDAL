@@ -64,7 +64,7 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
     name: 'Google Gemini',
     envVar: 'GEMINI_API_KEY',
     protocol: 'gemini',
-    description: 'Native Gemini 4 models, multimodal files, function calling & Gemini 3.8 Live voice.',
+    description: 'Native Gemini 4 models, multimodal files, function calling & Gemini 4 Live voice.',
     supportsTools: true,
     supportsVoiceLive: true,
     supportsFiles: 'multimodal',

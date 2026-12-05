@@ -45,6 +45,11 @@ export interface OAuthUrlCompletionResult {
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 let inFlightUrlCompletion: Promise<OAuthUrlCompletionResult> | null = null;
+let inFlightSignInPromise: Promise<{
+  user: GoogleWorkspaceUser | null;
+  accessToken: string | null;
+  redirected?: boolean;
+}> | null = null;
 
 export function mapSupabaseSessionUser(u: SupabaseUser | null | undefined): GoogleWorkspaceUser | null {
   if (!u) return null;
@@ -517,51 +522,60 @@ export async function signInWithGoogleWorkspace(): Promise<{
     );
   }
 
-  isSigningIn = true;
-  try {
-    if (isRunningInIframe()) {
-      const { session, providerToken } = await runSupabaseGoogleOAuthInPopup({
-        includeWorkspaceScopes: true,
-      });
-      if (!providerToken) {
-        throw new Error(
-          'Google sign-in completed, but Supabase did not return a Calendar/Tasks access token. Ensure Google Calendar & Tasks APIs are enabled in your Google Cloud project and try again.'
-        );
-      }
-      cachedAccessToken = providerToken;
-      return {
-        user: mapSupabaseSessionUser(session?.user),
-        accessToken: providerToken,
-      };
-    }
-
-    // Standard top-level browser redirect (e.g. GitHub Pages, installed PWA, standalone tab)
-    markCalendarOAuthPending();
-    const { error } = await supabaseCalendar.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        scopes: SCOPES.join(' '),
-        redirectTo: getAuthRedirectUrl(),
-        queryParams: {
-          access_type: 'offline',
-          prompt: 'consent select_account',
-        },
-      },
-    });
-
-    if (error) {
-      clearCalendarOAuthPending();
-      throw new Error(formatSupabaseGoogleError(error));
-    }
-
-    return {
-      user: null,
-      accessToken: null,
-      redirected: true,
-    };
-  } finally {
-    isSigningIn = false;
+  if (inFlightSignInPromise) {
+    return inFlightSignInPromise;
   }
+
+  isSigningIn = true;
+  inFlightSignInPromise = (async () => {
+    try {
+      if (isRunningInIframe()) {
+        const { session, providerToken } = await runSupabaseGoogleOAuthInPopup({
+          includeWorkspaceScopes: true,
+        });
+        if (!providerToken) {
+          throw new Error(
+            'Google sign-in completed, but Supabase did not return a Calendar/Tasks access token. Ensure Google Calendar & Tasks APIs are enabled in your Google Cloud project and try again.'
+          );
+        }
+        cachedAccessToken = providerToken;
+        return {
+          user: mapSupabaseSessionUser(session?.user),
+          accessToken: providerToken,
+        };
+      }
+
+      // Standard top-level browser redirect (e.g. GitHub Pages, installed PWA, standalone tab)
+      markCalendarOAuthPending();
+      const { error } = await supabaseCalendar.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          scopes: SCOPES.join(' '),
+          redirectTo: getAuthRedirectUrl(),
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'consent select_account',
+          },
+        },
+      });
+
+      if (error) {
+        clearCalendarOAuthPending();
+        throw new Error(formatSupabaseGoogleError(error));
+      }
+
+      return {
+        user: null,
+        accessToken: null,
+        redirected: true,
+      };
+    } finally {
+      isSigningIn = false;
+      inFlightSignInPromise = null;
+    }
+  })();
+
+  return inFlightSignInPromise;
 }
 
 export function getCachedGoogleAccessToken(): string | null {

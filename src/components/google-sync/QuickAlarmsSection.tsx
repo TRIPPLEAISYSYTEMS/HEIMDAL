@@ -44,6 +44,7 @@ export const QuickAlarmsSection: React.FC<QuickAlarmsSectionProps> = ({
     if (!quickAlarmTime) return;
     const today = getTodayDateInput();
     let target = new Date(`${today}T${quickAlarmTime}:00`);
+    if (Number.isNaN(target.getTime())) return;
     if (target.getTime() <= Date.now()) {
       target = new Date(target.getTime() + 24 * 60 * 60 * 1000);
     }
@@ -96,14 +97,31 @@ export const QuickAlarmsSection: React.FC<QuickAlarmsSectionProps> = ({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onPlayChime}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded glass-btn-amber font-label text-label-sm cursor-pointer"
-        >
-          <Volume2 className="w-3.5 h-3.5" />
-          <span>Test Alarm Chime</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {alarms.some((a) => a.status === 'dismissed') && (
+            <button
+              type="button"
+              onClick={() => {
+                for (const alarm of alarms) {
+                  if (alarm.status === 'dismissed') {
+                    onRemoveAlarm(alarm.id);
+                  }
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded glass-btn font-label text-label-sm cursor-pointer"
+            >
+              <span>Clear Dismissed</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onPlayChime}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded glass-btn-amber font-label text-label-sm cursor-pointer"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>Test Alarm Chime</span>
+          </button>
+        </div>
       </header>
 
       <form onSubmit={handleQuickAlarm} className="flex flex-col lg:flex-row lg:items-center gap-2.5">

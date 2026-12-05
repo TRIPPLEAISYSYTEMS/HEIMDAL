@@ -279,16 +279,26 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                   key={habit.id}
                   onSubmit={(e) => {
                     e.preventDefault();
+                    const clampNonNeg = (val: unknown, fallback: number) => {
+                      const n = Number(val);
+                      return Number.isFinite(n) ? Math.max(0, Math.round(n)) : fallback;
+                    };
+                    const streakDays = clampNonNeg(editForm.streakDays ?? habit.streakDays, habit.streakDays);
+                    const bestStreakDays = Math.max(
+                      streakDays,
+                      clampNonNeg(editForm.bestStreakDays ?? habit.bestStreakDays, habit.bestStreakDays)
+                    );
                     updateHabit(habit.id, {
                       name: editForm.name?.trim() || habit.name,
                       kind: editForm.kind ?? habit.kind,
                       targetLabel: editForm.targetLabel?.trim() || undefined,
                       tone: editForm.tone ?? habit.tone,
-                      streakDays: Number(editForm.streakDays ?? habit.streakDays),
-                      bestStreakDays: Number(editForm.bestStreakDays ?? habit.bestStreakDays),
-                      winsCount: Number(editForm.winsCount ?? habit.winsCount),
-                      cravingsResisted: Number(
-                        editForm.cravingsResisted ?? habit.cravingsResisted
+                      streakDays,
+                      bestStreakDays,
+                      winsCount: clampNonNeg(editForm.winsCount ?? habit.winsCount, habit.winsCount),
+                      cravingsResisted: clampNonNeg(
+                        editForm.cravingsResisted ?? habit.cravingsResisted,
+                        habit.cravingsResisted
                       ),
                     });
                     setEditingId(null);

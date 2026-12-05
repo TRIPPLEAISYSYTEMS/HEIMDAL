@@ -51,12 +51,20 @@ function int16ToBase64(pcm: Int16Array): string {
 
 function base64ToInt16(b64: string): Int16Array {
   const binary = atob(b64);
-  const len = binary.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
+  const evenLen = binary.length & ~1;
+  const bytes = new Uint8Array(evenLen);
+  for (let i = 0; i < evenLen; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
   return new Int16Array(bytes.buffer);
+}
+
+function createAudioContextSafe(preferredSampleRate: number): AudioContext {
+  try {
+    return new AudioContext({ sampleRate: preferredSampleRate });
+  } catch {
+    return new AudioContext();
+  }
 }
 
 export function createLiveVoiceController(
@@ -78,7 +86,7 @@ export function createLiveVoiceController(
 
   const ensurePlaybackContext = () => {
     if (!playCtx) {
-      playCtx = new AudioContext({ sampleRate: 24000 });
+      playCtx = createAudioContextSafe(24000);
       nextStartTime = playCtx.currentTime;
     }
     if (playCtx.state === 'suspended') {
@@ -104,7 +112,7 @@ export function createLiveVoiceController(
       },
     });
 
-    captureCtx = new AudioContext({ sampleRate: 16000 });
+    captureCtx = createAudioContextSafe(16000);
     if (captureCtx.state === 'suspended') {
       await captureCtx.resume();
     }

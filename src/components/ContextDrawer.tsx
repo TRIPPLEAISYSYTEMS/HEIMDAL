@@ -24,7 +24,7 @@ import {
   getAttachmentBlob,
   normalizeExternalUrl,
 } from '../lib/attachmentStorage';
-import { safeHttpsUrl } from '../lib/workspaceSync';
+import { safeHttpUrl } from '../lib/workspaceSync';
 import type { AttachmentItem } from '../types/neuralTrack';
 
 function getTodayDateString(): string {
@@ -596,7 +596,7 @@ export const ContextDrawer: React.FC = () => {
           </span>
         ) : (
           selectedTask.attachments.map((att) => {
-            const safeLink = att.type === 'link' ? safeHttpsUrl(att.meta) : '';
+            const safeLink = att.type === 'link' ? safeHttpUrl(att.meta) : '';
             const isStoredFile = att.type !== 'link' && Boolean(att.storageKey);
             return (
               <div

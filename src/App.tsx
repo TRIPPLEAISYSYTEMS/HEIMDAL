@@ -64,14 +64,14 @@ const WorkspaceShell: React.FC = () => {
   const showAuthGate = !authReady || (!user && !guestMode);
 
   return (
-    <div className="relative min-h-screen w-full text-on-surface overflow-x-hidden">
+    <div className="relative min-h-screen w-full text-on-surface overflow-x-clip">
       <ConstellationBackground />
 
       {showAuthGate ? (
         <AuthGate />
       ) : (
         <>
-          <div className="relative z-10 min-h-screen w-full flex flex-col lg:flex-row">
+          <div className="relative z-10 isolate min-h-screen w-full flex flex-col lg:flex-row">
             <Sidebar />
 
             <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">

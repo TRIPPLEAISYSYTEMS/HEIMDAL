@@ -248,15 +248,21 @@ export const AgentView: React.FC = () => {
             autoSwitchedRef.current = true;
             const current = agentSettingsRef.current;
             const curStatus = data.providers.find((p) => p.id === current.provider);
-            const nvidiaStatus = data.providers.find((p) => p.id === 'nvidia');
-            if (!curStatus?.configured && nvidiaStatus?.configured && current.provider !== 'nvidia') {
-              workspaceRef.current.updateSettings({
-                agent: {
-                  ...current,
-                  provider: 'nvidia',
-                  model: nvidiaStatus.models[0]?.id || 'meta/llama-3.3-70b-instruct',
-                },
-              });
+            if (!curStatus?.configured) {
+              const preferredOrder: AgentProviderId[] = ['gemini', 'openai', 'anthropic', 'nvidia'];
+              const fallback =
+                preferredOrder
+                  .map((id) => data.providers!.find((p) => p.id === id && p.configured))
+                  .find(Boolean) ?? data.providers.find((p) => p.configured);
+              if (fallback && fallback.id !== current.provider) {
+                workspaceRef.current.updateSettings({
+                  agent: {
+                    ...current,
+                    provider: fallback.id,
+                    model: fallback.models[0]?.id || current.model,
+                  },
+                });
+              }
             }
           }
           return;
@@ -680,7 +686,7 @@ export const AgentView: React.FC = () => {
         setVoiceState('live');
         appendLiveTranscript(
           'system',
-          `Live voice active (${String(msg.voiceName || agentSettingsRef.current.voiceName)} · ${String(msg.model || 'gemini-3.8-live')}). Speak commands anytime.`
+          `Live voice active (${String(msg.voiceName || agentSettingsRef.current.voiceName)} · ${String(msg.model || 'gemini-4-live')}). Speak commands anytime.`
         );
         return;
       }
@@ -981,6 +987,7 @@ export const AgentView: React.FC = () => {
   };
 
   const handleClearHistory = () => {
+    if (isRunning) return;
     apiHistoryRef.current = [];
     setUiMessages([]);
     saveLocalAgentMessages(userUid, [], Boolean(userUid && !isOnline));
@@ -1217,7 +1224,7 @@ export const AgentView: React.FC = () => {
                 <p className="text-body-sm text-on-surface-variant">
                   {voiceState === 'listening'
                     ? `Speech commands route directly to ${activeProviderDef.name} (${agentSettings.model}) and update your workspace automatically.`
-                    : 'Powered by gemini-3.8-live · Hands-free workspace edits across Clients, Ventures, School, Wellness & Focus'}
+                    : 'Powered by gemini-4-live · Hands-free workspace edits across Clients, Ventures, School, Wellness & Focus'}
                 </p>
               </div>
             </div>
@@ -1366,8 +1373,9 @@ export const AgentView: React.FC = () => {
           {uiMessages.length > 0 && (
             <button
               type="button"
+              disabled={isRunning}
               onClick={handleClearHistory}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn-amber font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn-amber font-label text-label-sm cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Clear Thread</span>

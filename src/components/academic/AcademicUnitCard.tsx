@@ -61,7 +61,22 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onUpdateUnit(unit.id, editForm);
+            const code = (editForm.code ?? unit.code).trim() || unit.code;
+            const title = (editForm.title ?? unit.title).trim() || unit.title;
+            const rawGrade = editForm.gradePct ?? unit.gradePct;
+            const gradePct = Math.max(
+              0,
+              Math.min(100, Number.isFinite(rawGrade) ? Math.round(rawGrade) : unit.gradePct)
+            );
+            onUpdateUnit(unit.id, {
+              ...editForm,
+              code,
+              title,
+              gradePct,
+              gradeLetter: (editForm.gradeLetter ?? unit.gradeLetter).trim() || unit.gradeLetter,
+              nextMilestone: (editForm.nextMilestone ?? unit.nextMilestone).trim() || unit.nextMilestone,
+              dueLabel: (editForm.dueLabel ?? unit.dueLabel).trim() || unit.dueLabel,
+            });
             setIsEditing(false);
           }}
           className="flex flex-col gap-2.5"

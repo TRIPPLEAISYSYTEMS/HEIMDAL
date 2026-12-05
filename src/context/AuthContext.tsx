@@ -6,8 +6,14 @@ import {
   hasPendingCalendarOAuth,
   isEmailConfirmedRedirectUrl,
   isSupabaseConfigured,
+  MAIN_SUPABASE_STORAGE_KEY,
   supabase,
+  supabaseCalendar,
 } from '../lib/supabase';
+import {
+  readStoredSupabaseSession,
+  requestBrowserPersistentStorage,
+} from '../lib/authStorage';
 import {
   formatSupabaseGoogleError,
   isRunningInIframe,
@@ -117,6 +123,52 @@ function formatSupabaseAuthError(error: unknown): string {
     return 'Network error while contacting Supabase. Check your connection and try again.';
   }
   return 'Unable to complete sign-in right now. Please try again.';
+}
+
+function isTransientAuthError(error: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return true;
+  }
+  const err = error as { name?: string; message?: string; status?: number } | null;
+  const name = (err?.name ?? '').toLowerCase();
+  const msg = (err?.message ?? '').toLowerCase();
+  const status = typeof err?.status === 'number' ? err.status : undefined;
+  if (
+    name.includes('retryable') ||
+    status === 0 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  ) {
+    return true;
+  }
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('network') ||
+    msg.includes('load failed') ||
+    msg.includes('timeout') ||
+    msg.includes('aborted')
+  );
+}
+
+function isPermanentInvalidRefreshError(error: unknown): boolean {
+  if (!error || isTransientAuthError(error)) return false;
+  const err = error as { message?: string; code?: string; status?: number } | null;
+  const msg = (err?.message ?? '').toLowerCase();
+  const code = (err?.code ?? '').toLowerCase();
+  const status = typeof err?.status === 'number' ? err.status : 0;
+  if (code === 'refresh_token_not_found' || code === 'invalid_grant') {
+    return true;
+  }
+  if (
+    msg.includes('invalid refresh token') ||
+    msg.includes('refresh token not found') ||
+    msg.includes('refresh_token_not_found') ||
+    msg.includes('already used')
+  ) {
+    return status === 0 || status === 400 || status === 401 || status === 403;
+  }
+  return false;
 }
 
 async function syncUserProfileRow(u: AppUser): Promise<void> {
@@ -232,45 +284,86 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
+    requestBrowserPersistentStorage();
+
     const client = supabase;
     let active = true;
+    let lastResumeSyncAt = 0;
 
     const commitSupabaseUser = (mapped: AppUser | null) => {
       setSupabaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
     };
 
-    client.auth
-      .getSession()
-      .then(({ data, error }) => {
+    const recoverFromStoredSession = async (): Promise<boolean> => {
+      const snapshot = await readStoredSupabaseSession(MAIN_SUPABASE_STORAGE_KEY);
+      if (!active || !snapshot?.user) return false;
+      const mapped = mapSupabaseUser(snapshot.user as SupabaseUser);
+      if (!mapped) return false;
+      commitSupabaseUser(mapped);
+      setGuestMode(false);
+      setAuthError(null);
+      return true;
+    };
+
+    const verifyAndHydrateSession = async (isInitialBoot: boolean) => {
+      try {
+        const { data, error } = await client.auth.getSession();
         if (!active) return;
+
+        if (data.session?.user) {
+          const mapped = mapSupabaseUser(data.session.user);
+          commitSupabaseUser(mapped);
+          if (mapped) {
+            setGuestMode(false);
+            setAuthError(null);
+          }
+          if (isInitialBoot) setAuthReady(true);
+          return;
+        }
+
         if (error) {
-          const msg = (error.message ?? '').toLowerCase();
-          if (msg.includes('refresh token') || msg.includes('refresh_token')) {
-            void client.auth.signOut({ scope: 'local' });
-          } else {
+          if (isTransientAuthError(error)) {
+            const recovered = await recoverFromStoredSession();
+            if (isInitialBoot) setAuthReady(true);
+            if (!recovered && isInitialBoot) {
+              setAuthError(formatSupabaseAuthError(error));
+            }
+            return;
+          }
+          if (isPermanentInvalidRefreshError(error)) {
+            await client.auth.signOut({ scope: 'local' }).catch(() => {});
+            commitSupabaseUser(null);
+            setAuthNotice('Your previous session expired. Sign in again to resume cloud sync.');
+            if (isInitialBoot) setAuthReady(true);
+            return;
+          }
+          if (isInitialBoot) {
             setAuthError(formatSupabaseAuthError(error));
           }
         }
-        const mapped = mapSupabaseUser(data.session?.user ?? null);
-        commitSupabaseUser(mapped);
-        setAuthReady(true);
-        if (mapped) {
-          setGuestMode(false);
-        }
-      })
-      .catch(() => {
-        if (active) {
+
+        if (isInitialBoot) {
+          commitSupabaseUser(null);
           setAuthReady(true);
         }
-      });
+      } catch (err) {
+        if (!active) return;
+        if (isTransientAuthError(err)) {
+          await recoverFromStoredSession();
+        }
+        if (isInitialBoot) setAuthReady(true);
+      }
+    };
+
+    void verifyAndHydrateSession(true);
 
     // Keep onAuthStateChange synchronous to avoid @supabase/supabase-js v2 auth lock deadlocks
     const { data: subscriptionData } = client.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       const mapped = mapSupabaseUser(session?.user ?? null);
-      commitSupabaseUser(mapped);
-      setAuthReady(true);
       if (mapped) {
+        commitSupabaseUser(mapped);
+        setAuthReady(true);
         setAuthError(null);
         setGuestMode(false);
         setEmailConfirmedPrompt(false);
@@ -282,13 +375,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAuthNotice('Enter your new password below to finish recovery.');
         }
       } else if (event === 'SIGNED_OUT') {
+        commitSupabaseUser(null);
+        setAuthReady(true);
         setPasswordRecovery(false);
       }
     });
 
+    const syncOnAppResume = (force = false) => {
+      if (!active) return;
+      void client.auth.startAutoRefresh();
+      void supabaseCalendar?.auth.startAutoRefresh();
+      const now = Date.now();
+      if (!force && now - lastResumeSyncAt < 12_000) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      lastResumeSyncAt = now;
+      void verifyAndHydrateSession(false);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncOnAppResume(false);
+      } else {
+        void client.auth.stopAutoRefresh();
+        void supabaseCalendar?.auth.stopAutoRefresh();
+      }
+    };
+
+    const handlePageShow = () => {
+      syncOnAppResume(true);
+    };
+
+    const handleOnline = () => {
+      syncOnAppResume(true);
+    };
+
+    const handleFocus = () => {
+      syncOnAppResume(false);
+    };
+
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void client.auth.startAutoRefresh();
+      void supabaseCalendar?.auth.startAutoRefresh();
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('focus', handleFocus);
+
     return () => {
       active = false;
       subscriptionData.subscription.unsubscribe();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('focus', handleFocus);
     };
   }, []);
 

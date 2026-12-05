@@ -51,7 +51,7 @@ export const AuthGate: React.FC = () => {
   };
 
   return (
-    <div className="relative z-10 min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
+    <div className="relative z-10 isolate min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md glass-panel glass-tint-cyan rounded-2xl p-6 sm:p-8 flex flex-col gap-5">
         <div className="flex items-center gap-3">
           <img

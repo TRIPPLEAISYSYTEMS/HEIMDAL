@@ -81,10 +81,22 @@ export const WaitlistIncubatorView: React.FC = () => {
       key={idea.id}
       onSubmit={(e) => {
         e.preventDefault();
-        const domain = editForm.domain ?? idea.domain;
+        const trimmedTitle = (editForm.title ?? '').trim();
+        if (!trimmedTitle) return;
+        const domain = (editForm.domain ?? idea.domain).trim() || idea.domain;
+        const effort = editForm.effort ?? idea.effort;
+        const rawRoi = editForm.roiScore ?? idea.roiScore;
+        const roiScore = Math.max(
+          1,
+          Math.min(10, Math.round((Number.isFinite(rawRoi) ? rawRoi : idea.roiScore) * 10) / 10)
+        );
         updateWaitlistIdea(idea.id, {
           ...editForm,
-          summary: `${domain} · ${editForm.impact ?? idea.impact}`,
+          title: trimmedTitle,
+          domain,
+          effort,
+          roiScore,
+          summary: `${domain} · ${effort}`,
         });
         setEditingIdeaId(null);
       }}
@@ -152,7 +164,13 @@ export const WaitlistIncubatorView: React.FC = () => {
           min={1}
           max={10}
           value={editForm.roiScore ?? idea.roiScore}
-          onChange={(e) => setEditForm((f) => ({ ...f, roiScore: Number(e.target.value) }))}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            setEditForm((f) => ({
+              ...f,
+              roiScore: Number.isFinite(val) ? Math.max(1, Math.min(10, val)) : idea.roiScore,
+            }));
+          }}
           placeholder="ROI"
           className="glass-input w-full min-w-0 rounded px-2 py-1 font-mono text-body-sm text-on-surface"
         />
@@ -416,6 +434,16 @@ export const WaitlistIncubatorView: React.FC = () => {
                     >
                       {idea.statusBadge ?? 'Incubating'}
                     </span>
+                    <button
+                      type="button"
+                      disabled={idea.promoted}
+                      onClick={() => promoteIdeaToFocusSlot(idea.id)}
+                      className={`px-2.5 py-1 rounded font-label text-label-sm cursor-pointer whitespace-nowrap ${
+                        idea.promoted ? 'glass-btn-emerald opacity-90 cursor-default' : 'glass-btn-cyan'
+                      }`}
+                    >
+                      {idea.promoted ? 'Promoted ✓' : 'Promote'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => startEdit(idea)}

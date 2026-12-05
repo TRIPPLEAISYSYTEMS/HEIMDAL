@@ -34,6 +34,15 @@ export const ConstellationBackground: React.FC = () => {
       }
       const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
       const h = typeof window !== 'undefined' ? window.innerHeight : 720;
+      const isMobileOrCoarse =
+        w < 768 ||
+        (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+      if (isMobileOrCoarse) {
+        const tx = -nx * Math.min(14, w * 0.02);
+        const ty = ny * Math.min(10, h * 0.018);
+        bgEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(1.06)`;
+        return;
+      }
       const maxTx = Math.min(26, w * 0.032);
       const maxTy = Math.min(18, h * 0.032);
       const tx = -nx * maxTx;
@@ -797,33 +806,35 @@ export const ConstellationBackground: React.FC = () => {
       className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
       style={{
         background:
-          'radial-gradient(ellipse at 18% 12%, #0B1B48 0%, #06102B 44%, #030716 100%)',
+          'radial-gradient(ellipse at 18% 12%, #0E235C 0%, #061233 44%, #030716 100%)',
+        transform: 'translateZ(0)',
+        WebkitTransform: 'translateZ(0)',
       }}
     >
       <div
         ref={bgParallaxRef}
         className="absolute inset-0 will-change-transform origin-center"
-        style={{ transform: 'perspective(1200px) translate3d(0px, 0px, 0px) scale(1.1)' }}
+        style={{ transform: 'translate3d(0px, 0px, 0px) scale(1.06)' }}
       >
         <img
           src={BG_IMAGE_URL}
           alt=""
           draggable={false}
-          className="w-full h-full object-cover object-center opacity-85 select-none"
+          className="w-full h-full object-cover object-center opacity-90 select-none"
         />
       </div>
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse at 50% 45%, rgba(4, 10, 28, 0.06) 0%, rgba(4, 9, 24, 0.20) 68%, rgba(3, 7, 22, 0.42) 100%)',
+            'radial-gradient(ellipse at 50% 45%, rgba(4, 10, 28, 0.04) 0%, rgba(4, 9, 24, 0.16) 68%, rgba(3, 7, 22, 0.34) 100%)',
         }}
       />
       <div
-        className="absolute inset-0 opacity-60"
+        className="absolute inset-0 opacity-85"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 82% 78%, rgba(0, 229, 255, 0.08), transparent 45%), radial-gradient(circle at 48% 35%, rgba(65, 114, 245, 0.10), transparent 55%)',
+            'radial-gradient(circle at 18% 22%, rgba(0, 229, 255, 0.16), transparent 44%), radial-gradient(circle at 82% 76%, rgba(16, 185, 129, 0.12), transparent 45%), radial-gradient(circle at 52% 48%, rgba(99, 102, 241, 0.16), transparent 58%)',
         }}
       />
       <div ref={containerRef} className="absolute inset-0" />

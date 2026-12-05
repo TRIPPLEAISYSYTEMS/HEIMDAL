@@ -288,7 +288,14 @@ export const PersonalWellnessView: React.FC = () => {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              updateTrainingDay(editingDayId, editDayForm);
+              const existingDay = state.trainingDays.find((d) => d.id === editingDayId);
+              updateTrainingDay(editingDayId, {
+                ...editDayForm,
+                title: (editDayForm.title ?? existingDay?.title ?? '').trim() || existingDay?.title || 'Training',
+                subtitle: (editDayForm.subtitle ?? existingDay?.subtitle ?? '').trim(),
+                volumeKg: Math.max(0, Number(editDayForm.volumeKg) || 0),
+                distanceKm: Math.max(0, Number(editDayForm.distanceKm) || 0),
+              });
               setEditingDayId(null);
             }}
             className="glass-tint-cyan rounded p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-center"
@@ -527,6 +534,7 @@ export const PersonalWellnessView: React.FC = () => {
                       e.preventDefault();
                       updateLift(lift.id, {
                         ...editLiftForm,
+                        name: (editLiftForm.name ?? lift.name).trim() || lift.name,
                         weightKg: Math.max(0, Number(editLiftForm.weightKg) || 0),
                         sets: Math.max(1, Math.round(Number(editLiftForm.sets) || 1)),
                         reps: Math.max(1, Math.round(Number(editLiftForm.reps) || 1)),

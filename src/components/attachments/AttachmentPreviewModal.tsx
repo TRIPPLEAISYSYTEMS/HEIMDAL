@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Download, FileText, Film, Image as ImageIcon, Music, X, AlertCircle } from 'lucide-react';
+import { Download, ExternalLink, FileText, Film, Image as ImageIcon, Link2, Music, X, AlertCircle } from 'lucide-react';
 import { AttachmentItem } from '../../types/neuralTrack';
 import { formatFileBytes, getAttachmentBlob } from '../../lib/attachmentStorage';
+import { safeHttpUrl } from '../../lib/workspaceSync';
 import { useAuth } from '../../context/AuthContext';
 
 interface AttachmentPreviewModalProps {
@@ -183,6 +184,25 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
             <span className="font-mono text-mono-sm text-on-surface-variant">
               Loading attachment preview...
             </span>
+          ) : attachment.type === 'link' ? (
+            <div className="bg-surface-container-low border border-outline-variant rounded p-5 text-center max-w-md flex flex-col items-center gap-3">
+              <Link2 className="w-6 h-6 text-primary" />
+              <span className="font-title text-title-sm text-on-surface">{attachment.name}</span>
+              <span className="font-mono text-mono-sm text-on-surface-variant break-all">
+                {safeHttpUrl(attachment.meta) || attachment.meta}
+              </span>
+              {safeHttpUrl(attachment.meta) && (
+                <a
+                  href={safeHttpUrl(attachment.meta)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded glass-btn-primary font-label text-label-sm"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>Open External Link</span>
+                </a>
+              )}
+            </div>
           ) : missingLocally || !objectUrl ? (
             <div className="bg-surface-container-low border border-outline-variant rounded p-5 text-center max-w-md flex flex-col items-center gap-2">
               <AlertCircle className="w-6 h-6 text-warning" />
