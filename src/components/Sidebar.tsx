@@ -237,12 +237,12 @@ export const Sidebar: React.FC = () => {
             const isActive = state.activeRoute === item.id;
             const activeTintClass =
               item.id === 'ventures' || item.id === 'wellness'
-                ? 'glass-btn-emerald text-on-success-container'
+                ? 'glass-btn-emerald'
                 : item.id === 'history' || item.id === 'school'
-                ? 'glass-btn-amber text-on-warning-container'
+                ? 'glass-btn-amber'
                 : item.id === 'clients' || item.id === 'agent'
-                ? 'glass-btn-violet text-on-surface'
-                : 'glass-btn-cyan text-on-primary-container';
+                ? 'glass-btn-violet'
+                : 'glass-btn-cyan';
             return (
               <button
                 key={item.id}
@@ -255,11 +255,7 @@ export const Sidebar: React.FC = () => {
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon
-                    className={`w-[18px] h-[18px] shrink-0 ${
-                      isActive ? 'text-on-surface' : ''
-                    }`}
-                  />
+                  <Icon className="w-[18px] h-[18px] shrink-0" />
                   <span className="font-label text-label-lg truncate">{item.label}</span>
                 </span>
                 {item.badge}

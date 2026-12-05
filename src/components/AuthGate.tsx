@@ -169,7 +169,7 @@ export const AuthGate: React.FC = () => {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Alex Mercer"
-                  className="w-full min-h-[44px] glass-input rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                  className="w-full min-h-[44px] glass-input rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
                 />
               </div>
             </div>
@@ -193,7 +193,7 @@ export const AuthGate: React.FC = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full min-h-[44px] glass-input rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                className="w-full min-h-[44px] glass-input rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
               />
             </div>
           </div>
@@ -231,7 +231,7 @@ export const AuthGate: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={activeMode === 'signup' ? 'At least 6 characters' : 'Enter password'}
-                className="w-full min-h-[44px] glass-input rounded-lg pl-9 pr-10 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                className="w-full min-h-[44px] glass-input rounded-lg pl-9 pr-10 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
               />
               <button
                 type="button"
@@ -247,7 +247,7 @@ export const AuthGate: React.FC = () => {
           <button
             type="submit"
             disabled={!authReady || authLoading}
-            className="min-h-[46px] w-full mt-1 rounded-xl glass-btn-primary text-on-primary disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-2 cursor-pointer"
+            className="min-h-[46px] w-full mt-1 rounded-xl glass-btn-primary disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>

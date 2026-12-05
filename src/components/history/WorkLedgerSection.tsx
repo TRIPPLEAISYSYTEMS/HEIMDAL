@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pencil, Search, Trash2 } from 'lucide-react';
+import { GitBranch, Layers, Pencil, Play, Search, Trash2, X } from 'lucide-react';
 import { WorkHistoryEntry } from '../../types/neuralTrack';
 import { domainAccent } from '../../lib/achievements';
 
@@ -7,17 +7,25 @@ interface WorkLedgerSectionProps {
   workHistory: WorkHistoryEntry[];
   onUpdateEntry: (entryId: string, partial: Partial<WorkHistoryEntry>) => void;
   onDeleteEntry: (entryId: string) => void;
+  onContinueEntry?: (entryId: string) => void;
+  onBuildOnTopEntry?: (entryId: string, newTasks: string[]) => void;
+  onCreateNewVersionEntry?: (entryId: string) => void;
 }
 
 export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
   workHistory,
   onUpdateEntry,
   onDeleteEntry,
+  onContinueEntry,
+  onBuildOnTopEntry,
+  onCreateNewVersionEntry,
 }) => {
   const [domainFilter, setDomainFilter] = useState<'All' | WorkHistoryEntry['domain']>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editEntryForm, setEditEntryForm] = useState<Partial<WorkHistoryEntry>>({});
+  const [stackingEntryId, setStackingEntryId] = useState<string | null>(null);
+  const [stackTasksText, setStackTasksText] = useState('');
 
   const filteredHistory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -202,59 +210,139 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
                   </form>
                 ) : (
                   <div
-                    className={`group rounded p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${tierGlass}`}
+                    className={`group rounded p-3.5 flex flex-col gap-2.5 transition-colors ${tierGlass}`}
                   >
-                    <div className="flex flex-col gap-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-                        <span className={accent.text}>{entry.domain}</span>
-                        <span className="text-outline" aria-hidden="true">·</span>
-                        <span className="text-on-surface-variant uppercase">{entry.tier}</span>
-                        <span className="text-outline" aria-hidden="true">·</span>
-                        <span className="text-on-surface-variant tabular-nums">{entry.date}</span>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                          <span className={accent.text}>{entry.domain}</span>
+                          <span className="text-outline" aria-hidden="true">·</span>
+                          <span className="text-on-surface-variant uppercase">{entry.tier}</span>
+                          <span className="text-outline" aria-hidden="true">·</span>
+                          <span className="text-on-surface-variant tabular-nums">{entry.date}</span>
+                        </div>
+                        <h3 className="font-title text-title-sm text-on-surface">{entry.title}</h3>
+                        <p className="text-body-sm text-on-surface-variant">{entry.detail}</p>
                       </div>
-                      <h3 className="font-title text-title-sm text-on-surface">{entry.title}</h3>
-                      <p className="text-body-sm text-on-surface-variant">{entry.detail}</p>
+
+                      <div className="flex items-center gap-2 shrink-0 sm:text-right">
+                        <span
+                          className={`inline-block px-2.5 py-1 rounded-sm font-mono text-mono-sm tabular-nums ${
+                            entry.tier === 'legendary'
+                              ? 'bg-warning-container text-on-warning-container'
+                              : entry.tier === 'epic'
+                              ? 'bg-primary-container text-on-primary-container'
+                              : 'bg-success-container text-on-success-container'
+                          }`}
+                        >
+                          {entry.impact}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingEntryId(entry.id);
+                            setEditEntryForm({
+                              title: entry.title,
+                              domain: entry.domain,
+                              tier: entry.tier,
+                              impact: entry.impact,
+                              detail: entry.detail,
+                              date: entry.date,
+                            });
+                          }}
+                          aria-label={`Edit ${entry.title}`}
+                          className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-primary transition-opacity cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteEntry(entry.id)}
+                          aria-label={`Delete ${entry.title}`}
+                          className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-warning transition-opacity cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 sm:text-right">
-                      <span
-                        className={`inline-block px-2.5 py-1 rounded-sm font-mono text-mono-sm tabular-nums ${
-                          entry.tier === 'legendary'
-                            ? 'bg-warning-container text-on-warning-container'
-                            : entry.tier === 'epic'
-                            ? 'bg-primary-container text-on-primary-container'
-                            : 'bg-success-container text-on-success-container'
-                        }`}
-                      >
-                        {entry.impact}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingEntryId(entry.id);
-                          setEditEntryForm({
-                            title: entry.title,
-                            domain: entry.domain,
-                            tier: entry.tier,
-                            impact: entry.impact,
-                            detail: entry.detail,
-                            date: entry.date,
-                          });
+                    {(onContinueEntry || onBuildOnTopEntry || onCreateNewVersionEntry) && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-outline-variant/50">
+                        {onContinueEntry && (
+                          <button
+                            type="button"
+                            onClick={() => onContinueEntry(entry.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn-cyan font-label text-[11px] cursor-pointer whitespace-nowrap"
+                          >
+                            <Play className="w-3 h-3" />
+                            <span>Continue</span>
+                          </button>
+                        )}
+                        {onBuildOnTopEntry && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStackingEntryId((prevId) => (prevId === entry.id ? null : entry.id));
+                              setStackTasksText('');
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn-emerald font-label text-[11px] cursor-pointer whitespace-nowrap"
+                          >
+                            <Layers className="w-3 h-3" />
+                            <span>Build On Top</span>
+                          </button>
+                        )}
+                        {onCreateNewVersionEntry && (
+                          <button
+                            type="button"
+                            onClick={() => onCreateNewVersionEntry(entry.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn-violet font-label text-[11px] cursor-pointer whitespace-nowrap"
+                          >
+                            <GitBranch className="w-3 h-3" />
+                            <span>New Version</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {stackingEntryId === entry.id && onBuildOnTopEntry && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const tasks = stackTasksText
+                            .split(/\r?\n|,/)
+                            .map((t) => t.trim())
+                            .filter(Boolean);
+                          onBuildOnTopEntry(entry.id, tasks);
+                          setStackingEntryId(null);
+                          setStackTasksText('');
                         }}
-                        aria-label={`Edit ${entry.title}`}
-                        className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-primary transition-opacity cursor-pointer"
+                        className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteEntry(entry.id)}
-                        aria-label={`Delete ${entry.title}`}
-                        className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 p-1.5 text-on-surface-variant hover:text-warning transition-opacity cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                        <input
+                          type="text"
+                          value={stackTasksText}
+                          onChange={(e) => setStackTasksText(e.target.value)}
+                          placeholder="New follow-up tasks (comma-separated)..."
+                          className="flex-1 min-w-0 glass-input rounded px-2.5 py-1.5 text-body-sm focus:outline-none"
+                        />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 rounded glass-btn-emerald font-label text-label-sm cursor-pointer whitespace-nowrap"
+                          >
+                            Stack &amp; Focus
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setStackingEntryId(null)}
+                            aria-label="Cancel build on top"
+                            className="p-1.5 rounded glass-btn cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </div>
                 )}
               </div>

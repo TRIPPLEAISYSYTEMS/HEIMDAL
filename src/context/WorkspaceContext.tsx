@@ -65,6 +65,14 @@ import {
   CarryOverInput,
   countUnpromotedIdeas,
 } from './workspaceActions';
+import {
+  archiveAndClearCompletedFocus,
+  buildOnTrophyProjectState,
+  computePrimaryFocusProgress,
+  continueTrophyProjectState,
+  createNewVersionFromTrophyState,
+  extractProjectVersion,
+} from '../lib/focusTrophyLifecycle';
 
 export type AttachmentEntityDomain = 'venture' | 'waitlist' | 'client' | 'unit';
 
@@ -218,6 +226,13 @@ export interface WorkspaceContextValue {
   ) => void;
   updateWorkHistoryEntry: (entryId: string, partial: Partial<WorkHistoryEntry>) => void;
   deleteWorkHistoryEntry: (entryId: string) => void;
+  continueTrophyProject: (entryId: string) => void;
+  buildOnTrophyProject: (entryId: string, newTasks: string[], nextTitle?: string) => void;
+  createNewVersionFromTrophy: (
+    entryId: string,
+    customVersionTitle?: string,
+    customTasks?: string[]
+  ) => void;
   // Platform Alarms (persisted in Supabase workspace state)
   addPlatformAlarm: (title: string, triggerAtIso: string, syncedToCalendar?: boolean) => void;
   snoozePlatformAlarm: (alarmId: string, minutes?: number) => void;
@@ -349,8 +364,33 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const togglePriorityTask = useCallback(
     (taskId: string) => {
-      const target = stateRef.current.priorityTasks.find((t) => t.id === taskId);
+      const current = stateRef.current;
+      const target = current.priorityTasks.find((t) => t.id === taskId);
       const willComplete = Boolean(target && !target.completed);
+      const isFocusedTask =
+        current.settings.primaryFocusCategory === 'Task' &&
+        current.settings.primaryFocusEntityId === taskId;
+
+      if (willComplete && isFocusedTask && target) {
+        let clearedTitle: string | null = null;
+        setState((prev) => {
+          const updated: WorkspaceState = {
+            ...prev,
+            priorityTasks: prev.priorityTasks.map((t) =>
+              t.id === taskId ? { ...t, completed: true } : t
+            ),
+          };
+          const res = archiveAndClearCompletedFocus(updated, 'Task', taskId);
+          clearedTitle = res.clearedProjectTitle;
+          return res.nextState;
+        });
+        pushToast(
+          `Focus Complete! "${clearedTitle ?? target.title}" moved to Trophies (+1 pt)`,
+          'success'
+        );
+        return;
+      }
+
       setState((prev) => buildTogglePriorityTaskState(prev, taskId));
       if (willComplete && target) {
         pushToast(`+1 Trophy Point · Completed "${target.title}"`, 'success');
@@ -475,23 +515,45 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleSubtask = useCallback(
     (taskId: string, subtaskId: string) => {
-      const task = stateRef.current.priorityTasks.find((t) => t.id === taskId);
+      const current = stateRef.current;
+      const task = current.priorityTasks.find((t) => t.id === taskId);
       const sub = task?.subtasks.find((s) => s.id === subtaskId);
       const willComplete = Boolean(sub && !sub.completed);
-      setState((prev) => ({
-        ...prev,
-        priorityTasks: prev.priorityTasks.map((t) =>
-          t.id === taskId
-            ? {
-                ...t,
-                subtasks: t.subtasks.map((s) =>
-                  s.id === subtaskId ? { ...s, completed: !s.completed } : s
-                ),
-              }
-            : t
-        ),
-      }));
-      if (willComplete && sub) {
+      const willCompleteAllFocused = Boolean(
+        willComplete &&
+          task &&
+          current.settings.primaryFocusCategory === 'Task' &&
+          current.settings.primaryFocusEntityId === taskId &&
+          task.subtasks.length > 0 &&
+          task.subtasks.every((s) => (s.id === subtaskId ? true : s.completed))
+      );
+
+      setState((prev) => {
+        const nextState: WorkspaceState = {
+          ...prev,
+          priorityTasks: prev.priorityTasks.map((t) =>
+            t.id === taskId
+              ? {
+                  ...t,
+                  subtasks: t.subtasks.map((s) =>
+                    s.id === subtaskId ? { ...s, completed: !s.completed } : s
+                  ),
+                }
+              : t
+          ),
+        };
+        if (willComplete) {
+          return archiveAndClearCompletedFocus(nextState, 'Task', taskId).nextState;
+        }
+        return nextState;
+      });
+
+      if (willCompleteAllFocused && task) {
+        pushToast(
+          `Focus Complete! "${task.title}" cleared & moved to Trophies (+1 pt)`,
+          'success'
+        );
+      } else if (willComplete && sub) {
         pushToast(`+1 Trophy Point · "${sub.title}"`, 'success');
       }
     },
@@ -698,7 +760,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleAssignment = useCallback(
     (unitId: string, assignmentId: string) => {
-      const targetUnit = stateRef.current.academicUnits.find((u) => u.id === unitId);
+      const current = stateRef.current;
+      const targetUnit = current.academicUnits.find((u) => u.id === unitId);
       const targetAssignment = targetUnit?.assignments.find((a) => a.id === assignmentId);
       const willComplete = Boolean(targetAssignment && !targetAssignment.completed);
       const willCompleteUnit = Boolean(
@@ -707,6 +770,24 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           targetUnit.assignments.length > 0 &&
           targetUnit.assignments.every((a) => (a.id === assignmentId ? true : a.completed))
       );
+
+      let clearedFocusTitle: string | null = null;
+      if (willComplete && targetUnit && current.settings.primaryFocusCategory === 'School' && current.settings.primaryFocusEntityId === unitId) {
+        const previewNext: WorkspaceState = {
+          ...current,
+          academicUnits: current.academicUnits.map((u) =>
+            u.id === unitId
+              ? {
+                  ...u,
+                  assignments: u.assignments.map((a) =>
+                    a.id === assignmentId ? { ...a, completed: !a.completed } : a
+                  ),
+                }
+              : u
+          ),
+        };
+        clearedFocusTitle = archiveAndClearCompletedFocus(previewNext, 'School', unitId).clearedProjectTitle;
+      }
 
       setState((prev) => {
         const nextUnits = prev.academicUnits.map((u) =>
@@ -720,9 +801,25 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             : u
         );
 
+        const nextState: WorkspaceState = {
+          ...prev,
+          academicUnits: nextUnits,
+        };
+
+        if (
+          prev.settings.primaryFocusCategory === 'School' &&
+          prev.settings.primaryFocusEntityId === unitId
+        ) {
+          const focusRes = archiveAndClearCompletedFocus(nextState, 'School', unitId);
+          if (focusRes.clearedProjectTitle) {
+            return focusRes.nextState;
+          }
+        }
+
         let nextHistory = prev.workHistory;
         if (willCompleteUnit && targetUnit) {
           const milestoneTitle = `Completed Unit Deliverables: ${targetUnit.code}`;
+          const fullTitle = `${targetUnit.code} · ${targetUnit.title}`;
           if (!prev.workHistory.some((w) => w.title === milestoneTitle)) {
             nextHistory = [
               {
@@ -733,6 +830,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 impact: `${targetUnit.assignments.length}/${targetUnit.assignments.length} done`,
                 detail: `Completed all tracked coursework tasks for ${targetUnit.title}.`,
                 tier: 'epic',
+                sourceCategory: 'School',
+                sourceEntityId: targetUnit.id,
+                projectTitle: fullTitle,
+                version: extractProjectVersion(fullTitle).version,
+                seedTasks: targetUnit.assignments.map((a) => a.title),
               },
               ...prev.workHistory,
             ];
@@ -740,13 +842,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
 
         return {
-          ...prev,
-          academicUnits: nextUnits,
+          ...nextState,
           workHistory: nextHistory,
         };
       });
 
-      if (willCompleteUnit && targetUnit) {
+      if (clearedFocusTitle) {
+        pushToast(
+          `Focus Complete! "${clearedFocusTitle}" moved to Trophies (+1 pt)`,
+          'success'
+        );
+      } else if (willCompleteUnit && targetUnit) {
         pushToast(`Milestone & +1 Trophy Point! All tasks done for ${targetUnit.code}`, 'success');
       } else if (willComplete && targetAssignment) {
         pushToast(`+1 Trophy Point · "${targetAssignment.title}"`, 'success');
@@ -816,15 +922,40 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleAcademicDeliverable = useCallback(
     (deliverableId: string) => {
-      const target = stateRef.current.academicDeliverables.find((d) => d.id === deliverableId);
+      const current = stateRef.current;
+      const target = current.academicDeliverables.find((d) => d.id === deliverableId);
       const willComplete = Boolean(target && !target.completed);
-      setState((prev) => ({
-        ...prev,
-        academicDeliverables: prev.academicDeliverables.map((d) =>
-          d.id === deliverableId ? { ...d, completed: !d.completed } : d
-        ),
-      }));
-      if (willComplete && target) {
+
+      let clearedFocusTitle: string | null = null;
+      if (willComplete && target && current.settings.primaryFocusCategory === 'School') {
+        const previewNext: WorkspaceState = {
+          ...current,
+          academicDeliverables: current.academicDeliverables.map((d) =>
+            d.id === deliverableId ? { ...d, completed: !d.completed } : d
+          ),
+        };
+        clearedFocusTitle = archiveAndClearCompletedFocus(previewNext, 'School').clearedProjectTitle;
+      }
+
+      setState((prev) => {
+        const nextState: WorkspaceState = {
+          ...prev,
+          academicDeliverables: prev.academicDeliverables.map((d) =>
+            d.id === deliverableId ? { ...d, completed: !d.completed } : d
+          ),
+        };
+        if (willComplete && prev.settings.primaryFocusCategory === 'School') {
+          return archiveAndClearCompletedFocus(nextState, 'School').nextState;
+        }
+        return nextState;
+      });
+
+      if (clearedFocusTitle) {
+        pushToast(
+          `Focus Complete! "${clearedFocusTitle}" moved to Trophies (+1 pt)`,
+          'success'
+        );
+      } else if (willComplete && target) {
         pushToast(`+1 Trophy Point · "${target.title}"`, 'success');
       }
     },
@@ -969,7 +1100,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleVentureTask = useCallback(
     (ventureId: string, taskId: string) => {
-      const venture = stateRef.current.ventures.find((v) => v.id === ventureId);
+      const current = stateRef.current;
+      const venture = current.ventures.find((v) => v.id === ventureId);
       const task = venture?.tasks.find((t) => t.id === taskId);
       const willComplete = Boolean(task && !task.completed);
       const willCompleteVenture = Boolean(
@@ -978,6 +1110,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           venture.tasks.length > 0 &&
           venture.tasks.every((t) => (t.id === taskId ? true : t.completed))
       );
+      const isFocusedVenture =
+        current.settings.primaryFocusCategory === 'Venture' &&
+        current.settings.primaryFocusEntityId === ventureId;
 
       setState((prev) => {
         const nextVentures = prev.ventures.map((v) =>
@@ -990,6 +1125,21 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               }
             : v
         );
+
+        const nextState: WorkspaceState = {
+          ...prev,
+          ventures: nextVentures,
+        };
+
+        if (
+          prev.settings.primaryFocusCategory === 'Venture' &&
+          prev.settings.primaryFocusEntityId === ventureId
+        ) {
+          const focusRes = archiveAndClearCompletedFocus(nextState, 'Venture', ventureId);
+          if (focusRes.clearedProjectTitle) {
+            return focusRes.nextState;
+          }
+        }
 
         let nextHistory = prev.workHistory;
         if (willCompleteVenture && venture) {
@@ -1004,6 +1154,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 impact: `${venture.tasks.length}/${venture.tasks.length} tasks done`,
                 detail: `Completed all checklist tasks for ${venture.name}.`,
                 tier: 'legendary',
+                sourceCategory: 'Venture',
+                sourceEntityId: venture.id,
+                projectTitle: venture.name,
+                version: extractProjectVersion(venture.name).version,
+                seedTasks: venture.tasks.map((t) => t.title),
               },
               ...prev.workHistory,
             ];
@@ -1011,13 +1166,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
 
         return {
-          ...prev,
-          ventures: nextVentures,
+          ...nextState,
           workHistory: nextHistory,
         };
       });
 
-      if (willCompleteVenture && venture) {
+      if (willCompleteVenture && venture && isFocusedVenture) {
+        pushToast(
+          `Focus Complete! "${venture.name}" moved to Trophies (+1 pt)`,
+          'success'
+        );
+      } else if (willCompleteVenture && venture) {
         pushToast(
           `Trophy Earned! All tasks completed for ${venture.name} (+1 Trophy Point)`,
           'success'
@@ -1148,8 +1307,29 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const advanceClientProject = useCallback(
     (projectId: string) => {
       const preview = buildAdvanceClientProjectState(stateRef.current, projectId);
-      setState((prev) => buildAdvanceClientProjectState(prev, projectId).nextState);
-      if (preview.movedTitle && preview.nextStage) {
+      const isFocusedDelivered =
+        preview.nextStage === 'Delivered' &&
+        stateRef.current.settings.primaryFocusCategory === 'Client' &&
+        stateRef.current.settings.primaryFocusEntityId === projectId;
+
+      setState((prev) => {
+        const res = buildAdvanceClientProjectState(prev, projectId);
+        if (
+          res.nextStage === 'Delivered' &&
+          prev.settings.primaryFocusCategory === 'Client' &&
+          prev.settings.primaryFocusEntityId === projectId
+        ) {
+          const cleared = archiveAndClearCompletedFocus(res.nextState, 'Client', projectId);
+          return cleared.nextState;
+        }
+        return res.nextState;
+      });
+      if (isFocusedDelivered && preview.movedTitle) {
+        pushToast(
+          `Focus Complete! "${preview.movedTitle}" moved to Trophies`,
+          'success'
+        );
+      } else if (preview.movedTitle && preview.nextStage) {
         pushToast(`${preview.movedTitle} moved to ${preview.nextStage}`, 'primary');
       }
     },
@@ -1187,7 +1367,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleClientDeliverable = useCallback(
     (projectId: string, deliverableId: string) => {
-      const targetProj = stateRef.current.clientProjects.find((p) => p.id === projectId);
+      const current = stateRef.current;
+      const targetProj = current.clientProjects.find((p) => p.id === projectId);
       const targetDeliv = targetProj?.deliverables?.find((d) => d.id === deliverableId);
       const willComplete = Boolean(targetDeliv && !targetDeliv.completed);
 
@@ -1200,8 +1381,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         (targetProj?.tasks ?? []).length === 0 ||
         (targetProj?.tasks ?? []).every((t) => t.completed);
       const willCompleteAll = Boolean(targetProj && willComplete && allDelivsDone && allTasksDone);
+      const isFocusedClient =
+        current.settings.primaryFocusCategory === 'Client' &&
+        current.settings.primaryFocusEntityId === projectId;
 
       setState((prev) => {
+        const nextState: WorkspaceState = {
+          ...prev,
+          clientProjects: prev.clientProjects.map((p) =>
+            p.id === projectId
+              ? {
+                  ...p,
+                  deliverables: (p.deliverables ?? []).map((d) =>
+                    d.id === deliverableId ? { ...d, completed: !d.completed } : d
+                  ),
+                }
+              : p
+          ),
+        };
+
+        if (
+          prev.settings.primaryFocusCategory === 'Client' &&
+          prev.settings.primaryFocusEntityId === projectId
+        ) {
+          const focusRes = archiveAndClearCompletedFocus(nextState, 'Client', projectId);
+          if (focusRes.clearedProjectTitle) {
+            return focusRes.nextState;
+          }
+        }
+
         let nextHistory = prev.workHistory;
         if (willCompleteAll && targetProj) {
           const milestoneTitle = `Completed Client Milestones: ${targetProj.title}`;
@@ -1215,28 +1423,31 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 impact: `${nextDelivs.length} deliverables done`,
                 detail: `Completed all deliverables & project tasks for ${targetProj.client}.`,
                 tier: 'epic',
+                sourceCategory: 'Client',
+                sourceEntityId: targetProj.id,
+                projectTitle: targetProj.title,
+                version: extractProjectVersion(targetProj.title).version,
+                seedTasks: [
+                  ...nextDelivs.map((d) => d.title),
+                  ...(targetProj.tasks ?? []).map((t) => t.title),
+                ],
               },
               ...prev.workHistory,
             ];
           }
         }
         return {
-          ...prev,
-          clientProjects: prev.clientProjects.map((p) =>
-            p.id === projectId
-              ? {
-                  ...p,
-                  deliverables: (p.deliverables ?? []).map((d) =>
-                    d.id === deliverableId ? { ...d, completed: !d.completed } : d
-                  ),
-                }
-              : p
-          ),
+          ...nextState,
           workHistory: nextHistory,
         };
       });
 
-      if (willCompleteAll && targetProj) {
+      if (willCompleteAll && targetProj && isFocusedClient) {
+        pushToast(
+          `Focus Complete! "${targetProj.title}" moved to Trophies (+1 pt)`,
+          'success'
+        );
+      } else if (willCompleteAll && targetProj) {
         pushToast(
           `Milestone Reached! All items done for ${targetProj.title} (+1 Trophy Point)`,
           'success'
@@ -1307,7 +1518,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleClientTask = useCallback(
     (projectId: string, taskId: string) => {
-      const targetProj = stateRef.current.clientProjects.find((p) => p.id === projectId);
+      const current = stateRef.current;
+      const targetProj = current.clientProjects.find((p) => p.id === projectId);
       const targetTask = targetProj?.tasks?.find((t) => t.id === taskId);
       const willComplete = Boolean(targetTask && !targetTask.completed);
       const nextTasks = (targetProj?.tasks ?? []).map((t) =>
@@ -1318,8 +1530,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         (targetProj?.deliverables ?? []).length === 0 ||
         (targetProj?.deliverables ?? []).every((d) => d.completed);
       const willCompleteAll = Boolean(targetProj && willComplete && allTasksDone && allDelivsDone);
+      const isFocusedClient =
+        current.settings.primaryFocusCategory === 'Client' &&
+        current.settings.primaryFocusEntityId === projectId;
 
       setState((prev) => {
+        const nextState: WorkspaceState = {
+          ...prev,
+          clientProjects: prev.clientProjects.map((p) =>
+            p.id === projectId
+              ? {
+                  ...p,
+                  tasks: (p.tasks ?? []).map((t) =>
+                    t.id === taskId ? { ...t, completed: !t.completed } : t
+                  ),
+                }
+              : p
+          ),
+        };
+
+        if (
+          prev.settings.primaryFocusCategory === 'Client' &&
+          prev.settings.primaryFocusEntityId === projectId
+        ) {
+          const focusRes = archiveAndClearCompletedFocus(nextState, 'Client', projectId);
+          if (focusRes.clearedProjectTitle) {
+            return focusRes.nextState;
+          }
+        }
+
         let nextHistory = prev.workHistory;
         if (willCompleteAll && targetProj) {
           const milestoneTitle = `Completed Client Milestones: ${targetProj.title}`;
@@ -1333,28 +1572,31 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 impact: `${nextTasks.length} tasks done`,
                 detail: `Completed all deliverables & project tasks for ${targetProj.client}.`,
                 tier: 'epic',
+                sourceCategory: 'Client',
+                sourceEntityId: targetProj.id,
+                projectTitle: targetProj.title,
+                version: extractProjectVersion(targetProj.title).version,
+                seedTasks: [
+                  ...(targetProj.deliverables ?? []).map((d) => d.title),
+                  ...nextTasks.map((t) => t.title),
+                ],
               },
               ...prev.workHistory,
             ];
           }
         }
         return {
-          ...prev,
-          clientProjects: prev.clientProjects.map((p) =>
-            p.id === projectId
-              ? {
-                  ...p,
-                  tasks: (p.tasks ?? []).map((t) =>
-                    t.id === taskId ? { ...t, completed: !t.completed } : t
-                  ),
-                }
-              : p
-          ),
+          ...nextState,
           workHistory: nextHistory,
         };
       });
 
-      if (willCompleteAll && targetProj) {
+      if (willCompleteAll && targetProj && isFocusedClient) {
+        pushToast(
+          `Focus Complete! "${targetProj.title}" moved to Trophies (+1 pt)`,
+          'success'
+        );
+      } else if (willCompleteAll && targetProj) {
         pushToast(
           `Milestone Reached! All items done for ${targetProj.title} (+1 Trophy Point)`,
           'success'
@@ -2032,6 +2274,50 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [pushToast]
   );
 
+  const continueTrophyProject = useCallback(
+    (entryId: string) => {
+      const preview = continueTrophyProjectState(stateRef.current, entryId);
+      setState((prev) => continueTrophyProjectState(prev, entryId).nextState);
+      if (preview.title) {
+        pushToast(`Resumed "${preview.title}" on Focus screen`, 'primary');
+      }
+    },
+    [pushToast]
+  );
+
+  const buildOnTrophyProject = useCallback(
+    (entryId: string, newTasks: string[], nextTitle?: string) => {
+      const preview = buildOnTrophyProjectState(stateRef.current, entryId, newTasks, nextTitle);
+      setState((prev) => buildOnTrophyProjectState(prev, entryId, newTasks, nextTitle).nextState);
+      if (preview.title) {
+        pushToast(
+          `Added ${preview.addedCount} follow-up task${preview.addedCount === 1 ? '' : 's'} onto "${preview.title}" & opened Focus`,
+          'success'
+        );
+      }
+    },
+    [pushToast]
+  );
+
+  const createNewVersionFromTrophy = useCallback(
+    (entryId: string, customVersionTitle?: string, customTasks?: string[]) => {
+      const preview = createNewVersionFromTrophyState(
+        stateRef.current,
+        entryId,
+        customVersionTitle,
+        customTasks
+      );
+      setState(
+        (prev) =>
+          createNewVersionFromTrophyState(prev, entryId, customVersionTitle, customTasks).nextState
+      );
+      if (preview.versionTitle) {
+        pushToast(`Launched new version "${preview.versionTitle}" on Focus screen`, 'success');
+      }
+    },
+    [pushToast]
+  );
+
   const handleQuickCapture = useCallback(
     (input: string) => {
       const trimmed = input.trim();
@@ -2134,11 +2420,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   // Computed Metrics
-  const lockedProjectProgress = useMemo(() => {
-    if (state.priorityTasks.length === 0) return 0;
-    const checkedCount = state.priorityTasks.filter((t) => t.completed).length;
-    return Math.min(100, Math.round((checkedCount / state.priorityTasks.length) * 100));
-  }, [state.priorityTasks]);
+  const lockedProjectProgress = useMemo(() => computePrimaryFocusProgress(state), [state]);
 
   const pendingScopeItems = useMemo(
     () => state.scopeCreepItems.filter((item) => item.status === 'pending'),
@@ -2275,6 +2557,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       logMilestone,
       updateWorkHistoryEntry,
       deleteWorkHistoryEntry,
+      continueTrophyProject,
+      buildOnTrophyProject,
+      createNewVersionFromTrophy,
       addPlatformAlarm,
       snoozePlatformAlarm,
       dismissPlatformAlarm,
@@ -2383,6 +2668,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       logMilestone,
       updateWorkHistoryEntry,
       deleteWorkHistoryEntry,
+      continueTrophyProject,
+      buildOnTrophyProject,
+      createNewVersionFromTrophy,
       addPlatformAlarm,
       snoozePlatformAlarm,
       dismissPlatformAlarm,

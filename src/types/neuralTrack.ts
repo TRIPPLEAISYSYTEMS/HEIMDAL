@@ -215,6 +215,12 @@ export interface WorkHistoryEntry {
   impact: string;
   detail: string;
   tier: 'legendary' | 'epic' | 'rare';
+  sourceCategory?: PrimaryFocusCategory;
+  sourceEntityId?: string;
+  projectTitle?: string;
+  version?: number;
+  seedTasks?: string[];
+  completedFromFocus?: boolean;
 }
 
 export interface ToastMessage {

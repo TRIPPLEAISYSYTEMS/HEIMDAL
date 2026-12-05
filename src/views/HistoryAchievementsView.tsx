@@ -6,6 +6,7 @@ import {
   computeTrophyPoints,
 } from '../lib/achievements';
 import { VaultHeroBanner } from '../components/history/VaultHeroBanner';
+import { CompletedFocusProjectsSection } from '../components/history/CompletedFocusProjectsSection';
 import { TrophyCabinetSection } from '../components/history/TrophyCabinetSection';
 import { DomainOutputMixCard } from '../components/history/DomainOutputMixCard';
 import { WorkLedgerSection } from '../components/history/WorkLedgerSection';
@@ -17,6 +18,9 @@ export const HistoryAchievementsView: React.FC = () => {
     logMilestone,
     updateWorkHistoryEntry,
     deleteWorkHistoryEntry,
+    continueTrophyProject,
+    buildOnTrophyProject,
+    createNewVersionFromTrophy,
     longestVentureDaysActive,
     totalVentureTasksDone,
     totalVentureTasksCount,
@@ -62,6 +66,13 @@ export const HistoryAchievementsView: React.FC = () => {
         onOpenWeeklyReview={() => setWeeklyReviewOpen(true)}
       />
 
+      <CompletedFocusProjectsSection
+        state={state}
+        onContinue={continueTrophyProject}
+        onBuildOnTop={buildOnTrophyProject}
+        onCreateNewVersion={createNewVersionFromTrophy}
+      />
+
       <TrophyCabinetSection
         achievements={achievements}
         trophyPoints={trophyPoints}
@@ -76,6 +87,9 @@ export const HistoryAchievementsView: React.FC = () => {
           workHistory={state.workHistory}
           onUpdateEntry={updateWorkHistoryEntry}
           onDeleteEntry={deleteWorkHistoryEntry}
+          onContinueEntry={continueTrophyProject}
+          onBuildOnTopEntry={(entryId, newTasks) => buildOnTrophyProject(entryId, newTasks)}
+          onCreateNewVersionEntry={(entryId) => createNewVersionFromTrophy(entryId)}
         />
       </section>
 

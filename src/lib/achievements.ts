@@ -141,7 +141,7 @@ export function computeAchievements(
   });
 
   const milestoneEntries = state.workHistory.filter(
-    (entry) => !entry.title.startsWith('Completed Venture: ')
+    (entry) => !entry.title.startsWith('Completed Venture: ') && !entry.completedFromFocus
   );
   const milestoneTrophies: AchievementBadge[] = milestoneEntries
     .slice(0, 8)

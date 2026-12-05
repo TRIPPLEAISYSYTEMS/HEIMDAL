@@ -653,7 +653,7 @@ function sanitizeWorkHistory(raw: unknown): WorkHistoryEntry[] {
   for (let i = 0; i < raw.length && out.length < 300; i += 1) {
     const item = raw[i];
     if (!isPlainRecord(item)) continue;
-    out.push({
+    const entry: WorkHistoryEntry = {
       id: clampId(item.id, 'wh', i),
       title: clampStr(item.title, 'Milestone', 200),
       domain: asEnum(item.domain, VALID_HISTORY_DOMAINS, 'Focus'),
@@ -661,7 +661,35 @@ function sanitizeWorkHistory(raw: unknown): WorkHistoryEntry[] {
       impact: clampStr(item.impact, 'Verified', 120),
       detail: clampStr(item.detail, '', 500),
       tier: asEnum(item.tier, VALID_HISTORY_TIERS, 'epic'),
-    });
+    };
+    if (
+      typeof item.sourceCategory === 'string' &&
+      (VALID_PRIMARY_FOCUS_CATEGORIES as readonly string[]).includes(item.sourceCategory)
+    ) {
+      entry.sourceCategory = item.sourceCategory as PrimaryFocusCategory;
+    }
+    if (typeof item.sourceEntityId === 'string' && item.sourceEntityId.trim()) {
+      entry.sourceEntityId = clampStr(item.sourceEntityId.trim(), '', 128);
+    }
+    if (typeof item.projectTitle === 'string' && item.projectTitle.trim()) {
+      entry.projectTitle = clampStr(item.projectTitle.trim(), '', 200);
+    }
+    if (typeof item.version === 'number' && Number.isFinite(item.version)) {
+      entry.version = clampInt(item.version, 1, 1, 999);
+    }
+    if (Array.isArray(item.seedTasks)) {
+      const cleaned = item.seedTasks
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .slice(0, 50)
+        .map((t) => clampStr(t.trim(), '', 240));
+      if (cleaned.length > 0) {
+        entry.seedTasks = cleaned;
+      }
+    }
+    if (typeof item.completedFromFocus === 'boolean') {
+      entry.completedFromFocus = item.completedFromFocus;
+    }
+    out.push(entry);
   }
   return out;
 }

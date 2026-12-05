@@ -22,6 +22,7 @@ import { getTodayDateInput } from '../../lib/id';
 import { computeVentureTaskStats } from '../../lib/ventures';
 import { getEffortUrgencyMeta } from '../../lib/effortUrgency';
 import { computeClientProjectStats } from '../../lib/clients';
+import { isFocusClearedState } from '../../lib/focusTrophyLifecycle';
 
 const TAG_CLASS_MAP: Record<string, string> = {
   'Deep Focus': 'bg-primary-container text-on-primary-container',
@@ -45,6 +46,7 @@ const CATEGORIES: {
 export const FocusLockHeroCard: React.FC = () => {
   const {
     state,
+    setActiveRoute,
     setTunnelVisionOpen,
     setWeeklyReviewOpen,
     selectTask,
@@ -200,7 +202,10 @@ export const FocusLockHeroCard: React.FC = () => {
     });
   }, [focusedUnit, state.academicDeliverables]);
 
+  const focusCleared = isFocusClearedState(state);
+
   const activePrimaryProgress = useMemo(() => {
+    if (focusCleared) return 0;
     if (focusedVenture) {
       return computeVentureTaskStats(focusedVenture).pct;
     }
@@ -229,6 +234,7 @@ export const FocusLockHeroCard: React.FC = () => {
     }
     return lockedProjectProgress;
   }, [
+    focusCleared,
     focusedVenture,
     focusedClient,
     focusedDeliverable,
@@ -540,6 +546,42 @@ export const FocusLockHeroCard: React.FC = () => {
             style={{ width: `${activePrimaryProgress}%` }}
           />
         </div>
+
+        {/* Cleared-to-Trophies Banner when Primary Focus finishes */}
+        {focusCleared && (
+          <div className="glass-tint-emerald rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-md bg-success-container border border-success/50 flex items-center justify-center text-success shrink-0">
+                <Trophy className="w-4 h-4" />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <span className="font-title text-title-sm text-on-surface">
+                  Project Completed &amp; Moved to Trophies!
+                </span>
+                <span className="text-body-sm glass-text-emerald">
+                  All tasks for your previous focus project were completed. Select a new focus or continue/version completed projects in Trophies.
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={openPicker}
+                className="px-3 py-1.5 rounded glass-btn-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+              >
+                Select Next Focus
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveRoute('history')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded glass-btn-amber font-label text-label-sm cursor-pointer whitespace-nowrap"
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>Open Trophies</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Inline Checklist for Promoted Venture / School Work / Client / Promoted Idea */}
         {(focusedVenture ||
