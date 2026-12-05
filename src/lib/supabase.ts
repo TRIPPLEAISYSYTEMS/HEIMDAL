@@ -3,6 +3,10 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
 const rawAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
 
+export const CALENDAR_SUPABASE_STORAGE_KEY = 'heimdal-calendar-oauth-session';
+const CALENDAR_OAUTH_PENDING_KEY = 'heimdal:calendar-oauth-pending';
+const CALENDAR_OAUTH_TTL_MS = 10 * 60 * 1000;
+
 function isValidSupabaseUrl(value: string): boolean {
   if (!value) return false;
   try {
@@ -50,13 +54,106 @@ export function isEmailConfirmedRedirectUrl(): boolean {
   }
 }
 
+export function hasOAuthCallbackParams(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashRaw = window.location.hash.startsWith('#')
+      ? window.location.hash.slice(1)
+      : window.location.hash;
+    const hashParams = new URLSearchParams(hashRaw);
+    return (
+      searchParams.has('code') ||
+      searchParams.has('error') ||
+      searchParams.has('error_code') ||
+      hashParams.has('access_token') ||
+      hashParams.has('provider_token') ||
+      hashParams.has('error') ||
+      hashParams.has('error_code')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function markCalendarOAuthPending(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      CALENDAR_OAUTH_PENDING_KEY,
+      JSON.stringify({ ts: Date.now() })
+    );
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+}
+
+export function clearCalendarOAuthPending(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(CALENDAR_OAUTH_PENDING_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function hasPendingCalendarOAuth(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isEmailConfirmedRedirectUrl()) return false;
+  try {
+    const raw = window.localStorage.getItem(CALENDAR_OAUTH_PENDING_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { ts?: number } | null;
+      const ts = typeof parsed?.ts === 'number' ? parsed.ts : 0;
+      if (ts > 0 && Date.now() - ts < CALENDAR_OAUTH_TTL_MS) {
+        return true;
+      }
+      window.localStorage.removeItem(CALENDAR_OAUTH_PENDING_KEY);
+    }
+    const verifier = window.localStorage.getItem(`${CALENDAR_SUPABASE_STORAGE_KEY}-code-verifier`);
+    if (verifier && hasOAuthCallbackParams()) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function isOAuthPopupContext(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.name === 'heimdal-google-oauth') return true;
+  try {
+    return Boolean(window.opener) && hasOAuthCallbackParams();
+  } catch {
+    return false;
+  }
+}
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl, rawAnonKey, {
       auth: {
         flowType: 'pkce',
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: !isEmailConfirmedRedirectUrl(),
+        detectSessionInUrl:
+          !isEmailConfirmedRedirectUrl() &&
+          !isOAuthPopupContext() &&
+          !hasPendingCalendarOAuth(),
+      },
+    })
+  : null;
+
+// Dedicated isolated Supabase client for Calendar & Tasks Google OAuth so it never
+// collides with or gets signed out by Main App login (Firebase Google / Supabase Email).
+export const supabaseCalendar: SupabaseClient | null = isSupabaseConfigured
+  ? createClient(rawUrl, rawAnonKey, {
+      auth: {
+        storageKey: CALENDAR_SUPABASE_STORAGE_KEY,
+        flowType: 'pkce',
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: false,
       },
     })
   : null;

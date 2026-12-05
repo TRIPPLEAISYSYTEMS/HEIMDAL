@@ -103,23 +103,23 @@ export const TunnelVisionModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#020614]/88 flex items-center justify-center p-4 sm:p-6"
+      className="fixed inset-0 z-50 bg-[#020614]/55 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="tunnel-modal-title"
     >
-      <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto bg-[#0B1533] border border-primary/50 rounded-md p-5 sm:p-gutter-xl focus-card-glow flex flex-col gap-5">
+      <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto glass-modal rounded-2xl p-5 sm:p-gutter-xl flex flex-col gap-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md glass-tint-cyan text-on-primary-container font-label text-label-sm">
               <Focus className="w-3.5 h-3.5" />
               TUNNEL VISION MODE
             </span>
-            <span className="px-2 py-0.5 rounded-sm bg-surface-container-high border border-outline-variant font-mono text-mono-sm text-on-surface">
+            <span className="px-2 py-0.5 rounded-md glass-tint-violet font-mono text-mono-sm text-on-surface">
               {state.settings.primaryFocusCategory}: {state.settings.lockedProjectTitle}
             </span>
             {state.settings.primaryFocusTime && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-warning-container/70 text-on-warning-container font-mono text-mono-sm">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md glass-tint-amber text-on-warning-container font-mono text-mono-sm">
                 <Calendar className="w-3 h-3" />
                 {state.settings.primaryFocusTime}
               </span>
@@ -129,7 +129,7 @@ export const TunnelVisionModal: React.FC = () => {
             type="button"
             onClick={() => setTunnelVisionOpen(false)}
             aria-label="Exit Tunnel Vision Mode"
-            className="inline-flex items-center justify-center w-8 h-8 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -339,10 +339,10 @@ export const TunnelVisionModal: React.FC = () => {
         )}
 
         {/* Primary Focus Actions (No Timer / Watch) */}
-        <div className="bg-surface-container-low border border-outline-variant rounded-md p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="glass-panel glass-tint-cyan rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             {activeTask && (
-              <span className="px-2.5 py-1 rounded-sm bg-primary-container text-primary font-mono text-mono-sm">
+              <span className="px-2.5 py-1 rounded-md glass-tint-violet text-on-primary-container font-mono text-mono-sm">
                 {activeTask.tag} · {activeTask.duration}
               </span>
             )}
@@ -355,7 +355,7 @@ export const TunnelVisionModal: React.FC = () => {
                   type="button"
                   onClick={() => deferTaskToWaitlist(activeTask.id)}
                   title="Park this task in Idea/Project Waitlist to clear your plate"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:border-warning/50 hover:text-warning font-label text-label-sm transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg glass-btn-amber font-label text-label-sm cursor-pointer"
                 >
                   <Archive className="w-3.5 h-3.5" />
                   <span>Park to Waitlist</span>
@@ -366,7 +366,7 @@ export const TunnelVisionModal: React.FC = () => {
                     togglePriorityTask(activeTask.id);
                     pushToast(`Completed: ${activeTask.title}`, 'success');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-success text-on-success font-label text-label-lg hover:opacity-90 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg glass-btn-emerald font-label text-label-lg cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Complete</span>
@@ -376,7 +376,7 @@ export const TunnelVisionModal: React.FC = () => {
             <button
               type="button"
               onClick={() => setTunnelVisionOpen(false)}
-              className="px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-lg glass-btn-primary text-on-primary font-label text-label-lg cursor-pointer"
             >
               Exit Focus
             </button>

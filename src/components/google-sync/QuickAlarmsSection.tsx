@@ -83,7 +83,7 @@ export const QuickAlarmsSection: React.FC<QuickAlarmsSectionProps> = ({
   };
 
   return (
-    <section className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
+    <section className="glass-tint-amber rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <AlarmClock className="w-5 h-5 text-warning" />
@@ -99,7 +99,7 @@ export const QuickAlarmsSection: React.FC<QuickAlarmsSectionProps> = ({
         <button
           type="button"
           onClick={onPlayChime}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/40 font-label text-label-sm cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded glass-btn-amber font-label text-label-sm cursor-pointer"
         >
           <Volume2 className="w-3.5 h-3.5" />
           <span>Test Alarm Chime</span>
@@ -113,14 +113,14 @@ export const QuickAlarmsSection: React.FC<QuickAlarmsSectionProps> = ({
             value={quickAlarmTitle}
             onChange={(e) => setQuickAlarmTitle(e.target.value)}
             placeholder="Alarm label (e.g. Join standup, Stop deep work)..."
-            className="flex-1 min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+            className="flex-1 min-w-0 glass-input rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
           />
           <input
             type="time"
             value={quickAlarmTime}
             onChange={(e) => setQuickAlarmTime(e.target.value)}
             aria-label="Alarm time"
-            className="w-full sm:w-36 shrink-0 bg-surface-container-low border border-outline-variant rounded px-3 py-2 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="w-full sm:w-36 shrink-0 glass-input rounded px-3 py-2 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
           />
           <label className="flex items-center gap-2 text-body-sm text-on-surface-variant cursor-pointer shrink-0">
             <input
@@ -139,7 +139,7 @@ export const QuickAlarmsSection: React.FC<QuickAlarmsSectionProps> = ({
               type="button"
               disabled={mutating}
               onClick={() => void handlePresetMinutesAlarm(mins)}
-              className="px-2.5 py-2 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/40 font-mono text-mono-sm cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-2 rounded glass-btn font-mono text-mono-sm cursor-pointer whitespace-nowrap"
             >
               +{mins}m
             </button>
@@ -147,7 +147,7 @@ export const QuickAlarmsSection: React.FC<QuickAlarmsSectionProps> = ({
           <button
             type="submit"
             disabled={mutating}
-            className="px-3.5 py-2 rounded bg-warning text-on-warning font-label text-label-sm hover:bg-warning/90 cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 rounded glass-btn-amber font-label text-label-sm cursor-pointer whitespace-nowrap"
           >
             Set Alarm
           </button>
@@ -162,12 +162,12 @@ export const QuickAlarmsSection: React.FC<QuickAlarmsSectionProps> = ({
             return (
               <div
                 key={alarm.id}
-                className={`rounded border p-3 flex items-center justify-between gap-2 ${
+                className={`rounded p-3 flex items-center justify-between gap-2 ${
                   isRinging
-                    ? 'bg-warning-container/70 border-warning text-on-warning-container'
+                    ? 'glass-tint-amber text-on-warning-container'
                     : isDismissed
-                    ? 'bg-surface-container-low border-outline-variant opacity-60'
-                    : 'bg-surface-container-low border-outline-variant'
+                    ? 'glass-tint-slate opacity-60'
+                    : 'glass-tint-slate'
                 }`}
               >
                 <div className="min-w-0">
@@ -186,14 +186,14 @@ export const QuickAlarmsSection: React.FC<QuickAlarmsSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => onSnoozeAlarm(alarm.id, 5)}
-                        className="px-2 py-1 rounded bg-surface-container text-on-surface font-label text-label-sm cursor-pointer"
+                        className="px-2 py-1 rounded glass-btn font-label text-label-sm cursor-pointer"
                       >
                         Snooze 5m
                       </button>
                       <button
                         type="button"
                         onClick={() => onDismissAlarm(alarm.id)}
-                        className="px-2 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+                        className="px-2 py-1 rounded glass-btn-primary font-label text-label-sm cursor-pointer"
                       >
                         Dismiss
                       </button>

@@ -51,19 +51,19 @@ export const WeeklyReviewModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#020614]/88 flex items-center justify-center p-4 sm:p-6"
+      className="fixed inset-0 z-50 bg-[#020614]/55 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="weekly-review-title"
       onClick={() => setWeeklyReviewOpen(false)}
     >
       <div
-        className="w-full max-w-4xl max-h-[90dvh] overflow-y-auto bg-[#0B1533] border border-primary/50 rounded-md p-5 sm:p-gutter-xl focus-card-glow flex flex-col gap-5"
+        className="w-full max-w-4xl max-h-[90dvh] overflow-y-auto glass-modal rounded-2xl p-5 sm:p-gutter-xl flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-outline-variant pb-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-md bg-primary-container border border-primary/40 flex items-center justify-center text-primary shrink-0">
+            <div className="w-10 h-10 rounded-xl glass-tint-cyan flex items-center justify-center text-primary shrink-0">
               <CalendarRange className="w-5 h-5" />
             </div>
             <div>
@@ -83,7 +83,7 @@ export const WeeklyReviewModal: React.FC = () => {
             type="button"
             onClick={() => setWeeklyReviewOpen(false)}
             aria-label="Close weekly review"
-            className="w-8 h-8 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -91,7 +91,7 @@ export const WeeklyReviewModal: React.FC = () => {
 
         {/* Top KPI Strip */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-surface-container-low border border-outline-variant rounded p-3">
+          <div className="glass-tint-cyan rounded-xl p-3">
             <span className="block font-label text-label-sm text-on-surface-variant uppercase">
               Focus Priorities
             </span>
@@ -99,7 +99,7 @@ export const WeeklyReviewModal: React.FC = () => {
               {summary.completedPriorityCount} / {summary.totalPriorityCount}
             </span>
           </div>
-          <div className="bg-surface-container-low border border-outline-variant rounded p-3">
+          <div className="glass-tint-emerald rounded-xl p-3">
             <span className="block font-label text-label-sm text-on-surface-variant uppercase">
               Study Blocks
             </span>
@@ -108,7 +108,7 @@ export const WeeklyReviewModal: React.FC = () => {
               {summary.completedStudyMinutes}m)
             </span>
           </div>
-          <div className="bg-surface-container-low border border-outline-variant rounded p-3">
+          <div className="glass-tint-amber rounded-xl p-3">
             <span className="block font-label text-label-sm text-on-surface-variant uppercase">
               Training Split
             </span>
@@ -116,7 +116,7 @@ export const WeeklyReviewModal: React.FC = () => {
               {summary.completedTrainingDaysCount} / {summary.totalTrainingDaysCount} days
             </span>
           </div>
-          <div className="bg-surface-container-low border border-outline-variant rounded p-3">
+          <div className="glass-tint-violet rounded-xl p-3">
             <span className="block font-label text-label-sm text-on-surface-variant uppercase">
               Verified Wins
             </span>
@@ -329,7 +329,7 @@ export const WeeklyReviewModal: React.FC = () => {
               type="button"
               onClick={clearCompletedPriorityTasks}
               disabled={summary.completedPriorityCount === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-warning/50 hover:text-warning disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg glass-btn-amber font-label text-label-sm disabled:opacity-50 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Clear Completed Focus Tasks ({summary.completedPriorityCount})</span>
@@ -346,7 +346,7 @@ export const WeeklyReviewModal: React.FC = () => {
                   'epic'
                 );
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-success text-on-success font-label text-label-sm hover:opacity-90 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg glass-btn-emerald font-label text-label-sm cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Log Weekly Review Milestone</span>
@@ -359,7 +359,7 @@ export const WeeklyReviewModal: React.FC = () => {
               setActiveRoute('command-center');
               setWeeklyReviewOpen(false);
             }}
-            className="px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-lg glass-btn-primary text-on-primary font-label text-label-lg cursor-pointer"
           >
             Back to Command Center
           </button>

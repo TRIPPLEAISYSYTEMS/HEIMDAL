@@ -135,14 +135,14 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Preview ${attachment.name}`}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl max-h-[90vh] bg-surface-container border border-outline-variant rounded-md shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-3xl max-h-[90vh] glass-modal rounded-md flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="px-4 py-3 border-b border-outline-variant bg-surface-container-low flex items-center justify-between gap-3">
+        <header className="px-4 py-3 border-b border-outline-variant glass-chrome flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <HeaderIcon className="w-4 h-4 text-primary shrink-0" />
             <div className="min-w-0">
@@ -161,7 +161,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
               <a
                 href={objectUrl}
                 download={attachment.name}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:opacity-90 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded glass-btn-primary font-label text-label-sm whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Download</span>
@@ -171,7 +171,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close preview"
-              className="p-1.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface cursor-pointer"
+              className="p-1.5 rounded glass-btn text-on-surface-variant hover:text-on-surface cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -238,7 +238,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
               <a
                 href={objectUrl}
                 download={attachment.name}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-sm"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded glass-btn-primary font-label text-label-sm"
               >
                 <Download className="w-4 h-4" />
                 <span>Download File</span>

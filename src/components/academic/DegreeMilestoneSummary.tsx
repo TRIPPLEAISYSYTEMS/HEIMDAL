@@ -17,7 +17,7 @@ export const DegreeMilestoneSummary: React.FC<DegreeMilestoneSummaryProps> = ({
   const leadUnit = academicUnits[0];
 
   return (
-    <article className="bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-4">
+    <article className="glass-panel rounded-md p-gutter-lg flex flex-col justify-between gap-4">
       <header className="flex items-center justify-between gap-2">
         <div>
           <h2 className="font-headline text-headline-md text-on-surface">
@@ -32,13 +32,13 @@ export const DegreeMilestoneSummary: React.FC<DegreeMilestoneSummaryProps> = ({
         </span>
       </header>
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between p-3 rounded bg-primary-container/30 border border-primary/30">
+        <div className="flex items-center justify-between p-3 rounded glass-tint-cyan">
           <span className="font-title text-title-sm text-on-surface">Active Course Load</span>
           <span className="font-mono text-mono-sm text-primary tabular-nums">
             {enrolledCredits} Credits Enrolled
           </span>
         </div>
-        <div className="flex items-center justify-between p-3 rounded bg-surface-container-low border border-outline-variant">
+        <div className="flex items-center justify-between p-3 rounded glass-tint-slate">
           <span className="font-title text-title-sm text-on-surface-variant">
             Remaining to Finish Line
           </span>
@@ -46,7 +46,7 @@ export const DegreeMilestoneSummary: React.FC<DegreeMilestoneSummaryProps> = ({
             {creditsLeft} Credits Left
           </span>
         </div>
-        <div className="flex items-center justify-between p-3 rounded bg-surface-container-low border border-outline-variant">
+        <div className="flex items-center justify-between p-3 rounded glass-tint-slate">
           <span className="font-title text-title-sm text-on-surface-variant truncate pr-2">
             {leadUnit
               ? `Next: ${leadUnit.code.split(' · ')[0]} · ${leadUnit.nextMilestone}`

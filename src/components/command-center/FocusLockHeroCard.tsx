@@ -280,16 +280,16 @@ export const FocusLockHeroCard: React.FC = () => {
   return (
     <section aria-label="Primary Focus">
       <article
-        className={`bg-surface-container rounded-md p-4 sm:p-gutter-lg flex flex-col gap-gutter-md border transition-all ${
+        className={`glass-tint-cyan rounded-md p-4 sm:p-gutter-lg flex flex-col gap-gutter-md transition-all ${
           state.focusLockActive
-            ? 'border-primary/40 focus-card-glow'
-            : 'border-outline-variant'
+            ? 'focus-card-glow'
+            : ''
         }`}
       >
         <header className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
           <div className="flex flex-col gap-1.5 flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-primary-container text-on-primary-container border border-primary/30 font-label text-label-sm whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm glass-btn-cyan font-label text-label-sm whitespace-nowrap">
                 <Lock className="w-3 h-3" />
                 {state.focusLockActive ? 'PRIMARY FOCUS LOCKED' : 'PRIMARY FOCUS'}
               </span>
@@ -312,7 +312,7 @@ export const FocusLockHeroCard: React.FC = () => {
               <button
                 type="button"
                 onClick={openPicker}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-sm bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/40 font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-sm glass-btn text-on-surface font-label text-label-sm cursor-pointer whitespace-nowrap"
               >
                 <span>Select Focus</span>
                 <ChevronDown className="w-3.5 h-3.5" />
@@ -336,15 +336,15 @@ export const FocusLockHeroCard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setWeeklyReviewOpen(true)}
-                className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-lg hover:border-primary/50 hover:text-primary transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded glass-btn-violet font-label text-label-lg cursor-pointer whitespace-nowrap"
               >
-                <CalendarRange className="w-4 h-4 text-primary shrink-0" />
+                <CalendarRange className="w-4 h-4 shrink-0" />
                 <span>Weekly Review</span>
               </button>
               <button
                 type="button"
                 onClick={() => setTunnelVisionOpen(true)}
-                className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container focus-visible:outline-2 focus-visible:outline-primary transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded glass-btn-primary font-label text-label-lg cursor-pointer whitespace-nowrap"
               >
                 <Focus className="w-4 h-4 shrink-0" />
                 <span>Tunnel Vision Mode</span>
@@ -357,7 +357,7 @@ export const FocusLockHeroCard: React.FC = () => {
         {selectingFocus && (
           <form
             onSubmit={handleSavePrimaryFocus}
-            className="bg-surface-container-low border border-primary/45 rounded-md p-4 flex flex-col gap-3.5"
+            className="glass-panel rounded-md p-4 flex flex-col gap-3.5"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-label text-label-sm text-primary uppercase tracking-wider">
@@ -386,10 +386,10 @@ export const FocusLockHeroCard: React.FC = () => {
                       setFocusCategory(cat.id);
                       setFocusEntityId('');
                     }}
-                    className={`flex items-center justify-center gap-2 px-3 py-2 rounded border font-label text-label-sm cursor-pointer transition-colors whitespace-nowrap ${
+                    className={`flex items-center justify-center gap-2 px-3 py-2 rounded font-label text-label-sm cursor-pointer whitespace-nowrap ${
                       active
-                        ? 'bg-primary text-on-primary border-primary'
-                        : 'bg-surface-container border-outline-variant text-on-surface-variant hover:text-on-surface hover:border-primary/40'
+                        ? 'glass-btn-primary'
+                        : 'glass-btn text-on-surface-variant hover:text-on-surface'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -415,7 +415,7 @@ export const FocusLockHeroCard: React.FC = () => {
                       setCustomFocusTitle(picked.title);
                     }
                   }}
-                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 glass-input rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 >
                   <option value="">
                     {selectableItems.length > 0
@@ -440,13 +440,13 @@ export const FocusLockHeroCard: React.FC = () => {
                     setFocusEntityId('');
                   }}
                   placeholder={`What ${focusCategory.toLowerCase()} focus are you locking in?`}
-                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 glass-input rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 />
               </label>
             </div>
 
             {/* Specific Work Time Slot */}
-            <div className="bg-surface-container border border-outline-variant rounded p-3 flex flex-col gap-2.5">
+            <div className="glass-tint-slate rounded p-3 flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="inline-flex items-center gap-2 text-body-sm text-on-surface cursor-pointer">
                   <input
@@ -472,7 +472,7 @@ export const FocusLockHeroCard: React.FC = () => {
                           setStartTime(preset.start);
                           setEndTime(preset.end);
                         }}
-                        className="px-2 py-0.5 rounded-sm bg-surface-container-low border border-outline-variant hover:border-primary/50 font-mono text-[11px] text-on-surface-variant hover:text-primary cursor-pointer whitespace-nowrap"
+                        className="px-2 py-0.5 rounded-sm glass-btn font-mono text-[11px] text-on-surface-variant hover:text-primary cursor-pointer whitespace-nowrap"
                       >
                         {preset.label}
                       </button>
@@ -489,7 +489,7 @@ export const FocusLockHeroCard: React.FC = () => {
                       type="date"
                       value={scheduleDate}
                       onChange={(e) => setScheduleDate(e.target.value)}
-                      className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                      className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
                     />
                   </label>
                   <label className="flex flex-col gap-1 min-w-0">
@@ -498,7 +498,7 @@ export const FocusLockHeroCard: React.FC = () => {
                       type="time"
                       value={startTime}
                       onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                      className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
                     />
                   </label>
                   <label className="flex flex-col gap-1 min-w-0">
@@ -507,7 +507,7 @@ export const FocusLockHeroCard: React.FC = () => {
                       type="time"
                       value={endTime}
                       onChange={(e) => setEndTime(e.target.value)}
-                      className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                      className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
                     />
                   </label>
                 </div>
@@ -518,13 +518,13 @@ export const FocusLockHeroCard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectingFocus(false)}
-                className="px-3.5 py-1.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
+                className="px-3.5 py-1.5 rounded glass-btn text-on-surface-variant font-label text-label-sm cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded bg-primary text-on-primary font-label text-label-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded glass-btn-primary font-label text-label-lg cursor-pointer"
               >
                 <Check className="w-4 h-4" />
                 <span>Set Primary Focus</span>
@@ -547,7 +547,7 @@ export const FocusLockHeroCard: React.FC = () => {
           focusedDeliverable ||
           focusedClient ||
           focusedPriorityTask) && (
-          <div className="bg-surface-container-low/90 border border-primary/35 rounded-md p-3.5 flex flex-col gap-2.5">
+          <div className="glass-panel rounded-md p-3.5 flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Trophy className="w-4 h-4 text-warning shrink-0" />
@@ -624,11 +624,11 @@ export const FocusLockHeroCard: React.FC = () => {
                     value={inlineChecklistInput}
                     onChange={(e) => setInlineChecklistInput(e.target.value)}
                     placeholder={`+ Add task to ${focusedVenture.name}...`}
-                    className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                    className="flex-1 min-w-0 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-3 py-1.5 rounded glass-btn-emerald font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Add Task
                   </button>
@@ -722,11 +722,11 @@ export const FocusLockHeroCard: React.FC = () => {
                     value={inlineChecklistInput}
                     onChange={(e) => setInlineChecklistInput(e.target.value)}
                     placeholder={`+ Add deliverable to ${focusedUnit.code}...`}
-                    className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                    className="flex-1 min-w-0 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-3 py-1.5 rounded glass-btn-cyan font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Add Task
                   </button>
@@ -860,11 +860,11 @@ export const FocusLockHeroCard: React.FC = () => {
                     value={inlineChecklistInput}
                     onChange={(e) => setInlineChecklistInput(e.target.value)}
                     placeholder={`+ Add task to ${focusedClient.title}...`}
-                    className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                    className="flex-1 min-w-0 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-3 py-1.5 rounded glass-btn-violet font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Add Task
                   </button>
@@ -948,11 +948,11 @@ export const FocusLockHeroCard: React.FC = () => {
                     value={inlineChecklistInput}
                     onChange={(e) => setInlineChecklistInput(e.target.value)}
                     placeholder="+ Add checklist step..."
-                    className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                    className="flex-1 min-w-0 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-3 py-1.5 rounded glass-btn-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Add Step
                   </button>
@@ -975,7 +975,7 @@ export const FocusLockHeroCard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowAddTask((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-sm hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn-cyan font-label text-label-sm cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Task</span>
@@ -993,19 +993,19 @@ export const FocusLockHeroCard: React.FC = () => {
                 setNewTaskDuration('45m');
                 setShowAddTask(false);
               }}
-              className="bg-surface-container-low border border-primary/40 rounded p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2"
+              className="glass-panel rounded p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2"
             >
               <input
                 type="text"
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
                 placeholder="New priority task..."
-                className="w-full min-w-0 sm:col-span-2 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                className="w-full min-w-0 sm:col-span-2 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
               />
               <select
                 value={newTaskTag}
                 onChange={(e) => setNewTaskTag(e.target.value as PriorityTask['tag'])}
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
               >
                 <option value="Deep Focus">Deep Focus</option>
                 <option value="Venture">Venture</option>
@@ -1018,19 +1018,19 @@ export const FocusLockHeroCard: React.FC = () => {
                 value={newTaskDuration}
                 onChange={(e) => setNewTaskDuration(e.target.value)}
                 placeholder="Slot / Est. (45m)"
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
               />
               <div className="sm:col-span-2 flex items-center gap-1.5">
                 <button
                   type="submit"
-                  className="flex-1 px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+                  className="flex-1 px-3 py-1.5 rounded glass-btn-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
                 >
                   Add
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowAddTask(false)}
-                  className="px-2.5 py-1.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded glass-btn text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
                 >
                   Cancel
                 </button>
@@ -1040,14 +1040,14 @@ export const FocusLockHeroCard: React.FC = () => {
 
           <div className="grid grid-cols-1 gap-2">
             {state.priorityTasks.length === 0 ? (
-              <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center flex flex-col items-center gap-2">
+              <div className="glass-tint-slate rounded p-4 text-center flex flex-col items-center gap-2">
                 <span className="text-body-sm text-on-surface-variant">
                   No priority tasks added yet. Add your top focus items for today.
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowAddTask(true)}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded bg-primary-container text-on-primary-container font-label text-label-sm hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded glass-btn-cyan font-label text-label-sm cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add First Priority</span>
@@ -1072,18 +1072,18 @@ export const FocusLockHeroCard: React.FC = () => {
                         });
                         setEditingTaskId(null);
                       }}
-                      className="bg-surface-container-high border border-primary/50 rounded p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-center"
+                      className="glass-panel rounded p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-center"
                     >
                       <input
                         type="text"
                         value={editTaskTitle}
                         onChange={(e) => setEditTaskTitle(e.target.value)}
-                        className="w-full min-w-0 sm:col-span-2 bg-surface-container border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="w-full min-w-0 sm:col-span-2 glass-input rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                       />
                       <select
                         value={editTaskTag}
                         onChange={(e) => setEditTaskTag(e.target.value as PriorityTask['tag'])}
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="w-full min-w-0 glass-input rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                       >
                         <option value="Deep Focus">Deep Focus</option>
                         <option value="Venture">Venture</option>
@@ -1095,19 +1095,19 @@ export const FocusLockHeroCard: React.FC = () => {
                         type="text"
                         value={editTaskDuration}
                         onChange={(e) => setEditTaskDuration(e.target.value)}
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="w-full min-w-0 glass-input rounded px-2.5 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
                       />
                       <div className="sm:col-span-2 flex items-center gap-1.5">
                         <button
                           type="submit"
-                          className="flex-1 px-2.5 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+                          className="flex-1 px-2.5 py-1 rounded glass-btn-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
                         >
                           Save
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingTaskId(null)}
-                          className="px-2.5 py-1 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
+                          className="px-2.5 py-1 rounded glass-btn text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
                         >
                           Cancel
                         </button>
@@ -1131,10 +1131,10 @@ export const FocusLockHeroCard: React.FC = () => {
                         selectTask(task.id);
                       }
                     }}
-                    className={`group flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 p-3 rounded border cursor-pointer transition-colors ${
+                    className={`group flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 p-3 rounded cursor-pointer transition-all ${
                       isSelected
-                        ? 'bg-surface-container-high border-primary/40'
-                        : 'bg-surface-container-low border-outline-variant hover:bg-surface-container-high hover:border-primary/30'
+                        ? 'glass-tint-cyan'
+                        : 'glass-tint-slate hover:border-primary/40'
                     }`}
                   >
                     <label

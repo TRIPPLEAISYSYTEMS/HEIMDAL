@@ -80,7 +80,7 @@ export const AcademicUnitsView: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowAddUnit((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container border border-outline-variant text-on-surface font-label text-label-sm hover:border-primary/50 hover:text-primary transition-colors cursor-pointer whitespace-nowrap"
+            className="glass-btn-cyan inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Course Unit</span>
@@ -92,7 +92,7 @@ export const AcademicUnitsView: React.FC = () => {
         )}
 
         {state.academicUnits.length === 0 ? (
-          <div className="bg-surface-container border border-dashed border-outline-variant rounded-md p-6 text-center flex flex-col items-center gap-2.5">
+          <div className="glass-tint-slate border-dashed rounded-md p-6 text-center flex flex-col items-center gap-2.5">
             <span className="font-title text-title-sm text-on-surface">
               No course units added yet
             </span>
@@ -102,7 +102,7 @@ export const AcademicUnitsView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAddUnit(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+              className="glass-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded font-label text-label-sm cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add First Course Unit</span>

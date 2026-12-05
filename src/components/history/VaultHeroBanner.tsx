@@ -52,7 +52,7 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
   return (
     <section aria-label="Achievement Vault Summary">
       <article
-        className="relative overflow-hidden bg-surface-container border border-primary/40 rounded-md p-4 sm:p-gutter-xl focus-card-glow flex flex-col gap-5 sm:gap-6"
+        className="relative overflow-hidden glass-tint-amber rounded-md p-4 sm:p-gutter-xl focus-card-glow flex flex-col gap-5 sm:gap-6"
         style={{
           backgroundImage:
             'radial-gradient(circle at 12% 15%, rgba(0, 229, 255, 0.14), transparent 42%), radial-gradient(circle at 88% 20%, rgba(245, 158, 11, 0.13), transparent 38%), radial-gradient(circle at 55% 100%, rgba(16, 185, 129, 0.10), transparent 45%)',
@@ -88,7 +88,7 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
             <button
               type="button"
               onClick={onOpenWeeklyReview}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-lg hover:border-primary/50 hover:text-primary transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded glass-btn-violet font-label text-label-lg cursor-pointer whitespace-nowrap"
             >
               <CalendarRange className="w-4 h-4 text-primary" />
               <span>Weekly Review</span>
@@ -96,7 +96,7 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
             <button
               type="button"
               onClick={() => setShowAddForm((prev) => !prev)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded glass-btn-primary font-label text-label-lg cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               <span>Log Achievement</span>
@@ -107,19 +107,19 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
         {showAddForm && (
           <form
             onSubmit={handleLogSubmit}
-            className="bg-surface-container-low/95 border border-primary/40 rounded-md p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
+            className="glass-panel rounded-md p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
           >
             <input
               type="text"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder="Achievement or completed work title..."
-              className="w-full min-w-0 sm:col-span-2 bg-surface-container border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="w-full min-w-0 sm:col-span-2 glass-input rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none"
             />
             <select
               value={newDomain}
               onChange={(e) => setNewDomain(e.target.value as WorkHistoryEntry['domain'])}
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="w-full min-w-0 glass-input rounded px-3 py-2 text-body-sm text-on-surface focus:outline-none"
             >
               <option value="Ventures">Ventures</option>
               <option value="Clients">Clients</option>
@@ -132,12 +132,12 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
               value={newImpact}
               onChange={(e) => setNewImpact(e.target.value)}
               placeholder="Impact (e.g. +5 kg PR or +14 teams)"
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="w-full min-w-0 glass-input rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none"
             />
             <select
               value={newTier}
               onChange={(e) => setNewTier(e.target.value as WorkHistoryEntry['tier'])}
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="w-full min-w-0 glass-input rounded px-3 py-2 text-body-sm text-on-surface focus:outline-none"
             >
               <option value="legendary">Legendary</option>
               <option value="epic">Epic</option>
@@ -145,7 +145,7 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
             </select>
             <button
               type="submit"
-              className="w-full px-4 py-2 rounded bg-success text-on-success font-label text-label-lg hover:opacity-90 cursor-pointer whitespace-nowrap"
+              className="w-full px-4 py-2 rounded glass-btn-emerald font-label text-label-lg cursor-pointer whitespace-nowrap"
             >
               Save Win
             </button>
@@ -154,13 +154,13 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
               value={newDetail}
               onChange={(e) => setNewDetail(e.target.value)}
               placeholder="Optional context or milestone breakdown..."
-              className="w-full min-w-0 sm:col-span-2 lg:col-span-6 bg-surface-container border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="w-full min-w-0 sm:col-span-2 lg:col-span-6 glass-input rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none"
             />
           </form>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          <div className="bg-surface-container-low/90 border border-warning/35 rounded p-3.5 flex flex-col gap-1">
+          <div className="glass-tint-amber rounded p-3.5 flex flex-col gap-1">
             <span className="font-label text-label-sm text-on-surface-variant uppercase">
               Trophy Points (1 / Cross)
             </span>
@@ -174,7 +174,7 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
             </div>
           </div>
 
-          <div className="bg-surface-container-low/90 border border-outline-variant rounded p-3.5 flex flex-col gap-1">
+          <div className="glass-tint-emerald rounded p-3.5 flex flex-col gap-1">
             <span className="font-label text-label-sm text-on-surface-variant uppercase">
               Venture Execution
             </span>
@@ -188,7 +188,7 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
             </div>
           </div>
 
-          <div className="bg-surface-container-low/90 border border-outline-variant rounded p-3.5 flex flex-col gap-1">
+          <div className="glass-tint-violet rounded p-3.5 flex flex-col gap-1">
             <span className="font-label text-label-sm text-on-surface-variant uppercase">
               Combined Streak Days
             </span>
@@ -205,7 +205,7 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
             </div>
           </div>
 
-          <div className="bg-surface-container-low/90 border border-outline-variant rounded p-3.5 flex flex-col gap-1.5">
+          <div className="glass-tint-cyan rounded p-3.5 flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
               <span className="font-label text-label-sm text-on-surface-variant uppercase">
                 Trophy Completion

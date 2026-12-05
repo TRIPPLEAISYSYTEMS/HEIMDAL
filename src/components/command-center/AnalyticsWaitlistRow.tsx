@@ -45,7 +45,7 @@ export const AnalyticsWaitlistRow: React.FC = () => {
       className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch"
     >
       {/* Left: Analytics & Consistency */}
-      <article className="h-full bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-5">
+      <article className="h-full glass-panel rounded-2xl p-gutter-lg flex flex-col justify-between gap-5">
         <header className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-headline text-headline-md text-on-surface truncate">
@@ -161,7 +161,7 @@ export const AnalyticsWaitlistRow: React.FC = () => {
       </article>
 
       {/* Right: Idea/Project Waitlist Incubator */}
-      <article className="h-full bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-4">
+      <article className="h-full glass-tint-emerald rounded-2xl p-gutter-lg flex flex-col justify-between gap-4">
         <div className="flex flex-col gap-3">
           <header className="flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -230,12 +230,12 @@ export const AnalyticsWaitlistRow: React.FC = () => {
                         type="button"
                         disabled={idea.promoted}
                         onClick={() => promoteIdeaToFocusSlot(idea.id)}
-                        className={`shrink-0 px-2.5 py-1 rounded font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`shrink-0 px-2.5 py-1 rounded-lg font-label text-label-sm whitespace-nowrap cursor-pointer ${
                           idea.promoted
-                            ? 'bg-success-container text-on-success-container cursor-default'
+                            ? 'glass-btn-emerald cursor-default'
                             : idx === 0
-                            ? 'bg-primary text-on-primary hover:bg-on-primary-container'
-                            : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                            ? 'glass-btn-primary text-on-primary'
+                            : 'glass-btn-cyan'
                         }`}
                       >
                         {idea.promoted ? 'Promoted ✓' : 'Promote to Focus Slot'}

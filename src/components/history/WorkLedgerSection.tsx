@@ -33,7 +33,7 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
   }, [workHistory, domainFilter, searchQuery]);
 
   return (
-    <article className="xl:col-span-2 bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
+    <article className="xl:col-span-2 glass-panel rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-headline text-headline-md text-on-surface">
@@ -52,12 +52,12 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter history..."
             aria-label="Filter work history"
-            className="w-full bg-surface-container-low border border-outline-variant rounded pl-8 pr-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+            className="w-full glass-input rounded pl-8 pr-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none"
           />
         </div>
       </header>
 
-      <div className="flex items-center gap-1 p-1 bg-surface-container-low border border-outline-variant rounded-md w-full sm:w-fit overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-1 p-1 glass-input rounded-md w-full sm:w-fit overflow-x-auto no-scrollbar">
         {(['All', 'Clients', 'Ventures', 'School', 'Wellness', 'Focus'] as const).map((tab) => (
           <button
             key={tab}
@@ -65,7 +65,7 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
             onClick={() => setDomainFilter(tab)}
             className={`px-3 py-1 rounded-sm font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               domainFilter === tab
-                ? 'bg-primary-container text-on-primary-container border border-primary/30'
+                ? 'glass-btn-cyan'
                 : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
@@ -75,7 +75,7 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
       </div>
 
       {filteredHistory.length === 0 ? (
-        <div className="bg-surface-container-low border border-outline-variant rounded p-6 text-center flex flex-col items-center gap-2">
+        <div className="glass-tint-slate border-dashed rounded p-6 text-center flex flex-col items-center gap-2">
           <span className="font-title text-title-sm text-on-surface">
             No matching wins in this filter
           </span>
@@ -91,12 +91,12 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
           />
           {filteredHistory.map((entry) => {
             const accent = domainAccent(entry.domain);
-            const tierGlow =
+            const tierGlass =
               entry.tier === 'legendary'
-                ? 'border-warning/40 hover:border-warning/70'
+                ? 'glass-tint-amber'
                 : entry.tier === 'epic'
-                ? 'border-primary/35 hover:border-primary/60'
-                : 'border-outline-variant hover:border-success/50';
+                ? 'glass-tint-cyan'
+                : 'glass-tint-slate';
             const isEditing = editingEntryId === entry.id;
 
             return (
@@ -112,7 +112,7 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
                       onUpdateEntry(entry.id, editEntryForm);
                       setEditingEntryId(null);
                     }}
-                    className="bg-surface-container-high border border-primary/50 rounded p-3.5 flex flex-col gap-2.5"
+                    className="glass-panel rounded p-3.5 flex flex-col gap-2.5"
                   >
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                       <input
@@ -122,7 +122,7 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
                           setEditEntryForm((f) => ({ ...f, title: e.target.value }))
                         }
                         placeholder="Title"
-                        className="w-full min-w-0 sm:col-span-2 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="w-full min-w-0 sm:col-span-2 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:outline-none"
                       />
                       <select
                         value={editEntryForm.domain ?? entry.domain}
@@ -132,7 +132,7 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
                             domain: e.target.value as WorkHistoryEntry['domain'],
                           }))
                         }
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="w-full min-w-0 glass-input rounded px-2 py-1.5 text-body-sm text-on-surface focus:outline-none"
                       >
                         <option value="Ventures">Ventures</option>
                         <option value="Clients">Clients</option>
@@ -148,7 +148,7 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
                             tier: e.target.value as WorkHistoryEntry['tier'],
                           }))
                         }
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="w-full min-w-0 glass-input rounded px-2 py-1.5 text-body-sm text-on-surface focus:outline-none"
                       >
                         <option value="legendary">Legendary</option>
                         <option value="epic">Epic</option>
@@ -163,7 +163,7 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
                           setEditEntryForm((f) => ({ ...f, impact: e.target.value }))
                         }
                         placeholder="Impact"
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:outline-none"
                       />
                       <input
                         type="text"
@@ -172,19 +172,19 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
                           setEditEntryForm((f) => ({ ...f, date: e.target.value }))
                         }
                         placeholder="Date"
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:outline-none"
                       />
                       <div className="flex items-center gap-1.5">
                         <button
                           type="submit"
-                          className="flex-1 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+                          className="flex-1 py-1.5 rounded glass-btn-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
                         >
                           Save
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingEntryId(null)}
-                          className="px-3 py-1.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                          className="px-3 py-1.5 rounded glass-btn font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
                         >
                           Cancel
                         </button>
@@ -197,12 +197,12 @@ export const WorkLedgerSection: React.FC<WorkLedgerSectionProps> = ({
                         setEditEntryForm((f) => ({ ...f, detail: e.target.value }))
                       }
                       placeholder="Detail"
-                      className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                      className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:outline-none"
                     />
                   </form>
                 ) : (
                   <div
-                    className={`group bg-surface-container-low border rounded p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${tierGlow}`}
+                    className={`group rounded p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${tierGlass}`}
                   >
                     <div className="flex flex-col gap-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">

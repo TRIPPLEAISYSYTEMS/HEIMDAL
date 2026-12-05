@@ -19,7 +19,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
       type="button"
       onClick={onClick}
       disabled={disabled || loading}
-      className="gsi-material-button inline-flex items-center justify-center gap-3 min-h-[42px] px-4 py-2 rounded-[4px] bg-white text-[#1F1F1F] hover:bg-[#F8FAFD] active:bg-[#EDF2FA] disabled:opacity-60 border border-[#747775]/40 shadow-sm font-['Inter',system-ui,sans-serif] text-[14px] font-medium tracking-[0.25px] transition-colors cursor-pointer select-none whitespace-nowrap"
+      className="gsi-material-button inline-flex items-center justify-center gap-3 min-h-[42px] px-4 py-2 rounded-xl bg-white/88 backdrop-blur-md text-[#1F1F1F] hover:bg-white/95 active:bg-white/80 disabled:opacity-60 border border-white/80 shadow-[0_6px_18px_-4px_rgba(255,255,255,0.28),inset_0_1.5px_0_rgba(255,255,255,0.95)] font-['Inter',system-ui,sans-serif] text-[14px] font-medium tracking-[0.25px] transition-all cursor-pointer select-none whitespace-nowrap"
     >
       {loading ? (
         <Loader2 className="w-[18px] h-[18px] animate-spin text-[#1F1F1F]" aria-hidden="true" />

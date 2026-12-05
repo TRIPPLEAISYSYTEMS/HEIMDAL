@@ -46,12 +46,12 @@ export const TrophySpotlightModal: React.FC<TrophySpotlightModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#020614]/88 flex items-center justify-center p-4 sm:p-6"
+      className="fixed inset-0 z-50 bg-[#020614]/65 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="trophy-spotlight-title"
     >
-      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#0B1533] border border-warning/40 rounded-md p-5 sm:p-gutter-xl shadow-[0_0_40px_rgba(245,158,11,0.16)] flex flex-col gap-5">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto glass-modal rounded-md p-5 sm:p-gutter-xl shadow-[0_0_40px_rgba(245,158,11,0.16)] flex flex-col gap-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
@@ -72,13 +72,13 @@ export const TrophySpotlightModal: React.FC<TrophySpotlightModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close trophy details"
-            className="w-8 h-8 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded glass-btn text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="bg-surface-container-low border border-outline-variant rounded p-3.5 flex flex-col gap-2">
+        <div className="glass-tint-slate rounded p-3.5 flex flex-col gap-2">
           <span className="font-label text-label-sm text-on-surface-variant uppercase">
             Unlock Criteria
           </span>
@@ -95,7 +95,7 @@ export const TrophySpotlightModal: React.FC<TrophySpotlightModalProps> = ({
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-on-primary-container cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded glass-btn-primary font-label text-label-sm cursor-pointer"
           >
             {copiedId === trophy.id ? (
               <>

@@ -150,7 +150,7 @@ export const Sidebar: React.FC = () => {
   ];
 
   return (
-    <aside className="hidden lg:flex w-[240px] shrink-0 min-h-screen bg-surface-container-low border-r border-outline-variant flex-col justify-between p-gutter-md gap-gutter-lg">
+    <aside className="hidden lg:flex w-[240px] shrink-0 min-h-screen glass-chrome border-r border-outline-variant flex-col justify-between p-gutter-md gap-gutter-lg">
       <div className="flex flex-col gap-gutter-lg">
         {/* Brand Logo */}
         <div className="flex items-center justify-between px-2 pt-1">
@@ -173,7 +173,7 @@ export const Sidebar: React.FC = () => {
             onClick={() => setSettingsOpen(true)}
             title="Workspace settings"
             aria-label="Open workspace settings"
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg glass-btn text-on-surface-variant hover:text-primary cursor-pointer"
           >
             <span className="font-mono text-mono-sm">v2.4</span>
             <Settings className="w-3.5 h-3.5" />
@@ -182,10 +182,10 @@ export const Sidebar: React.FC = () => {
 
         {/* Prominent Glowing FOCUS LOCK Toggle */}
         <div
-          className={`bg-surface-container rounded-md p-3 flex items-center justify-between gap-2 transition-all duration-150 border ${
+          className={`rounded-xl p-3 flex items-center justify-between gap-2 transition-all duration-150 ${
             state.focusLockActive
-              ? 'border-primary/40 focus-card-glow'
-              : 'border-outline-variant'
+              ? 'glass-tint-cyan focus-card-glow'
+              : 'glass-tint-slate'
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -231,25 +231,33 @@ export const Sidebar: React.FC = () => {
         </div>
 
         {/* Domain Navigation Items */}
-        <nav aria-label="Workspace Domains" className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-col gap-1">
+        <nav aria-label="Workspace Domains" className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-col gap-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = state.activeRoute === item.id;
+            const activeTintClass =
+              item.id === 'ventures' || item.id === 'wellness'
+                ? 'glass-btn-emerald text-on-success-container'
+                : item.id === 'history' || item.id === 'school'
+                ? 'glass-btn-amber text-on-warning-container'
+                : item.id === 'clients' || item.id === 'agent'
+                ? 'glass-btn-violet text-on-surface'
+                : 'glass-btn-cyan text-on-primary-container';
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveRoute(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded text-left transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left transition-all duration-150 cursor-pointer whitespace-nowrap ${
                   isActive
-                    ? 'bg-primary-container/60 border border-primary/30 text-on-primary-container'
-                    : 'border border-transparent text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
+                    ? activeTintClass
+                    : 'border border-transparent text-on-surface-variant hover:bg-white/6 hover:border-outline-variant hover:text-on-surface'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <Icon
                     className={`w-[18px] h-[18px] shrink-0 ${
-                      isActive ? 'text-primary' : ''
+                      isActive ? 'text-on-surface' : ''
                     }`}
                   />
                   <span className="font-label text-label-lg truncate">{item.label}</span>
@@ -265,7 +273,7 @@ export const Sidebar: React.FC = () => {
       <button
         type="button"
         onClick={() => setActiveRoute('command-center')}
-        className="hidden lg:flex bg-surface-container border border-outline-variant hover:border-primary/40 rounded-md p-3.5 flex-col gap-2.5 text-left transition-colors cursor-pointer"
+        className="hidden lg:flex glass-panel glass-tint-violet hover:border-primary/50 rounded-xl p-3.5 flex-col gap-2.5 text-left transition-all cursor-pointer"
       >
         <div className="flex items-center justify-between gap-2 w-full">
           <span className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">

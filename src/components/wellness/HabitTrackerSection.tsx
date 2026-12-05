@@ -79,25 +79,25 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
   const toneClasses = (tone: HabitItem['tone']) => {
     if (tone === 'warning') {
       return {
-        border: 'border-warning/40',
+        cardTint: 'glass-tint-amber',
         pill: 'bg-warning-container text-on-warning-container',
         accent: 'text-warning',
-        btn: 'bg-warning text-on-warning',
+        btn: 'glass-btn-amber',
       };
     }
     if (tone === 'primary') {
       return {
-        border: 'border-primary/40',
+        cardTint: 'glass-tint-cyan',
         pill: 'bg-primary-container text-on-primary-container',
         accent: 'text-primary',
-        btn: 'bg-primary text-on-primary',
+        btn: 'glass-btn-primary',
       };
     }
     return {
-      border: 'border-success/40',
+      cardTint: 'glass-tint-emerald',
       pill: 'bg-success-container text-on-success-container',
       accent: 'text-success',
-      btn: 'bg-success text-on-success',
+      btn: 'glass-btn-emerald',
     };
   };
 
@@ -105,7 +105,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
     <section
       id="habit-tracker-section"
       aria-label="Habit Tracker"
-      className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4"
+      className="glass-tint-emerald rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4"
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -124,7 +124,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {state.habits.length > 0 && (
-            <div className="inline-flex items-center gap-1 p-0.5 rounded bg-surface-container-low border border-outline-variant">
+            <div className="glass-input inline-flex items-center gap-1 p-0.5 rounded">
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -138,7 +138,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                   onClick={() => setFilterKind(tab.id)}
                   className={`px-2.5 py-1 rounded-sm font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
                     filterKind === tab.id
-                      ? 'bg-primary-container text-primary'
+                      ? 'glass-btn-cyan'
                       : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
@@ -157,7 +157,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                 setShowAddForm(true);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-on-primary-container transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="glass-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
           >
             {isAddFormVisible ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
             <span>{isAddFormVisible ? 'Close' : 'Add Habit'}</span>
@@ -168,7 +168,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
       {isAddFormVisible && (
         <form
           onSubmit={handleAddSubmit}
-          className="bg-surface-container-low border border-primary/40 rounded-md p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end"
+          className="glass-panel rounded-md p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end"
         >
           <label className="flex flex-col gap-1 lg:col-span-4 min-w-0">
             <span className="text-[11px] font-label text-on-surface-variant">Habit Name</span>
@@ -178,7 +178,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="e.g. Deep Reading 30m, No Late Sugar, Cold Shower..."
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
             />
           </label>
 
@@ -191,7 +191,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                 setNewKind(kind);
                 setNewTone(kind === 'quit' ? 'success' : 'primary');
               }}
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             >
               <option value="build">Build Habit</option>
               <option value="quit">Break / Abstain</option>
@@ -207,7 +207,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
               value={newTarget}
               onChange={(e) => setNewTarget(e.target.value)}
               placeholder="e.g. 30m before sleep, Zero intake"
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
             />
           </label>
 
@@ -216,7 +216,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
             <select
               value={newTone}
               onChange={(e) => setNewTone(e.target.value as HabitItem['tone'])}
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2 py-1.5 text-body-sm text-on-surface"
             >
               <option value="success">Green</option>
               <option value="primary">Cyan</option>
@@ -227,14 +227,14 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
           <div className="sm:col-span-2 lg:col-span-2 flex items-center gap-1.5">
             <button
               type="submit"
-              className="flex-1 py-1.5 px-3 rounded bg-success text-on-success font-label text-label-sm hover:opacity-90 cursor-pointer whitespace-nowrap"
+              className="glass-btn-emerald flex-1 py-1.5 px-3 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Save Habit
             </button>
             <button
               type="button"
               onClick={handleCloseAdd}
-              className="py-1.5 px-2.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+              className="glass-btn py-1.5 px-2.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
             >
               Cancel
             </button>
@@ -243,7 +243,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
       )}
 
       {state.habits.length === 0 ? (
-        <div className="bg-surface-container-low border border-dashed border-outline-variant rounded-md p-6 text-center flex flex-col items-center gap-2.5">
+        <div className="glass-tint-slate border-dashed rounded-md p-6 text-center flex flex-col items-center gap-2.5">
           <Sparkles className="w-6 h-6 text-primary" />
           <p className="font-title text-title-sm text-on-surface">
             No habits tracked yet
@@ -254,14 +254,14 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
           <button
             type="button"
             onClick={() => setShowAddForm(true)}
-            className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+            className="glass-btn-primary mt-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add First Habit</span>
           </button>
         </div>
       ) : filteredHabits.length === 0 ? (
-        <div className="bg-surface-container-low border border-dashed border-outline-variant rounded-md p-5 text-center">
+        <div className="glass-tint-slate border-dashed rounded-md p-5 text-center">
           <span className="text-body-sm text-on-surface-variant">
             No {filterKind === 'build' ? 'build' : 'break/abstain'} habits match this filter.
           </span>
@@ -293,7 +293,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                     });
                     setEditingId(null);
                   }}
-                  className="bg-surface-container-low border border-primary/50 rounded-md p-3.5 flex flex-col gap-2.5"
+                  className="glass-panel rounded-md p-3.5 flex flex-col gap-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-label text-label-sm text-primary uppercase">
@@ -315,7 +315,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                     value={editForm.name ?? ''}
                     onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
                     placeholder="Habit name"
-                    className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                    className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
                   />
 
                   <div className="grid grid-cols-2 gap-2">
@@ -324,7 +324,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                       onChange={(e) =>
                         setEditForm((f) => ({ ...f, kind: e.target.value as HabitKind }))
                       }
-                      className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                      className="glass-input w-full min-w-0 rounded px-2 py-1.5 text-body-sm text-on-surface"
                     >
                       <option value="build">Build</option>
                       <option value="quit">Break / Abstain</option>
@@ -334,7 +334,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                       onChange={(e) =>
                         setEditForm((f) => ({ ...f, tone: e.target.value as HabitItem['tone'] }))
                       }
-                      className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                      className="glass-input w-full min-w-0 rounded px-2 py-1.5 text-body-sm text-on-surface"
                     >
                       <option value="success">Green</option>
                       <option value="primary">Cyan</option>
@@ -349,7 +349,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                       setEditForm((f) => ({ ...f, targetLabel: e.target.value }))
                     }
                     placeholder="Target / Cue (optional)"
-                    className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                    className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
                   />
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -362,7 +362,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                         onChange={(e) =>
                           setEditForm((f) => ({ ...f, streakDays: Number(e.target.value) }))
                         }
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="glass-input w-full min-w-0 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                       />
                     </label>
                     <label className="flex flex-col gap-0.5">
@@ -374,7 +374,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                         onChange={(e) =>
                           setEditForm((f) => ({ ...f, bestStreakDays: Number(e.target.value) }))
                         }
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="glass-input w-full min-w-0 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                       />
                     </label>
                     <label className="flex flex-col gap-0.5">
@@ -386,7 +386,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                         onChange={(e) =>
                           setEditForm((f) => ({ ...f, winsCount: Number(e.target.value) }))
                         }
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="glass-input w-full min-w-0 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                       />
                     </label>
                     <label className="flex flex-col gap-0.5">
@@ -401,7 +401,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                             cravingsResisted: Number(e.target.value),
                           }))
                         }
-                        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="glass-input w-full min-w-0 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                       />
                     </label>
                   </div>
@@ -413,14 +413,14 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                         deleteHabit(habit.id);
                         setEditingId(null);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-surface-container border border-outline-variant text-warning hover:border-warning font-label text-label-sm cursor-pointer whitespace-nowrap"
+                      className="glass-btn-amber inline-flex items-center gap-1 px-2.5 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Delete</span>
                     </button>
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+                      className="glass-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
                     >
                       <Check className="w-3.5 h-3.5" />
                       <span>Save</span>
@@ -433,7 +433,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
             return (
               <article
                 key={habit.id}
-                className={`group bg-surface-container-low border ${styles.border} rounded-md p-3.5 flex flex-col justify-between gap-3`}
+                className={`group ${styles.cardTint} rounded-md p-3.5 flex flex-col justify-between gap-3`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex flex-col gap-1">
@@ -488,7 +488,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
 
                 {/* Stats Grid */}
                 <div className="grid grid-cols-3 gap-2">
-                  <div className="bg-surface-container border border-outline-variant rounded p-2 flex flex-col">
+                  <div className="glass-tint-slate rounded p-2 flex flex-col">
                     <span className="inline-flex items-center gap-1 text-[10px] font-label text-on-surface-variant uppercase">
                       <Flame className={`w-3 h-3 ${styles.accent}`} />
                       Streak
@@ -501,7 +501,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                     </span>
                   </div>
 
-                  <div className="bg-surface-container border border-outline-variant rounded p-2 flex flex-col">
+                  <div className="glass-tint-slate rounded p-2 flex flex-col">
                     <span className="inline-flex items-center gap-1 text-[10px] font-label text-on-surface-variant uppercase">
                       <Trophy className="w-3 h-3 text-warning" />
                       Wins
@@ -514,7 +514,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                     </span>
                   </div>
 
-                  <div className="bg-surface-container border border-outline-variant rounded p-2 flex flex-col">
+                  <div className="glass-tint-slate rounded p-2 flex flex-col">
                     <span className="inline-flex items-center gap-1 text-[10px] font-label text-on-surface-variant uppercase">
                       <ShieldCheck className="w-3 h-3 text-success" />
                       Cravings
@@ -533,10 +533,8 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => logHabitWin(habit.id)}
-                    className={`w-full py-2 px-3 rounded font-label text-label-sm inline-flex items-center justify-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap ${
-                      checkedToday
-                        ? 'bg-surface-container-highest border border-success/50 text-success hover:border-success'
-                        : `${styles.btn} hover:opacity-90`
+                    className={`w-full py-2 px-3 rounded font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      checkedToday ? 'glass-btn-emerald' : styles.btn
                     }`}
                   >
                     <Check className="w-3.5 h-3.5 shrink-0" />
@@ -546,7 +544,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => logHabitCravingResisted(habit.id)}
-                    className="w-full py-2 px-3 rounded bg-surface-container border border-outline-variant text-on-surface hover:border-success/50 hover:text-success font-label text-label-sm inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="glass-btn w-full py-2 px-3 rounded font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                     <span>Craving Beaten (+1)</span>

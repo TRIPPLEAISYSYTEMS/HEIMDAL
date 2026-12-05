@@ -41,7 +41,7 @@ export const StudyBlocksQueue: React.FC<StudyBlocksQueueProps> = ({
   };
 
   return (
-    <article className="bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-4">
+    <article className="glass-tint-emerald rounded-md p-gutter-lg flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-headline text-headline-md text-on-surface">
@@ -60,7 +60,7 @@ export const StudyBlocksQueue: React.FC<StudyBlocksQueueProps> = ({
           <button
             type="button"
             onClick={() => setShowAddBlock((prev) => !prev)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-primary/50 hover:text-primary cursor-pointer"
+            className="glass-btn-cyan inline-flex items-center gap-1 px-2.5 py-1 rounded font-label text-label-sm cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Block</span>
@@ -71,14 +71,14 @@ export const StudyBlocksQueue: React.FC<StudyBlocksQueueProps> = ({
       {showAddBlock && (
         <form
           onSubmit={handleAddSubmit}
-          className="bg-surface-container-low border border-primary/30 rounded p-2.5 flex flex-wrap items-center gap-2"
+          className="glass-panel rounded p-2.5 flex flex-wrap items-center gap-2"
         >
           <input
             type="text"
             value={blockTitle}
             onChange={(e) => setBlockTitle(e.target.value)}
             placeholder="Micro-block topic..."
-            className="flex-1 min-w-[160px] bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+            className="glass-input flex-1 min-w-[160px] rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
           />
           <input
             type="number"
@@ -86,11 +86,11 @@ export const StudyBlocksQueue: React.FC<StudyBlocksQueueProps> = ({
             max={120}
             value={blockMinutes}
             onChange={(e) => setBlockMinutes(e.target.value)}
-            className="w-20 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="glass-input w-20 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
           />
           <button
             type="submit"
-            className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+            className="glass-btn-primary px-3 py-1.5 rounded font-label text-label-sm cursor-pointer"
           >
             Save
           </button>
@@ -99,7 +99,7 @@ export const StudyBlocksQueue: React.FC<StudyBlocksQueueProps> = ({
 
       <div className="flex flex-col gap-2">
         {studyBlocks.length === 0 ? (
-          <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
+          <div className="glass-tint-slate border-dashed rounded p-4 text-center">
             <span className="text-body-sm text-on-surface-variant">
               No study blocks queued yet. Click &ldquo;Add Block&rdquo; above or use Command Palette.
             </span>
@@ -119,13 +119,13 @@ export const StudyBlocksQueue: React.FC<StudyBlocksQueueProps> = ({
                     });
                     setEditingBlockId(null);
                   }}
-                  className="bg-surface-container-low border border-primary/40 rounded p-2.5 flex items-center gap-2"
+                  className="glass-panel rounded p-2.5 flex items-center gap-2"
                 >
                   <input
                     type="text"
                     value={editBlockTitle}
                     onChange={(e) => setEditBlockTitle(e.target.value)}
-                    className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                    className="glass-input flex-1 min-w-0 rounded px-2.5 py-1 text-body-sm text-on-surface"
                   />
                   <input
                     type="number"
@@ -133,12 +133,12 @@ export const StudyBlocksQueue: React.FC<StudyBlocksQueueProps> = ({
                     max={180}
                     value={editBlockMinutes}
                     onChange={(e) => setEditBlockMinutes(e.target.value)}
-                    className="w-16 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                    className="glass-input w-16 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                   />
                   <button
                     type="submit"
                     aria-label="Save study block"
-                    className="w-7 h-7 rounded bg-primary text-on-primary inline-flex items-center justify-center cursor-pointer"
+                    className="glass-btn-primary w-7 h-7 rounded inline-flex items-center justify-center cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
                   </button>
@@ -146,7 +146,7 @@ export const StudyBlocksQueue: React.FC<StudyBlocksQueueProps> = ({
                     type="button"
                     onClick={() => setEditingBlockId(null)}
                     aria-label="Cancel study block edit"
-                    className="w-7 h-7 rounded bg-surface-container border border-outline-variant text-on-surface-variant inline-flex items-center justify-center cursor-pointer"
+                    className="glass-btn w-7 h-7 rounded inline-flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -157,10 +157,8 @@ export const StudyBlocksQueue: React.FC<StudyBlocksQueueProps> = ({
             return (
               <div
                 key={block.id}
-                className={`group border rounded p-3 flex items-center justify-between gap-3 transition-colors ${
-                  block.completed
-                    ? 'bg-success-container/20 border-success/40'
-                    : 'bg-surface-container-low border-outline-variant'
+                className={`group rounded p-3 flex items-center justify-between gap-3 transition-colors ${
+                  block.completed ? 'glass-tint-cyan' : 'glass-tint-slate'
                 }`}
               >
                 <button

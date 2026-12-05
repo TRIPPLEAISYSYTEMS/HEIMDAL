@@ -127,7 +127,7 @@ export const TopBar: React.FC = () => {
   ).length;
 
   return (
-    <header className="bg-surface-container-low border-b border-outline-variant px-4 lg:px-gutter-xl py-2.5 flex flex-wrap items-center justify-between gap-2.5 lg:gap-4">
+    <header className="glass-chrome border-b border-outline-variant px-4 lg:px-gutter-xl py-2.5 flex flex-wrap items-center justify-between gap-2.5 lg:gap-4 relative z-30">
       {/* Left: Mobile Brand + Date & Contextual Telemetry */}
       <div className="flex flex-wrap items-center gap-2.5 min-w-0">
         <span className="inline-flex lg:hidden items-center gap-1.5 font-headline text-title-sm text-on-surface whitespace-nowrap">
@@ -255,14 +255,14 @@ export const TopBar: React.FC = () => {
             onChange={(e) => setCaptureValue(e.target.value)}
             placeholder={placeholderByRoute[state.activeRoute]}
             aria-label="Global quick capture"
-            className="w-full min-h-[40px] lg:min-h-0 bg-surface-container border border-outline-variant rounded pl-9 pr-20 py-2 lg:py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors"
+            className="w-full min-h-[40px] lg:min-h-0 glass-input rounded-lg pl-9 pr-20 py-2 lg:py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors"
           />
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
             title="Open Command Palette & Multi-Module Capture (Ctrl/Cmd+K)"
             aria-label="Open Command Palette"
-            className="absolute right-2 px-1.5 py-0.5 rounded-sm bg-surface-container-highest border border-outline-variant hover:border-primary/60 hover:text-primary font-mono text-mono-sm text-on-surface-variant cursor-pointer transition-colors whitespace-nowrap"
+            className="absolute right-2 px-1.5 py-0.5 rounded glass-btn hover:text-primary font-mono text-mono-sm text-on-surface-variant cursor-pointer whitespace-nowrap"
           >
             Ctrl+K
           </button>
@@ -286,10 +286,8 @@ export const TopBar: React.FC = () => {
             type="button"
             onClick={() => setActiveRoute('calendar-tasks')}
             title="View scheduled & ringing alarms"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-mono text-mono-sm cursor-pointer transition-colors whitespace-nowrap ${
-              ringingAlarms.length > 0
-                ? 'bg-warning-container border-warning text-on-warning-container animate-pulse'
-                : 'bg-surface-container border-outline-variant text-warning hover:border-warning/50'
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-mono-sm cursor-pointer whitespace-nowrap ${
+              ringingAlarms.length > 0 ? 'glass-btn-amber animate-pulse' : 'glass-btn-amber'
             }`}
           >
             <AlarmClock className="w-3.5 h-3.5" />
@@ -307,10 +305,10 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveRoute('agent')}
           aria-label="Open AI Agent"
           title="Open AI Agent & Live Voice"
-          className={`inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded border transition-colors cursor-pointer ${
+          className={`inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded-lg cursor-pointer ${
             state.activeRoute === 'agent'
-              ? 'bg-primary-container border-primary/60 text-primary'
-              : 'bg-surface-container border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/50'
+              ? 'glass-btn-violet text-on-surface'
+              : 'glass-btn text-on-surface-variant hover:text-primary'
           }`}
         >
           <Bot className="w-4 h-4" />
@@ -322,7 +320,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setWeeklyReviewOpen(true)}
           aria-label="Weekly Review Summary"
           title="Weekly Review Summary"
-          className="inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/50 transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded-lg glass-btn-cyan cursor-pointer"
         >
           <CalendarRange className="w-4 h-4" />
         </button>
@@ -333,7 +331,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setSettingsOpen(true)}
           aria-label="Workspace settings"
           title="Workspace settings"
-          className="inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/50 transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded-lg glass-btn text-on-surface-variant hover:text-primary cursor-pointer"
         >
           <Settings className="w-4 h-4" />
         </button>
@@ -344,7 +342,7 @@ export const TopBar: React.FC = () => {
             type="button"
             onClick={() => setNotifOpen((prev) => !prev)}
             aria-label={`Notifications: ${unreadCount} escalating reminders`}
-            className="relative inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface hover:border-primary/50 transition-colors cursor-pointer"
+            className="relative inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface cursor-pointer"
           >
             <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
@@ -356,7 +354,7 @@ export const TopBar: React.FC = () => {
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] bg-surface-container border border-outline-variant rounded-md p-3 shadow-xl z-40 flex flex-col gap-2.5">
+            <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] glass-modal rounded-xl p-3 z-40 flex flex-col gap-2.5">
               <div className="flex items-center justify-between border-b border-outline-variant pb-2">
                 <span className="font-label text-label-sm text-on-surface uppercase tracking-wider">
                   Escalating Reminders
@@ -375,10 +373,8 @@ export const TopBar: React.FC = () => {
                   return (
                     <div
                       key={n.id}
-                      className={`p-2.5 rounded border flex items-start justify-between gap-2 ${
-                        acked
-                          ? 'bg-surface-container-low border-outline-variant opacity-60'
-                          : 'bg-surface-container-high border-outline-variant'
+                      className={`p-2.5 rounded flex items-start justify-between gap-2 ${
+                        acked ? 'glass-tint-slate opacity-65' : 'glass-panel'
                       }`}
                     >
                       <div className="min-w-0">
@@ -392,7 +388,7 @@ export const TopBar: React.FC = () => {
                           type="button"
                           onClick={() => acknowledgeNotification(n.id)}
                           title="Acknowledge reminder"
-                          className="shrink-0 p-1 rounded bg-surface-container text-on-surface-variant hover:text-success cursor-pointer"
+                          className="shrink-0 p-1 rounded glass-btn text-on-surface-variant hover:text-success cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                         </button>
@@ -412,7 +408,7 @@ export const TopBar: React.FC = () => {
             onClick={toggleDrawer}
             aria-label="Toggle context drawer"
             aria-expanded={state.drawerOpen}
-            className="inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface hover:border-primary/50 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-10 h-10 lg:w-8 lg:h-8 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface cursor-pointer"
           >
             {state.drawerOpen ? (
               <PanelRightClose className="w-4 h-4" />
@@ -431,7 +427,7 @@ export const TopBar: React.FC = () => {
                 onClick={() => setAccountOpen((prev) => !prev)}
                 aria-label="Account menu"
                 aria-expanded={accountOpen}
-                className="inline-flex items-center gap-2 h-10 lg:h-8 px-1.5 sm:px-2 rounded bg-surface-container border border-outline-variant hover:border-primary/50 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 h-10 lg:h-8 px-1.5 sm:px-2 rounded-lg glass-btn cursor-pointer"
               >
                 {safeAvatarUrl ? (
                   <img
@@ -451,7 +447,7 @@ export const TopBar: React.FC = () => {
               </button>
 
               {accountOpen && (
-                <div className="absolute right-0 mt-2 w-[min(16rem,calc(100vw-2rem))] bg-[#09132E] border border-outline-variant rounded-md p-3 shadow-xl z-40 flex flex-col gap-2.5">
+                <div className="absolute right-0 mt-2 w-[min(16rem,calc(100vw-2rem))] glass-modal rounded-xl p-3 z-40 flex flex-col gap-2.5">
                   <div className="flex items-center gap-2.5 pb-2 border-b border-outline-variant">
                     {safeAvatarUrl ? (
                       <img
@@ -479,7 +475,7 @@ export const TopBar: React.FC = () => {
                       setAccountOpen(false);
                       await signOutUser();
                     }}
-                    className="w-full min-h-[38px] px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant hover:border-warning/50 text-on-surface hover:text-warning font-label text-label-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-lg glass-btn-amber font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign out</span>
@@ -492,7 +488,7 @@ export const TopBar: React.FC = () => {
               type="button"
               disabled={authLoading}
               onClick={exitGuestMode}
-              className="inline-flex items-center gap-1.5 h-10 lg:h-8 px-2.5 sm:px-3 rounded bg-primary text-on-primary hover:bg-on-primary-container font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-10 lg:h-8 px-2.5 sm:px-3 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>Sign in</span>

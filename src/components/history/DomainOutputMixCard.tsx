@@ -8,7 +8,7 @@ interface DomainOutputMixCardProps {
 
 export const DomainOutputMixCard: React.FC<DomainOutputMixCardProps> = ({ domainStats }) => {
   return (
-    <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
+    <article className="glass-tint-violet rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
       <header className="flex items-center justify-between">
         <div>
           <h2 className="font-headline text-headline-md text-on-surface">Domain Output Mix</h2>
@@ -41,7 +41,7 @@ export const DomainOutputMixCard: React.FC<DomainOutputMixCardProps> = ({ domain
         })}
       </div>
 
-      <div className="bg-surface-container-low border border-outline-variant rounded p-3 flex items-center justify-between mt-1">
+      <div className="glass-tint-slate rounded p-3 flex items-center justify-between mt-1">
         <div className="flex items-center gap-2">
           <Zap className="w-4 h-4 text-primary" />
           <span className="text-body-sm text-on-surface-variant">Auto-capture active</span>

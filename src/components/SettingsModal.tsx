@@ -142,19 +142,19 @@ export const SettingsModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#020614]/88 flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#020614]/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="workspace-settings-title"
       onClick={() => setSettingsOpen(false)}
     >
       <div
-        className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto bg-[#0B1533] border-t sm:border border-primary/40 rounded-t-2xl sm:rounded-md p-4 sm:p-gutter-xl shadow-2xl flex flex-col gap-5 sm:my-auto pb-safe"
+        className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto glass-modal border-t sm:border border-primary/40 rounded-t-2xl sm:rounded-2xl p-4 sm:p-gutter-xl flex flex-col gap-5 sm:my-auto pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between border-b border-outline-variant pb-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded bg-primary-container border border-primary/40 flex items-center justify-center text-primary">
+            <div className="w-8 h-8 rounded-lg glass-tint-cyan flex items-center justify-center text-primary">
               <Settings className="w-4 h-4" />
             </div>
             <div>
@@ -170,7 +170,7 @@ export const SettingsModal: React.FC = () => {
             type="button"
             onClick={() => setSettingsOpen(false)}
             aria-label="Close workspace settings"
-            className="w-8 h-8 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -189,7 +189,7 @@ export const SettingsModal: React.FC = () => {
                   type="text"
                   value={lockedProjectTitle}
                   onChange={(e) => setLockedProjectTitle(e.target.value)}
-                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 />
               </label>
               <label className="flex flex-col gap-1 min-w-0">
@@ -197,7 +197,7 @@ export const SettingsModal: React.FC = () => {
                 <select
                   value={primaryFocusCategory}
                   onChange={(e) => setPrimaryFocusCategory(e.target.value as PrimaryFocusCategory)}
-                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 >
                   <option value="Venture">Venture</option>
                   <option value="School">School</option>
@@ -215,7 +215,7 @@ export const SettingsModal: React.FC = () => {
                 value={primaryFocusTime}
                 onChange={(e) => setPrimaryFocusTime(e.target.value)}
                 placeholder="e.g. Today · 14:00–16:00"
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 glass-input rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
             </label>
           </section>
@@ -233,7 +233,7 @@ export const SettingsModal: React.FC = () => {
                   min={0}
                   value={degreeCreditsDone}
                   onChange={(e) => setDegreeCreditsDone(Number(e.target.value))}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none tabular-nums"
+                  className="glass-input rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none tabular-nums"
                 />
               </label>
               <label className="flex flex-col gap-1">
@@ -243,7 +243,7 @@ export const SettingsModal: React.FC = () => {
                   min={1}
                   value={degreeCreditsTotal}
                   onChange={(e) => setDegreeCreditsTotal(Number(e.target.value))}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none tabular-nums"
+                  className="glass-input rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none tabular-nums"
                 />
               </label>
               <label className="flex flex-col gap-1">
@@ -253,7 +253,7 @@ export const SettingsModal: React.FC = () => {
                   min={0}
                   value={daysRemaining}
                   onChange={(e) => setDaysRemaining(Number(e.target.value))}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none tabular-nums"
+                  className="glass-input rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none tabular-nums"
                 />
               </label>
               <label className="flex flex-col gap-1">
@@ -263,7 +263,7 @@ export const SettingsModal: React.FC = () => {
                   min={10}
                   value={dailyStudyFloorMins}
                   onChange={(e) => setDailyStudyFloorMins(Number(e.target.value))}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none tabular-nums"
+                  className="glass-input rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none tabular-nums"
                 />
               </label>
             </div>
@@ -280,7 +280,7 @@ export const SettingsModal: React.FC = () => {
                 type="text"
                 value={avgCycleTime}
                 onChange={(e) => setAvgCycleTime(e.target.value)}
-                className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
+                className="glass-input rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
               />
             </label>
           </section>
@@ -303,7 +303,7 @@ export const SettingsModal: React.FC = () => {
                   min={0}
                   value={gymRunStreakDays}
                   onChange={(e) => setGymRunStreakDays(Number(e.target.value))}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-warning focus:outline-none tabular-nums"
+                  className="glass-input rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-warning focus:outline-none tabular-nums"
                 />
               </label>
               <label className="flex flex-col gap-1">
@@ -313,7 +313,7 @@ export const SettingsModal: React.FC = () => {
                   min={0}
                   value={academicsStreakDays}
                   onChange={(e) => setAcademicsStreakDays(Number(e.target.value))}
-                  className="bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-warning focus:outline-none tabular-nums"
+                  className="glass-input rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-warning focus:outline-none tabular-nums"
                 />
               </label>
             </div>
@@ -339,7 +339,7 @@ export const SettingsModal: React.FC = () => {
                 <select
                   value={agentProvider}
                   onChange={(e) => handleProviderChange(e.target.value as AgentProviderId)}
-                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 >
                   {AGENT_PROVIDERS.map((p) => {
                     const st = providerStatuses.find((s) => s.id === p.id);
@@ -359,7 +359,7 @@ export const SettingsModal: React.FC = () => {
                 <select
                   value={agentModel}
                   onChange={(e) => setAgentModel(e.target.value)}
-                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 >
                   {selectedProviderDef.models.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -371,7 +371,7 @@ export const SettingsModal: React.FC = () => {
             </div>
 
             {/* Server-side Secret Status Info (no browser API key input fields) */}
-            <div className="rounded bg-surface-container-low border border-outline-variant px-3 py-2.5 flex flex-col gap-1.5">
+            <div className="rounded-xl glass-tint-violet px-3 py-2.5 flex flex-col gap-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-body-sm text-on-surface">
                   <KeyRound className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -407,12 +407,12 @@ export const SettingsModal: React.FC = () => {
                       key={p.id}
                       type="button"
                       onClick={() => handleProviderChange(p.id)}
-                      className={`px-2 py-0.5 rounded-sm border font-mono text-[11px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`px-2 py-0.5 rounded-md font-mono text-[11px] transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-primary-container border-primary text-primary'
+                          ? 'glass-btn-cyan text-primary'
                           : st?.configured
-                          ? 'bg-success-container/35 border-success/40 text-on-success-container hover:border-primary/50'
-                          : 'bg-surface-container border-outline-variant text-on-surface-variant hover:text-on-surface'
+                          ? 'glass-btn-emerald'
+                          : 'glass-btn text-on-surface-variant hover:text-on-surface'
                       }`}
                     >
                       {p.name.split(' ')[0]}
@@ -431,7 +431,7 @@ export const SettingsModal: React.FC = () => {
                 value={agentApiBaseUrl}
                 onChange={(e) => setAgentApiBaseUrl(e.target.value)}
                 placeholder="https://your-heimdal-backend.onrender.com"
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="w-full min-w-0 glass-input rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
               />
             </label>
 
@@ -442,7 +442,7 @@ export const SettingsModal: React.FC = () => {
                   type="text"
                   value={agentName}
                   onChange={(e) => setAgentName(e.target.value)}
-                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 />
               </label>
 
@@ -451,7 +451,7 @@ export const SettingsModal: React.FC = () => {
                 <select
                   value={agentDepth}
                   onChange={(e) => setAgentDepth(e.target.value as AgentReasoningDepth)}
-                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 >
                   <option value="fast">Fast</option>
                   <option value="balanced">Balanced</option>
@@ -464,7 +464,7 @@ export const SettingsModal: React.FC = () => {
                 <select
                   value={agentVoice}
                   onChange={(e) => setAgentVoice(e.target.value as AgentVoiceName)}
-                  className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 >
                   {AGENT_VOICE_OPTIONS.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -484,7 +484,7 @@ export const SettingsModal: React.FC = () => {
                 value={agentContext}
                 onChange={(e) => setAgentContext(e.target.value)}
                 placeholder="e.g. Final-year CS student running two freelance retainers and building Heimdal..."
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-y"
+                className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-y"
               />
             </label>
 
@@ -496,7 +496,7 @@ export const SettingsModal: React.FC = () => {
                 rows={2}
                 value={agentInstructions}
                 onChange={(e) => setAgentInstructions(e.target.value)}
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-y"
+                className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-y"
               />
             </label>
           </section>
@@ -509,7 +509,7 @@ export const SettingsModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-warning hover:border-warning/50 font-label text-label-sm transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg glass-btn-amber font-label text-label-sm cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset Workspace</span>
@@ -527,14 +527,14 @@ export const SettingsModal: React.FC = () => {
                     setConfirmReset(false);
                     setSettingsOpen(false);
                   }}
-                  className="px-2.5 py-1 rounded bg-warning text-on-warning font-label text-label-sm cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1 rounded-lg glass-btn-rose font-label text-label-sm cursor-pointer whitespace-nowrap"
                 >
                   Confirm Reset
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1 rounded-lg glass-btn text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
                 >
                   Cancel
                 </button>
@@ -545,13 +545,13 @@ export const SettingsModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSettingsOpen(false)}
-                className="px-4 py-2 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-outline cursor-pointer"
+                className="px-4 py-2 rounded-lg glass-btn text-on-surface font-label text-label-sm cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg glass-btn-primary text-on-primary font-label text-label-lg cursor-pointer whitespace-nowrap"
               >
                 <Check className="w-4 h-4" />
                 <span>Save Settings</span>

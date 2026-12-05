@@ -58,7 +58,7 @@ export const GoogleTasksPanel: React.FC<GoogleTasksPanelProps> = ({
   };
 
   return (
-    <section className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
+    <section className="glass-tint-cyan rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <CheckSquare className="w-5 h-5 text-primary" />
@@ -69,7 +69,7 @@ export const GoogleTasksPanel: React.FC<GoogleTasksPanelProps> = ({
             value={selectedTaskListId}
             onChange={(e) => onSelectTaskList(e.target.value)}
             aria-label="Select Google Task list"
-            className="bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="glass-input rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
           >
             {taskLists.map((list) => (
               <option key={list.id} value={list.id}>
@@ -82,7 +82,7 @@ export const GoogleTasksPanel: React.FC<GoogleTasksPanelProps> = ({
 
       <form
         onSubmit={handleCreateTask}
-        className="bg-surface-container-low border border-primary/35 rounded p-3 flex flex-col gap-2.5"
+        className="glass-panel rounded p-3 flex flex-col gap-2.5"
       >
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <input
@@ -91,14 +91,14 @@ export const GoogleTasksPanel: React.FC<GoogleTasksPanelProps> = ({
             value={taskTitle}
             onChange={(e) => setTaskTitle(e.target.value)}
             placeholder="New Google Task title..."
-            className="w-full min-w-0 sm:col-span-2 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+            className="w-full min-w-0 sm:col-span-2 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
           />
           <input
             type="date"
             value={taskDueDate}
             onChange={(e) => setTaskDueDate(e.target.value)}
             aria-label="Task due date"
-            className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
           />
         </div>
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
@@ -107,12 +107,12 @@ export const GoogleTasksPanel: React.FC<GoogleTasksPanelProps> = ({
             value={taskNotes}
             onChange={(e) => setTaskNotes(e.target.value)}
             placeholder="Optional task notes..."
-            className="w-full sm:flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+            className="w-full sm:flex-1 min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
           />
           <button
             type="submit"
             disabled={mutating}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-on-primary-container disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded glass-btn-primary font-label text-label-sm disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>Add Google Task</span>
@@ -122,7 +122,7 @@ export const GoogleTasksPanel: React.FC<GoogleTasksPanelProps> = ({
 
       <div className="flex flex-col gap-2 max-h-[460px] overflow-y-auto pr-1">
         {tasks.length === 0 ? (
-          <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-5 text-center text-body-sm text-on-surface-variant">
+          <div className="glass-tint-slate border-dashed rounded p-5 text-center text-body-sm text-on-surface-variant">
             No tasks in this Google Task list yet. Create one above.
           </div>
         ) : (
@@ -141,32 +141,32 @@ export const GoogleTasksPanel: React.FC<GoogleTasksPanelProps> = ({
                     });
                     setEditingTaskId(null);
                   }}
-                  className="bg-surface-container-high border border-primary/45 rounded p-3 flex flex-col gap-2"
+                  className="glass-panel rounded p-3 flex flex-col gap-2"
                 >
                   <input
                     type="text"
                     value={editTaskTitle}
                     onChange={(e) => setEditTaskTitle(e.target.value)}
-                    className="bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                    className="glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                   />
                   <input
                     type="text"
                     value={editTaskNotes}
                     onChange={(e) => setEditTaskNotes(e.target.value)}
                     placeholder="Notes..."
-                    className="bg-surface-container border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                    className="glass-input rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                   />
                   <div className="flex items-center justify-end gap-1.5">
                     <button
                       type="button"
                       onClick={() => setEditingTaskId(null)}
-                      className="px-2.5 py-1 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
+                      className="px-2.5 py-1 rounded glass-btn text-on-surface-variant font-label text-label-sm cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="px-3 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+                      className="px-3 py-1 rounded glass-btn-primary font-label text-label-sm cursor-pointer"
                     >
                       Review &amp; Save
                     </button>
@@ -178,7 +178,7 @@ export const GoogleTasksPanel: React.FC<GoogleTasksPanelProps> = ({
             return (
               <div
                 key={task.id}
-                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex items-start justify-between gap-2.5"
+                className="group glass-tint-slate rounded p-3 flex items-start justify-between gap-2.5"
               >
                 <button
                   type="button"

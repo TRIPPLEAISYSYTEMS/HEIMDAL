@@ -58,7 +58,7 @@ export const DomainSnapshotGrid: React.FC = () => {
       className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-gutter-md items-stretch"
     >
       {/* Card 1: School */}
-      <article className="h-full bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-4">
+      <article className="h-full glass-tint-cyan rounded-2xl p-gutter-lg flex flex-col justify-between gap-4">
         <div className="flex flex-col gap-3">
           <header className="flex items-center justify-between gap-2">
             <button
@@ -163,7 +163,7 @@ export const DomainSnapshotGrid: React.FC = () => {
       </article>
 
       {/* Card 2: Ventures */}
-      <article className="h-full bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-4">
+      <article className="h-full glass-tint-emerald rounded-2xl p-gutter-lg flex flex-col justify-between gap-4">
         <div className="flex flex-col gap-3">
           <header className="flex items-center justify-between gap-2">
             <button
@@ -236,7 +236,7 @@ export const DomainSnapshotGrid: React.FC = () => {
       </article>
 
       {/* Card 3: Client Work */}
-      <article className="h-full bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-4">
+      <article className="h-full glass-tint-violet rounded-2xl p-gutter-lg flex flex-col justify-between gap-4">
         <div className="flex flex-col gap-3">
           <header className="flex items-center justify-between gap-2">
             <button
@@ -320,7 +320,7 @@ export const DomainSnapshotGrid: React.FC = () => {
       </article>
 
       {/* Card 4: Personal Wellness */}
-      <article className="h-full bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-4">
+      <article className="h-full glass-tint-amber rounded-2xl p-gutter-lg flex flex-col justify-between gap-4">
         <div className="flex flex-col gap-3">
           <header className="flex items-center justify-between gap-2">
             <button

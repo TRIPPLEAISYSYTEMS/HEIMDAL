@@ -77,13 +77,13 @@ export const VenturesMetricsView: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="px-3 py-1.5 rounded bg-surface-container border border-outline-variant font-mono text-mono-sm text-on-surface whitespace-nowrap">
+          <span className="glass-panel px-3 py-1.5 rounded font-mono text-mono-sm text-on-surface whitespace-nowrap">
             {state.ventures.length} {state.ventures.length === 1 ? 'Venture' : 'Ventures'}
           </span>
           <button
             type="button"
             onClick={() => setShowAddVenture((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-success text-on-success font-label text-label-lg hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
+            className="glass-btn-emerald inline-flex items-center gap-1.5 px-4 py-2 rounded font-label text-label-lg cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>Add Venture</span>
@@ -97,7 +97,7 @@ export const VenturesMetricsView: React.FC = () => {
 
       {/* 4-Column Ventures KPI Strip (Days Active replaces Shipping Velocity; Active Product Users removed) */}
       <section className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-gutter-md">
-        <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-2">
+        <article className="glass-tint-emerald rounded-md p-4 sm:p-gutter-lg flex flex-col gap-2">
           <span className="font-label text-label-sm text-on-surface-variant uppercase">
             Active Ventures
           </span>
@@ -109,7 +109,7 @@ export const VenturesMetricsView: React.FC = () => {
           </div>
         </article>
 
-        <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-2">
+        <article className="glass-tint-cyan rounded-md p-4 sm:p-gutter-lg flex flex-col gap-2">
           <span className="font-label text-label-sm text-on-surface-variant uppercase">
             Days Venture Active
           </span>
@@ -123,7 +123,7 @@ export const VenturesMetricsView: React.FC = () => {
           </div>
         </article>
 
-        <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-2">
+        <article className="glass-panel rounded-md p-4 sm:p-gutter-lg flex flex-col gap-2">
           <span className="font-label text-label-sm text-on-surface-variant uppercase">
             Checklist Tasks Done
           </span>
@@ -135,7 +135,7 @@ export const VenturesMetricsView: React.FC = () => {
           </div>
         </article>
 
-        <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-2">
+        <article className="glass-tint-violet rounded-md p-4 sm:p-gutter-lg flex flex-col gap-2">
           <span className="font-label text-label-sm text-on-surface-variant uppercase">
             Milestones Logged
           </span>
@@ -151,7 +151,7 @@ export const VenturesMetricsView: React.FC = () => {
       {/* Ventures Grid */}
       <section aria-label="Active Business Ventures">
         {state.ventures.length === 0 ? (
-          <div className="bg-surface-container border border-dashed border-outline-variant rounded-md p-8 text-center flex flex-col items-center gap-3">
+          <div className="glass-tint-slate border-dashed rounded-md p-8 text-center flex flex-col items-center gap-3">
             <div className="w-10 h-10 rounded-md bg-success-container border border-success/40 flex items-center justify-center text-success">
               <Rocket className="w-5 h-5" />
             </div>
@@ -164,7 +164,7 @@ export const VenturesMetricsView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAddVenture(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-success text-on-success font-label text-label-lg cursor-pointer"
+              className="glass-btn-emerald inline-flex items-center gap-1.5 px-4 py-2 rounded font-label text-label-lg cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add First Venture</span>
@@ -199,7 +199,7 @@ export const VenturesMetricsView: React.FC = () => {
       </section>
 
       {/* Milestone / Releases Log */}
-      <section className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
+      <section className="glass-panel rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="font-headline text-headline-md text-on-surface">
@@ -210,7 +210,7 @@ export const VenturesMetricsView: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowAddRelease((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-primary/50 hover:text-primary transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="glass-btn-cyan inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             Log Milestone
@@ -220,19 +220,19 @@ export const VenturesMetricsView: React.FC = () => {
         {showAddRelease && (
           <form
             onSubmit={handleReleaseSubmit}
-            className="bg-surface-container-low border border-primary/30 rounded p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5"
+            className="glass-tint-emerald rounded p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5"
           >
             <input
               type="text"
               value={releaseTitle}
               onChange={(e) => setReleaseTitle(e.target.value)}
               placeholder="Milestone or shipment title..."
-              className="w-full min-w-0 sm:col-span-2 lg:col-span-5 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 sm:col-span-2 lg:col-span-5 rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
             />
             <select
               value={releaseVenture || (state.ventures[0]?.name ?? 'General Venture')}
               onChange={(e) => setReleaseVenture(e.target.value)}
-              className="w-full min-w-0 lg:col-span-3 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 lg:col-span-3 rounded px-3 py-1.5 text-body-sm text-on-surface"
             >
               {state.ventures.length === 0 ? (
                 <option value="General Venture">General Venture</option>
@@ -249,11 +249,11 @@ export const VenturesMetricsView: React.FC = () => {
               value={releaseImpact}
               onChange={(e) => setReleaseImpact(e.target.value)}
               placeholder="Outcome / impact..."
-              className="w-full min-w-0 lg:col-span-2 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 lg:col-span-2 rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
             />
             <button
               type="submit"
-              className="lg:col-span-2 w-full px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+              className="glass-btn-primary lg:col-span-2 w-full px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Save Milestone
             </button>
@@ -283,7 +283,7 @@ export const VenturesMetricsView: React.FC = () => {
                   const isEditingRel = editingReleaseId === rel.id;
                   if (isEditingRel) {
                     return (
-                      <tr key={rel.id} className="bg-surface-container-low/80">
+                      <tr key={rel.id} className="bg-surface-container-low/60">
                         <td className="py-2 pr-2">
                           <input
                             type="text"
@@ -291,7 +291,7 @@ export const VenturesMetricsView: React.FC = () => {
                             onChange={(e) =>
                               setEditReleaseForm((f) => ({ ...f, release: e.target.value }))
                             }
-                            className="w-full bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                            className="glass-input w-full rounded px-2 py-1 text-body-sm text-on-surface"
                           />
                         </td>
                         <td className="py-2 pr-2">
@@ -301,7 +301,7 @@ export const VenturesMetricsView: React.FC = () => {
                             onChange={(e) =>
                               setEditReleaseForm((f) => ({ ...f, venture: e.target.value }))
                             }
-                            className="w-full bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                            className="glass-input w-full rounded px-2 py-1 text-body-sm text-on-surface"
                           />
                         </td>
                         <td className="py-2 pr-2">
@@ -311,7 +311,7 @@ export const VenturesMetricsView: React.FC = () => {
                             onChange={(e) =>
                               setEditReleaseForm((f) => ({ ...f, impact: e.target.value }))
                             }
-                            className="w-full bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                            className="glass-input w-full rounded px-2 py-1 font-mono text-body-sm text-on-surface"
                           />
                         </td>
                         <td className="py-2 pr-2">
@@ -321,19 +321,19 @@ export const VenturesMetricsView: React.FC = () => {
                             onChange={(e) =>
                               setEditReleaseForm((f) => ({ ...f, date: e.target.value }))
                             }
-                            className="w-24 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                            className="glass-input w-24 rounded px-2 py-1 font-mono text-body-sm text-on-surface"
                           />
                         </td>
                         <td className="py-2 text-right">
                           <div className="inline-flex items-center gap-1">
                             <button
-                              type="button"
+                              type="submit"
                               onClick={() => {
                                 updateRelease(rel.id, editReleaseForm);
                                 setEditingReleaseId(null);
                               }}
                               aria-label="Save release edit"
-                              className="p-1 rounded bg-primary text-on-primary cursor-pointer"
+                              className="glass-btn-primary p-1 rounded cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                             </button>
@@ -341,7 +341,7 @@ export const VenturesMetricsView: React.FC = () => {
                               type="button"
                               onClick={() => setEditingReleaseId(null)}
                               aria-label="Cancel release edit"
-                              className="p-1 rounded bg-surface-container border border-outline-variant text-on-surface-variant cursor-pointer"
+                              className="glass-btn p-1 rounded cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>

@@ -91,7 +91,7 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
   };
 
   return (
-    <section className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
+    <section className="glass-tint-violet rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Calendar className="w-5 h-5 text-success" />
@@ -99,14 +99,14 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
             Google Calendar Reminders &amp; Alarms
           </h2>
         </div>
-        <div className="inline-flex items-center rounded bg-surface-container-low border border-outline-variant p-0.5 shrink-0">
+        <div className="inline-flex items-center rounded glass-input p-0.5 shrink-0 gap-1">
           <button
             type="button"
             onClick={() => setEventMode('reminder')}
             className={`px-2.5 py-1 rounded-sm font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0 ${
               eventMode === 'reminder'
-                ? 'bg-primary-container text-primary'
-                : 'text-on-surface-variant'
+                ? 'glass-btn-cyan'
+                : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
             Event Reminder
@@ -119,8 +119,8 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
             }}
             className={`px-2.5 py-1 rounded-sm font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0 ${
               eventMode === 'alarm'
-                ? 'bg-warning-container text-warning'
-                : 'text-on-surface-variant'
+                ? 'glass-btn-amber'
+                : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
             Alarm Alert
@@ -130,7 +130,7 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
 
       <form
         onSubmit={handleScheduleCalendar}
-        className="bg-surface-container-low border border-success/35 rounded p-3 flex flex-col gap-3"
+        className="glass-panel rounded p-3 flex flex-col gap-3"
       >
         <input
           type="text"
@@ -142,7 +142,7 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
               ? 'Alarm event title (e.g. Deep Work Block Alarm)...'
               : 'Calendar event / reminder title...'
           }
-          className="bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-success focus:outline-none"
+          className="glass-input rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-success focus:outline-none"
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-2">
@@ -152,7 +152,7 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
             value={eventDate}
             onChange={(e) => setEventDate(e.target.value)}
             aria-label="Event date"
-            className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
+            className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
           />
           <input
             type="time"
@@ -160,14 +160,14 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
             value={eventTime}
             onChange={(e) => setEventTime(e.target.value)}
             aria-label="Event time"
-            className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
+            className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
           />
           <select
             value={eventMode === 'alarm' ? 15 : eventDurationMins}
             disabled={eventMode === 'alarm'}
             onChange={(e) => setEventDurationMins(Number(e.target.value))}
             aria-label="Event duration"
-            className="w-full min-w-0 sm:col-span-2 2xl:col-span-1 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none disabled:opacity-60"
+            className="w-full min-w-0 sm:col-span-2 2xl:col-span-1 glass-input rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none disabled:opacity-60"
           >
             <option value={15}>15 min</option>
             <option value={30}>30 min</option>
@@ -191,10 +191,10 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
                   onClick={() =>
                     setSelectedLeadMins((prev) => toggleLeadMinuteValue(prev, opt.minutes))
                   }
-                  className={`px-2 py-1 rounded-sm border font-mono text-mono-sm cursor-pointer transition-colors ${
+                  className={`px-2 py-1 rounded-sm font-mono text-mono-sm cursor-pointer ${
                     active
-                      ? 'bg-primary-container border-primary/50 text-primary'
-                      : 'bg-surface-container border-outline-variant text-on-surface-variant hover:text-on-surface'
+                      ? 'glass-btn-cyan'
+                      : 'glass-btn text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
                   {opt.label}
@@ -231,12 +231,12 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
             value={eventDescription}
             onChange={(e) => setEventDescription(e.target.value)}
             placeholder="Optional reminder notes..."
-            className="w-full sm:flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-success focus:outline-none"
+            className="w-full sm:flex-1 min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-success focus:outline-none"
           />
           <button
             type="submit"
             disabled={mutating}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded bg-success text-on-success font-label text-label-sm hover:bg-success/90 disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded glass-btn-emerald font-label text-label-sm disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Bell className="w-3.5 h-3.5 shrink-0" />
             <span>{eventMode === 'alarm' ? 'Set Calendar Alarm' : 'Add Event Reminder'}</span>
@@ -246,7 +246,7 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
 
       <div className="flex flex-col gap-2 max-h-[460px] overflow-y-auto pr-1">
         {events.length === 0 ? (
-          <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-5 text-center text-body-sm text-on-surface-variant">
+          <div className="glass-tint-slate border-dashed rounded p-5 text-center text-body-sm text-on-surface-variant">
             No upcoming events on your primary Google Calendar. Schedule one above.
           </div>
         ) : (
@@ -258,7 +258,7 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
             return (
               <div
                 key={ev.id}
-                className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
+                className="glass-tint-slate rounded p-3 flex flex-col gap-2"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -334,7 +334,7 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
                 </div>
 
                 {isEditingReminders && (
-                  <div className="bg-surface-container border border-primary/40 rounded p-2.5 flex flex-col gap-2 mt-1">
+                  <div className="glass-panel rounded p-2.5 flex flex-col gap-2 mt-1">
                     <span className="font-label text-label-sm text-primary uppercase">
                       Select New Reminders
                     </span>
@@ -348,10 +348,10 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
                             onClick={() =>
                               setEditEventMins((prev) => toggleLeadMinuteValue(prev, opt.minutes))
                             }
-                            className={`px-2 py-1 rounded-sm border font-mono text-mono-sm cursor-pointer ${
+                            className={`px-2 py-1 rounded-sm font-mono text-mono-sm cursor-pointer ${
                               active
-                                ? 'bg-primary-container border-primary/50 text-primary'
-                                : 'bg-surface-container-low border-outline-variant text-on-surface-variant'
+                                ? 'glass-btn-cyan'
+                                : 'glass-btn text-on-surface-variant'
                             }`}
                           >
                             {opt.label}
@@ -372,7 +372,7 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => setEditingEventId(null)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-low border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn text-on-surface-variant font-label text-label-sm cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                         <span>Cancel</span>
@@ -386,7 +386,7 @@ export const GoogleCalendarPanel: React.FC<GoogleCalendarPanelProps> = ({
                           );
                           setEditingEventId(null);
                         }}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded glass-btn-primary font-label text-label-sm cursor-pointer"
                       >
                         <Check className="w-3 h-3" />
                         <span>Review &amp; Save</span>

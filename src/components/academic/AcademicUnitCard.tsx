@@ -44,8 +44,19 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
   const bonusPct = unit.assignments.length > 0 && completedCount === unit.assignments.length ? 3 : 0;
   const displayPct = Math.min(100, unit.gradePct + bonusPct);
 
+  const cardTintClass =
+    unit.tone === 'success'
+      ? 'glass-tint-emerald'
+      : unit.tone === 'warning'
+      ? 'glass-tint-amber'
+      : 'glass-tint-cyan';
+
   return (
-    <article className="h-full bg-surface-container border border-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-4">
+    <article
+      className={`h-full ${cardTintClass} ${
+        isFocused ? 'focus-card-glow' : ''
+      } rounded-md p-gutter-lg flex flex-col justify-between gap-4`}
+    >
       {isEditing ? (
         <form
           onSubmit={(e) => {
@@ -72,14 +83,14 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
               value={editForm.code ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, code: e.target.value }))}
               placeholder="Code"
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1 font-mono text-body-sm text-on-surface"
             />
             <select
               value={editForm.tone ?? 'primary'}
               onChange={(e) =>
                 setEditForm((f) => ({ ...f, tone: e.target.value as AcademicUnit['tone'] }))
               }
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2 py-1 text-body-sm text-on-surface"
             >
               <option value="primary">Primary</option>
               <option value="warning">Warning</option>
@@ -91,7 +102,7 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
             value={editForm.title ?? ''}
             onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
             placeholder="Unit title"
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="glass-input w-full min-w-0 rounded px-2.5 py-1 text-body-sm text-on-surface"
           />
           <div className="grid grid-cols-2 gap-2">
             <input
@@ -101,14 +112,14 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
               value={editForm.gradePct ?? 85}
               onChange={(e) => setEditForm((f) => ({ ...f, gradePct: Number(e.target.value) }))}
               placeholder="Grade %"
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1 font-mono text-body-sm text-on-surface"
             />
             <input
               type="text"
               value={editForm.gradeLetter ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, gradeLetter: e.target.value }))}
               placeholder="Letter"
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1 font-mono text-body-sm text-on-surface"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -117,27 +128,27 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
               value={editForm.nextMilestone ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, nextMilestone: e.target.value }))}
               placeholder="Next milestone"
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1 text-body-sm text-on-surface"
             />
             <input
               type="text"
               value={editForm.dueLabel ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, dueLabel: e.target.value }))}
               placeholder="Due label"
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1 font-mono text-body-sm text-on-surface"
             />
           </div>
           <div className="flex items-center gap-2 pt-1">
             <button
               type="submit"
-              className="flex-1 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+              className="glass-btn-primary flex-1 py-1.5 rounded font-label text-label-sm cursor-pointer"
             >
               Save
             </button>
             <button
               type="button"
               onClick={() => setIsEditing(false)}
-              className="px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
+              className="glass-btn px-3 py-1.5 rounded font-label text-label-sm cursor-pointer"
             >
               Cancel
             </button>
@@ -159,10 +170,8 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
                   <button
                     type="button"
                     onClick={() => onPromoteToFocus(unit)}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-label text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
-                      isFocused
-                        ? 'bg-primary text-on-primary'
-                        : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-label text-[11px] cursor-pointer whitespace-nowrap ${
+                      isFocused ? 'glass-btn-primary' : 'glass-btn'
                     }`}
                   >
                     <Focus className="w-3 h-3 shrink-0" />
@@ -198,7 +207,7 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
               </div>
             </header>
             <h3 className="font-title text-title-sm text-on-surface">{unit.title}</h3>
-            <div className="bg-surface-container-low border border-outline-variant rounded p-2.5 flex items-center justify-between gap-2">
+            <div className="glass-tint-slate rounded p-2.5 flex items-center justify-between gap-2">
               <span className="text-body-sm text-on-surface-variant truncate">
                 {unit.nextMilestone}
               </span>
@@ -261,12 +270,12 @@ export const AcademicUnitCard: React.FC<AcademicUnitCardProps> = ({
                 value={newAssignment}
                 onChange={(e) => setNewAssignment(e.target.value)}
                 placeholder="+ Add deliverable..."
-                className="flex-1 min-w-0 bg-surface-container-low border border-outline-variant rounded px-2 py-1 text-[12px] text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                className="glass-input flex-1 min-w-0 rounded px-2 py-1 text-[12px] text-on-surface placeholder:text-on-surface-variant"
               />
               {newAssignment.trim() && (
                 <button
                   type="submit"
-                  className="px-2 py-1 rounded bg-primary text-on-primary font-label text-[11px] cursor-pointer"
+                  className="glass-btn-cyan px-2 py-1 rounded font-label text-[11px] cursor-pointer"
                 >
                   Add
                 </button>

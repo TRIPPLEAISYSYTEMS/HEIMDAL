@@ -80,7 +80,7 @@ const WorkspaceShell: React.FC = () => {
               {user && !emailVerified && (
                 <div
                   role="status"
-                  className="bg-warning-container/60 border-b border-warning/40 px-4 lg:px-gutter-xl py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-body-sm text-on-warning-container"
+                  className="glass-tint-amber border-b border-warning/40 px-4 lg:px-gutter-xl py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-body-sm text-on-warning-container"
                 >
                   <div className="min-w-0">
                     <span>
@@ -97,7 +97,7 @@ const WorkspaceShell: React.FC = () => {
                       type="button"
                       disabled={authLoading}
                       onClick={resendVerificationEmail}
-                      className="min-h-[34px] px-3 rounded bg-surface-container border border-outline-variant hover:border-primary/50 text-on-surface font-label text-label-sm cursor-pointer"
+                      className="min-h-[34px] px-3 rounded-lg glass-btn text-on-surface font-label text-label-sm cursor-pointer"
                     >
                       Resend Email
                     </button>
@@ -105,7 +105,7 @@ const WorkspaceShell: React.FC = () => {
                       type="button"
                       disabled={authLoading}
                       onClick={refreshVerificationStatus}
-                      className="min-h-[34px] px-3 rounded bg-primary text-on-primary hover:bg-on-primary-container font-label text-label-sm cursor-pointer"
+                      className="min-h-[34px] px-3 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm cursor-pointer"
                     >
                       I&apos;ve Verified
                     </button>
@@ -116,7 +116,7 @@ const WorkspaceShell: React.FC = () => {
               {ringingAlarms.length > 0 && (
                 <div
                   role="alert"
-                  className="bg-warning-container/85 border-b border-warning px-4 lg:px-gutter-xl py-2.5 flex flex-col gap-2 text-on-warning-container"
+                  className="glass-tint-amber border-b border-warning/60 px-4 lg:px-gutter-xl py-2.5 flex flex-col gap-2 text-on-warning-container"
                 >
                   {ringingAlarms.map((alarm) => (
                     <div
@@ -136,14 +136,14 @@ const WorkspaceShell: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => snoozeAlarm(alarm.id, 5)}
-                          className="min-h-[32px] px-3 rounded bg-surface-container border border-outline-variant hover:border-primary/50 text-on-surface font-label text-label-sm cursor-pointer"
+                          className="min-h-[32px] px-3 rounded-lg glass-btn-amber font-label text-label-sm cursor-pointer"
                         >
                           Snooze 5m
                         </button>
                         <button
                           type="button"
                           onClick={() => dismissAlarm(alarm.id)}
-                          className="min-h-[32px] px-3 rounded bg-primary text-on-primary hover:bg-on-primary-container font-label text-label-sm cursor-pointer"
+                          className="min-h-[32px] px-3 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm cursor-pointer"
                         >
                           Dismiss
                         </button>
@@ -193,7 +193,7 @@ const WorkspaceShell: React.FC = () => {
       {/* Password Recovery Modal */}
       {passwordRecovery && (
         <div
-          className="fixed inset-0 z-50 bg-[#020614]/88 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#020614]/55 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="recovery-modal-title"
@@ -207,7 +207,7 @@ const WorkspaceShell: React.FC = () => {
                 pushToast('Password updated successfully.', 'success');
               }
             }}
-            className="w-full max-w-md bg-[#0B1533] border border-primary/45 rounded-xl p-6 shadow-2xl flex flex-col gap-4"
+            className="w-full max-w-md glass-modal rounded-2xl p-6 flex flex-col gap-4"
           >
             <div>
               <h2 id="recovery-modal-title" className="font-headline text-headline-md text-on-surface">
@@ -220,7 +220,7 @@ const WorkspaceShell: React.FC = () => {
             {authError && (
               <div
                 role="alert"
-                className="bg-warning-container/60 border border-warning/40 rounded px-3 py-2 text-body-sm text-on-warning-container"
+                className="glass-tint-amber rounded-lg px-3 py-2 text-body-sm text-on-warning-container"
               >
                 {authError}
               </div>
@@ -233,21 +233,21 @@ const WorkspaceShell: React.FC = () => {
               value={newRecoveryPassword}
               onChange={(e) => setNewRecoveryPassword(e.target.value)}
               placeholder="New password (at least 6 characters)"
-              className="w-full min-h-[44px] bg-surface-container border border-outline-variant rounded-lg px-3 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="w-full min-h-[44px] glass-input rounded-lg px-3 text-body-sm text-on-surface focus:border-primary focus:outline-none"
             />
             <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={authLoading}
                 onClick={dismissPasswordRecovery}
-                className="min-h-[40px] px-4 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface font-label text-label-sm cursor-pointer"
+                className="min-h-[40px] px-4 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface font-label text-label-sm cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={authLoading}
-                className="min-h-[40px] px-4 rounded-lg bg-primary text-on-primary hover:bg-on-primary-container font-label text-label-lg cursor-pointer"
+                className="min-h-[40px] px-4 rounded-lg glass-btn-primary text-on-primary font-label text-label-lg cursor-pointer"
               >
                 {authLoading ? 'Updating...' : 'Save Password'}
               </button>
@@ -265,14 +265,14 @@ const WorkspaceShell: React.FC = () => {
           {toasts.map((t) => {
             const borderCls =
               t.tone === 'success'
-                ? 'border-success/60 text-on-success-container bg-[#032B1D]'
+                ? 'glass-tint-emerald text-on-success-container'
                 : t.tone === 'warning'
-                ? 'border-warning/60 text-on-warning-container bg-[#341F00]'
-                : 'border-primary/60 text-on-primary-container bg-[#0C1938]';
+                ? 'glass-tint-amber text-on-warning-container'
+                : 'glass-tint-cyan text-on-primary-container';
             return (
               <div
                 key={t.id}
-                className={`px-3.5 py-2.5 rounded border shadow-lg text-body-sm font-label ${borderCls}`}
+                className={`px-3.5 py-2.5 rounded-xl text-body-sm font-label ${borderCls}`}
               >
                 {t.message}
               </div>

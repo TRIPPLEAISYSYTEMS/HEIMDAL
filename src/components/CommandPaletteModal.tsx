@@ -341,18 +341,18 @@ export const CommandPaletteModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#020614]/82 flex items-start justify-center pt-[10dvh] p-4"
+      className="fixed inset-0 z-50 bg-[#020614]/55 backdrop-blur-sm flex items-start justify-center pt-[10dvh] p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Global Command Palette and Quick Capture"
       onClick={() => setCommandPaletteOpen(false)}
     >
       <div
-        className="w-full max-w-2xl bg-[#0B1533] border border-primary/50 rounded-md shadow-[0_0_48px_rgba(0,229,255,0.18)] overflow-hidden flex flex-col"
+        className="w-full max-w-2xl glass-modal rounded-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Mode Tabs + Shortcut Badge */}
-        <div className="bg-surface-container-low border-b border-outline-variant px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="glass-chrome border-b border-outline-variant px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1 p-0.5 rounded bg-surface-container border border-outline-variant overflow-x-auto no-scrollbar max-w-full">
             <button
               type="button"
@@ -388,7 +388,7 @@ export const CommandPaletteModal: React.FC = () => {
               type="button"
               onClick={() => setCommandPaletteOpen(false)}
               aria-label="Close command palette"
-              className="w-7 h-7 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -506,10 +506,10 @@ export const CommandPaletteModal: React.FC = () => {
                     key={target.id}
                     type="button"
                     onClick={() => setCaptureTarget(target.id)}
-                    className={`px-2.5 py-1.5 rounded-sm border font-label text-label-sm cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1.5 rounded-lg font-label text-label-sm cursor-pointer transition-all ${
                       captureTarget === target.id
-                        ? 'bg-primary text-on-primary border-primary'
-                        : 'bg-surface-container-low border-outline-variant text-on-surface-variant hover:text-on-surface'
+                        ? 'glass-btn-primary text-on-primary'
+                        : 'glass-btn text-on-surface-variant hover:text-on-surface'
                     }`}
                   >
                     {target.label}
@@ -603,7 +603,7 @@ export const CommandPaletteModal: React.FC = () => {
 
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg glass-btn-primary text-on-primary font-label text-label-lg cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Route &amp; Save</span>
                 <ArrowRight className="w-4 h-4" />

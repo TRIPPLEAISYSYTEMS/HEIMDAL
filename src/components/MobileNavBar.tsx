@@ -119,14 +119,14 @@ export const MobileNavBar: React.FC = () => {
       {/* Slide-Up Domain & Controls Bottom Sheet */}
       {moreOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-[#020510]/80 flex flex-col justify-end"
+          className="lg:hidden fixed inset-0 z-50 bg-[#020510]/55 backdrop-blur-sm flex flex-col justify-end"
           role="dialog"
           aria-modal="true"
           aria-label="More workspace domains and controls"
           onClick={() => setMoreOpen(false)}
         >
           <div
-            className="bg-[#09132E] border-t border-primary/35 rounded-t-2xl p-4 pb-safe flex flex-col gap-3.5 max-h-[82dvh] overflow-y-auto"
+            className="glass-modal border-t border-primary/40 rounded-t-2xl p-4 pb-safe flex flex-col gap-3.5 max-h-[82dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 bg-outline/50 rounded-full mx-auto" aria-hidden="true" />
@@ -139,14 +139,14 @@ export const MobileNavBar: React.FC = () => {
                 type="button"
                 onClick={() => setMoreOpen(false)}
                 aria-label="Close workspace menu"
-                className="min-w-[44px] min-h-[44px] rounded-lg bg-surface-container-high border border-outline-variant text-on-surface-variant inline-flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-lg glass-btn text-on-surface-variant inline-flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Focus Lock Row */}
-            <div className="bg-surface-container border border-primary/35 rounded-lg p-3 flex items-center justify-between gap-3">
+            <div className="glass-tint-cyan rounded-lg p-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Lock className="w-4 h-4 text-primary shrink-0" />
                 <div className="min-w-0">
@@ -188,10 +188,10 @@ export const MobileNavBar: React.FC = () => {
                     key={dom.id}
                     type="button"
                     onClick={() => handleSelectRoute(dom.id)}
-                    className={`min-h-[52px] px-3.5 py-2.5 rounded-lg border flex items-center justify-between gap-3 text-left cursor-pointer transition-colors ${
+                    className={`min-h-[52px] px-3.5 py-2.5 rounded-lg flex items-center justify-between gap-3 text-left cursor-pointer ${
                       active
-                        ? 'bg-primary-container border-primary/40 text-on-primary-container'
-                        : 'bg-surface-container border-outline-variant text-on-surface hover:border-primary/35'
+                        ? 'glass-btn-cyan text-on-primary-container'
+                        : 'glass-btn text-on-surface'
                     }`}
                   >
                     <span className="flex items-center gap-3 min-w-0">
@@ -214,7 +214,7 @@ export const MobileNavBar: React.FC = () => {
                   setMoreOpen(false);
                   setCommandPaletteOpen(true);
                 }}
-                className="min-h-[46px] px-3 rounded-lg bg-primary-container border border-primary/40 text-primary font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[46px] px-3 rounded-xl glass-btn-cyan font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Command className="w-4 h-4" />
                 <span>Quick Capture</span>
@@ -225,7 +225,7 @@ export const MobileNavBar: React.FC = () => {
                   setMoreOpen(false);
                   setWeeklyReviewOpen(true);
                 }}
-                className="min-h-[46px] px-3 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[46px] px-3 rounded-xl glass-btn text-on-surface font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <CalendarRange className="w-4 h-4 text-primary" />
                 <span>Weekly Review</span>
@@ -236,7 +236,7 @@ export const MobileNavBar: React.FC = () => {
                   setMoreOpen(false);
                   setTunnelVisionOpen(true);
                 }}
-                className="min-h-[46px] px-3 rounded-lg bg-primary text-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[46px] px-3 rounded-xl glass-btn-primary text-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Focus className="w-4 h-4" />
                 <span>Tunnel Vision</span>
@@ -247,7 +247,7 @@ export const MobileNavBar: React.FC = () => {
                   setMoreOpen(false);
                   setSettingsOpen(true);
                 }}
-                className="min-h-[46px] px-3 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[46px] px-3 rounded-xl glass-btn-violet font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
                 <span>Settings</span>
@@ -260,7 +260,7 @@ export const MobileNavBar: React.FC = () => {
 
             {/* Google Account Row */}
             {user ? (
-              <div className="bg-surface-container border border-outline-variant rounded-lg p-3 flex items-center justify-between gap-3">
+              <div className="glass-panel rounded-lg p-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {safeAvatarUrl ? (
                     <img
@@ -290,7 +290,7 @@ export const MobileNavBar: React.FC = () => {
                     setMoreOpen(false);
                     await signOutUser();
                   }}
-                  className="min-h-[40px] px-3 rounded-md bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-warning font-label text-label-sm inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-md glass-btn-amber text-on-surface-variant hover:text-warning font-label text-label-sm inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign out</span>
@@ -304,7 +304,7 @@ export const MobileNavBar: React.FC = () => {
                   setMoreOpen(false);
                   exitGuestMode();
                 }}
-                className="min-h-[46px] w-full px-4 rounded-lg bg-primary text-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2.5 cursor-pointer"
+                className="min-h-[46px] w-full px-4 rounded-lg glass-btn-primary font-label text-label-lg inline-flex items-center justify-center gap-2.5 cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
                 <span>Sign in / Create Account</span>
@@ -317,7 +317,7 @@ export const MobileNavBar: React.FC = () => {
       {/* Fixed Bottom Navigation Tab Bar (< 1024px) */}
       <nav
         aria-label="Mobile Domain Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#071026]/95 border-t border-outline-variant pb-safe"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-chrome border-t border-outline-variant pb-safe"
       >
         <div className="grid grid-cols-5 items-center h-14">
           {primaryTabs.map((tab) => {

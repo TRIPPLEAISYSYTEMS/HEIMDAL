@@ -52,12 +52,12 @@ export const AuthGate: React.FC = () => {
 
   return (
     <div className="relative z-10 min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md bg-[#09132E]/95 border border-primary/35 rounded-xl p-6 sm:p-8 shadow-[0_0_50px_rgba(0,229,255,0.12)] flex flex-col gap-5">
+      <div className="w-full max-w-md glass-panel glass-tint-cyan rounded-2xl p-6 sm:p-8 flex flex-col gap-5">
         <div className="flex items-center gap-3">
           <img
             src={`${import.meta.env.BASE_URL}assets/aistudio/image_c2112653.png`}
             alt="Brand logo"
-            className="w-12 h-12 rounded-lg object-cover border border-primary/45 shadow-[0_0_18px_rgba(0,229,255,0.22)] shrink-0"
+            className="w-12 h-12 rounded-xl object-cover border border-primary/50 shadow-[0_0_20px_rgba(0,229,255,0.28)] shrink-0"
           />
           <div>
             <h1 className="font-headline text-headline-lg text-on-surface tracking-tight">
@@ -72,9 +72,9 @@ export const AuthGate: React.FC = () => {
         {emailConfirmedPrompt ? (
           <div
             role="status"
-            className="bg-success-container/60 border border-success/50 rounded-lg p-4 flex items-start gap-3"
+            className="glass-tint-emerald rounded-xl p-4 flex items-start gap-3"
           >
-            <div className="w-9 h-9 rounded-full bg-success/20 border border-success/45 flex items-center justify-center text-success shrink-0 mt-0.5">
+            <div className="w-9 h-9 rounded-full bg-success/25 border border-success/50 flex items-center justify-center text-success shrink-0 mt-0.5">
               <CheckCircle2 className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -90,16 +90,16 @@ export const AuthGate: React.FC = () => {
           <div
             role="tablist"
             aria-label="Authentication mode"
-            className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-surface-container-low border border-outline-variant"
+            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl glass-input"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeMode === 'signin'}
               onClick={() => handleModeChange('signin')}
-              className={`min-h-[38px] rounded-md font-label text-label-sm transition-colors cursor-pointer ${
+              className={`min-h-[38px] rounded-lg font-label text-label-sm transition-all cursor-pointer ${
                 activeMode === 'signin'
-                  ? 'bg-primary-container text-primary border border-primary/35'
+                  ? 'glass-btn-cyan text-primary'
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
@@ -110,9 +110,9 @@ export const AuthGate: React.FC = () => {
               role="tab"
               aria-selected={activeMode === 'signup'}
               onClick={() => handleModeChange('signup')}
-              className={`min-h-[38px] rounded-md font-label text-label-sm transition-colors cursor-pointer ${
+              className={`min-h-[38px] rounded-lg font-label text-label-sm transition-all cursor-pointer ${
                 activeMode === 'signup'
-                  ? 'bg-primary-container text-primary border border-primary/35'
+                  ? 'glass-btn-cyan text-primary'
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
@@ -169,7 +169,7 @@ export const AuthGate: React.FC = () => {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Alex Mercer"
-                  className="w-full min-h-[44px] bg-surface-container border border-outline-variant rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                  className="w-full min-h-[44px] glass-input rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
                 />
               </div>
             </div>
@@ -193,7 +193,7 @@ export const AuthGate: React.FC = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full min-h-[44px] bg-surface-container border border-outline-variant rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                className="w-full min-h-[44px] glass-input rounded-lg pl-9 pr-3 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
               />
             </div>
           </div>
@@ -231,7 +231,7 @@ export const AuthGate: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={activeMode === 'signup' ? 'At least 6 characters' : 'Enter password'}
-                className="w-full min-h-[44px] bg-surface-container border border-outline-variant rounded-lg pl-9 pr-10 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                className="w-full min-h-[44px] glass-input rounded-lg pl-9 pr-10 text-body-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
               />
               <button
                 type="button"
@@ -247,7 +247,7 @@ export const AuthGate: React.FC = () => {
           <button
             type="submit"
             disabled={!authReady || authLoading}
-            className="min-h-[46px] w-full mt-1 rounded-lg bg-primary text-on-primary hover:bg-on-primary-container disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="min-h-[46px] w-full mt-1 rounded-xl glass-btn-primary text-on-primary disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>
@@ -276,7 +276,7 @@ export const AuthGate: React.FC = () => {
             type="button"
             disabled={!authReady || authLoading}
             onClick={signInWithGoogle}
-            className="min-h-[46px] w-full rounded-lg bg-white text-[#0B1220] hover:bg-white/90 disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-3 transition-colors cursor-pointer shadow-md"
+            className="min-h-[46px] w-full rounded-xl bg-white/88 backdrop-blur-md border border-white/80 shadow-[0_6px_20px_-4px_rgba(255,255,255,0.28),inset_0_1.5px_0_rgba(255,255,255,0.95)] text-[#0B1220] hover:bg-white/95 disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-3 transition-all cursor-pointer"
           >
             {authLoading || !authReady ? (
               <Loader2 className="w-5 h-5 animate-spin text-[#0B1220]" />
@@ -307,7 +307,7 @@ export const AuthGate: React.FC = () => {
             type="button"
             disabled={authLoading}
             onClick={enterGuestMode}
-            className="min-h-[44px] w-full rounded-lg bg-surface-container border border-outline-variant hover:border-primary/40 text-on-surface-variant hover:text-on-surface font-label text-label-sm px-4 py-2 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[44px] w-full rounded-xl glass-btn text-on-surface-variant hover:text-on-surface font-label text-label-sm px-4 py-2 inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <span>Continue offline (syncs when signed in online)</span>
             <ArrowRight className="w-3.5 h-3.5" />

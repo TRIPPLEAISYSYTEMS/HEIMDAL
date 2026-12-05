@@ -103,7 +103,7 @@ export const ContextDrawer: React.FC = () => {
 
   if (!selectedTask) {
     return (
-      <aside className="w-full xl:w-[320px] shrink-0 bg-surface-container-low border-t xl:border-t-0 xl:border-l border-outline-variant p-4 sm:p-gutter-lg flex flex-col justify-center items-center text-center gap-2 min-h-[220px]">
+      <aside className="w-full xl:w-[320px] shrink-0 glass-chrome border-t xl:border-t-0 xl:border-l border-outline-variant p-4 sm:p-gutter-lg flex flex-col justify-center items-center text-center gap-2 min-h-[220px]">
         <span className="font-label text-label-sm text-primary uppercase tracking-wider">
           Task Context
         </span>
@@ -192,7 +192,7 @@ export const ContextDrawer: React.FC = () => {
   };
 
   return (
-    <aside className="w-full xl:w-[320px] shrink-0 bg-surface-container-low border-t xl:border-t-0 xl:border-l border-outline-variant p-4 sm:p-gutter-lg flex flex-col gap-5">
+    <aside className="w-full xl:w-[320px] shrink-0 glass-chrome border-t xl:border-t-0 xl:border-l border-outline-variant p-4 sm:p-gutter-lg flex flex-col gap-5">
       <div className="border-b border-outline-variant pb-3">
         {editingTask ? (
           <form onSubmit={handleSaveTaskEdit} className="flex flex-col gap-2">
@@ -204,7 +204,7 @@ export const ContextDrawer: React.FC = () => {
               value={editTitle}
               onChange={(e) => setEditTitle(e.target.value)}
               placeholder="Task title..."
-              className="bg-surface-container border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input rounded-lg px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
             />
             <div className="flex items-center gap-2">
               <input
@@ -212,12 +212,12 @@ export const ContextDrawer: React.FC = () => {
                 value={editDuration}
                 onChange={(e) => setEditDuration(e.target.value)}
                 placeholder="Duration (e.g. 45m)"
-                className="flex-1 bg-surface-container border border-outline-variant rounded px-2.5 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                className="flex-1 glass-input rounded-lg px-2.5 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
               />
               <button
                 type="submit"
                 aria-label="Save task edit"
-                className="inline-flex items-center justify-center w-7 h-7 rounded bg-primary text-on-primary cursor-pointer"
+                className="inline-flex items-center justify-center w-7 h-7 rounded-lg glass-btn-primary text-on-primary cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
               </button>
@@ -225,7 +225,7 @@ export const ContextDrawer: React.FC = () => {
                 type="button"
                 onClick={() => setEditingTask(false)}
                 aria-label="Cancel task edit"
-                className="inline-flex items-center justify-center w-7 h-7 rounded bg-surface-container border border-outline-variant text-on-surface-variant cursor-pointer"
+                className="inline-flex items-center justify-center w-7 h-7 rounded-lg glass-btn text-on-surface-variant cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -250,7 +250,7 @@ export const ContextDrawer: React.FC = () => {
               }}
               aria-label="Edit selected task"
               title="Edit task title & duration"
-              className="inline-flex items-center justify-center w-7 h-7 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/40 shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-lg glass-btn text-on-surface-variant hover:text-primary shrink-0 cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
             </button>
@@ -299,12 +299,12 @@ export const ContextDrawer: React.FC = () => {
             value={newSubtask}
             onChange={(e) => setNewSubtask(e.target.value)}
             placeholder="Add subtask..."
-            className="flex-1 bg-surface-container border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+            className="flex-1 glass-input rounded-lg px-2.5 py-1 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
           />
           <button
             type="submit"
             aria-label="Add subtask"
-            className="inline-flex items-center justify-center w-7 h-7 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/40 cursor-pointer"
+            className="inline-flex items-center justify-center w-7 h-7 rounded-lg glass-btn text-on-surface-variant hover:text-primary cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
@@ -354,7 +354,7 @@ export const ContextDrawer: React.FC = () => {
           </div>
 
           {needsGoogleAuth ? (
-            <div className="bg-surface-container border border-outline-variant rounded p-2.5 flex flex-col gap-2">
+            <div className="glass-panel glass-tint-cyan rounded-xl p-2.5 flex flex-col gap-2">
               <p className="text-[12px] text-on-surface-variant">
                 Connect Google via Supabase Auth to push this task or sync Calendar reminders. You can also set an instant in-app alarm.
               </p>
@@ -375,7 +375,7 @@ export const ContextDrawer: React.FC = () => {
                   const targetIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
                   addPlatformAlarm(selectedTask.title, targetIso, false);
                 }}
-                className="w-full min-h-[34px] px-2.5 py-1.5 rounded bg-warning-container/70 border border-warning/40 text-on-warning-container hover:border-warning font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full min-h-[34px] px-2.5 py-1.5 rounded-lg glass-btn-amber font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <AlarmClock className="w-3.5 h-3.5" />
                 <span>Quick +15m Alarm</span>
@@ -395,7 +395,7 @@ export const ContextDrawer: React.FC = () => {
                         : `Heimdal ${selectedTask.tag} task (${selectedTask.duration})`,
                     });
                   }}
-                  className="min-h-[34px] px-2.5 py-1.5 rounded bg-surface-container border border-outline-variant hover:border-primary/50 text-on-surface font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="min-h-[34px] px-2.5 py-1.5 rounded-lg glass-btn-cyan font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <CheckSquare className="w-3.5 h-3.5 text-primary shrink-0" />
                   <span className="truncate">Google Task</span>
@@ -403,10 +403,10 @@ export const ContextDrawer: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowQuickScheduler((prev) => !prev)}
-                  className={`min-h-[34px] px-2.5 py-1.5 rounded border font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`min-h-[34px] px-2.5 py-1.5 rounded-lg font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     showQuickScheduler
-                      ? 'bg-primary-container border-primary/50 text-primary'
-                      : 'bg-surface-container border-outline-variant hover:border-success/50 text-on-surface'
+                      ? 'glass-btn-emerald'
+                      : 'glass-btn'
                   }`}
                 >
                   <CalendarClock className="w-3.5 h-3.5 text-success shrink-0" />
@@ -692,7 +692,7 @@ export const ContextDrawer: React.FC = () => {
           value={selectedTask.scratchpad}
           onChange={(e) => updateScratchpad(selectedTask.id, e.target.value)}
           placeholder="Jot down edge cases or blocker notes..."
-          className="w-full flex-1 bg-surface-container border border-outline-variant rounded p-3 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none resize-none"
+          className="w-full flex-1 glass-input rounded-xl p-3 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none resize-none"
         />
       </div>
 

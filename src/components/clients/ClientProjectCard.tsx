@@ -82,9 +82,16 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
   const deliverables = project.deliverables ?? [];
   const tasks = project.tasks ?? [];
 
+  const cardTintClass =
+    project.stage === 'Delivered'
+      ? 'glass-tint-emerald'
+      : project.stage === 'Review'
+      ? 'glass-tint-amber'
+      : 'glass-tint-violet';
+
   if (isEditing) {
     return (
-      <article className="bg-surface-container border border-primary/45 rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
+      <article className="glass-panel rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -125,14 +132,14 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
               value={editForm.title ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
               placeholder="Client project title..."
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             />
             <input
               type="text"
               value={editForm.client ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, client: e.target.value }))}
               placeholder="Client name..."
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             />
           </div>
 
@@ -141,7 +148,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
             value={editForm.description ?? ''}
             onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
             placeholder="Project description, scope summary, and client goals..."
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-none"
+            className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface resize-none"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
@@ -152,7 +159,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
                 value={editForm.deadline ?? ''}
                 onChange={(e) => setEditForm((f) => ({ ...f, deadline: e.target.value }))}
                 aria-label="Edit project deadline"
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1 min-w-0">
@@ -164,7 +171,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
                 onChange={(e) =>
                   setEditForm((f) => ({ ...f, effortHours: Math.max(1, Number(e.target.value) || 1) }))
                 }
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1 min-w-0">
@@ -174,7 +181,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
                 onChange={(e) =>
                   setEditForm((f) => ({ ...f, effort: e.target.value as EffortTier }))
                 }
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               >
                 {EFFORT_TIERS.map((tier) => (
                   <option key={tier} value={tier}>
@@ -190,7 +197,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
                 onChange={(e) =>
                   setEditForm((f) => ({ ...f, stage: e.target.value as PipelineStage }))
                 }
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               >
                 <option value="Discovery">Discovery</option>
                 <option value="In Progress">In Progress</option>
@@ -206,7 +213,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
               value={editForm.statusLabel ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, statusLabel: e.target.value }))}
               placeholder="Status note (e.g. Awaiting sign-off)"
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             />
             <label className="flex items-center gap-2 text-body-sm text-on-surface-variant cursor-pointer">
               <input
@@ -223,13 +230,13 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
             <button
               type="button"
               onClick={() => setIsEditing(false)}
-              className="px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
+              className="glass-btn px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-3.5 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+              className="glass-btn-primary px-3.5 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Save Changes
             </button>
@@ -241,8 +248,8 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
 
   return (
     <article
-      className={`bg-surface-container rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4 border ${
-        isFocused ? 'border-primary/50 focus-card-glow' : 'border-outline-variant'
+      className={`${cardTintClass} rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4 ${
+        isFocused ? 'focus-card-glow' : ''
       }`}
     >
       {/* Header: Effort / Urgency / Stage / Deadline + Title + Actions */}
@@ -296,10 +303,8 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
               <button
                 type="button"
                 onClick={() => onPromoteToFocus(project)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
-                  isFocused
-                    ? 'bg-primary text-on-primary'
-                    : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-label text-label-sm cursor-pointer whitespace-nowrap ${
+                  isFocused ? 'glass-btn-primary' : 'glass-btn'
                 }`}
               >
                 <Focus className="w-3.5 h-3.5 shrink-0" />
@@ -308,7 +313,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
               <button
                 type="button"
                 onClick={() => onAdvanceStage(project.id)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:border-primary/50 font-mono text-[11px] cursor-pointer whitespace-nowrap"
+                className="glass-btn-cyan inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-mono text-[11px] cursor-pointer whitespace-nowrap"
               >
                 <span>Advance</span>
                 <ArrowRight className="w-3 h-3 shrink-0" />
@@ -340,7 +345,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
       </header>
 
       {/* Project Description */}
-      <div className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-1">
+      <div className="glass-tint-slate rounded p-3 flex flex-col gap-1">
         <span className="inline-flex items-center gap-1.5 font-label text-[11px] text-primary uppercase tracking-wider">
           <FileText className="w-3.5 h-3.5 shrink-0" />
           <span>Project Description</span>
@@ -383,7 +388,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
           <button
             type="button"
             onClick={() => setShowAddDeliverable((prev) => !prev)}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container-high border border-outline-variant text-[11px] font-label text-primary hover:border-primary/50 cursor-pointer whitespace-nowrap shrink-0"
+            className="glass-btn-cyan inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-label cursor-pointer whitespace-nowrap shrink-0"
           >
             {showAddDeliverable ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
             <span>{showAddDeliverable ? 'Cancel' : 'Add Deliverable'}</span>
@@ -406,7 +411,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
               setDelivDueDate('');
               setShowAddDeliverable(false);
             }}
-            className="bg-surface-container-low border border-primary/40 rounded p-2.5 flex flex-col gap-2"
+            className="glass-panel rounded p-2.5 flex flex-col gap-2"
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
@@ -415,14 +420,14 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
                 value={delivTitle}
                 onChange={(e) => setDelivTitle(e.target.value)}
                 placeholder="Deliverable name (e.g. Figma Prototype v1)..."
-                className="w-full min-w-0 sm:col-span-2 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 sm:col-span-2 rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
               />
               <input
                 type="date"
                 value={delivDueDate}
                 onChange={(e) => setDelivDueDate(e.target.value)}
                 aria-label="Deliverable due date"
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -431,11 +436,11 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
                 value={delivDesc}
                 onChange={(e) => setDelivDesc(e.target.value)}
                 placeholder="Deliverable description / acceptance criteria..."
-                className="flex-1 min-w-[160px] bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                className="glass-input flex-1 min-w-[160px] rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
               />
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                className="glass-btn-primary px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
               >
                 Save Deliverable
               </button>
@@ -452,7 +457,7 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
             {deliverables.map((deliv) => (
               <div
                 key={deliv.id}
-                className="group bg-surface-container-low border border-outline-variant rounded px-2.5 py-2 flex items-start justify-between gap-2"
+                className="group glass-tint-slate rounded px-2.5 py-2 flex items-start justify-between gap-2"
               >
                 <label className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-0">
                   <input
@@ -582,11 +587,11 @@ export const ClientProjectCard: React.FC<ClientProjectCardProps> = ({
             value={newTaskTitle}
             onChange={(e) => setNewTaskTitle(e.target.value)}
             placeholder={`+ Add task for ${project.title}...`}
-            className="flex-1 min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+            className="glass-input flex-1 min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
           />
           <button
             type="submit"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+            className="glass-btn-cyan inline-flex items-center gap-1 px-2.5 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add</span>

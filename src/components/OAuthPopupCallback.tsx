@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, AlertTriangle } from 'lucide-react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { clearCalendarOAuthPending, supabaseCalendar } from '../lib/supabase';
 import {
+  completeCalendarOAuthFromUrl,
   formatSupabaseGoogleError,
   OAUTH_CHANNEL_NAME,
   OAUTH_MESSAGE_TYPE,
@@ -38,14 +38,19 @@ export const OAuthPopupCallback: React.FC = () => {
     let active = true;
     let settled = false;
 
-    const completeSuccess = (session: Session) => {
+    const completeSuccess = (payload: {
+      providerToken: string | null;
+      sbAccessToken?: string | null;
+      sbRefreshToken?: string | null;
+    }) => {
       if (settled || !active) return;
       settled = true;
+      clearCalendarOAuthPending();
       postResultToOpener({
         type: OAUTH_MESSAGE_TYPE,
-        providerToken: session.provider_token ?? null,
-        sbAccessToken: session.access_token,
-        sbRefreshToken: session.refresh_token,
+        providerToken: payload.providerToken ?? null,
+        sbAccessToken: payload.sbAccessToken ?? null,
+        sbRefreshToken: payload.sbRefreshToken ?? null,
       });
       setStatus('done');
       setMessage('Google account connected. Returning to Heimdal...');
@@ -57,6 +62,7 @@ export const OAuthPopupCallback: React.FC = () => {
     const completeError = (errText: string) => {
       if (settled || !active) return;
       settled = true;
+      clearCalendarOAuthPending();
       postResultToOpener({
         type: OAUTH_MESSAGE_TYPE,
         error: errText,
@@ -68,71 +74,84 @@ export const OAuthPopupCallback: React.FC = () => {
       }, 1500);
     };
 
-    const search = new URLSearchParams(window.location.search);
-    const hashRaw = window.location.hash.startsWith('#')
-      ? window.location.hash.slice(1)
-      : window.location.hash;
-    const hash = new URLSearchParams(hashRaw);
-
-    const errCode = search.get('error_code') ?? hash.get('error_code') ?? search.get('error') ?? hash.get('error');
-    const errDesc = search.get('error_description') ?? hash.get('error_description');
-
-    if (errCode || errDesc) {
-      completeError(formatSupabaseGoogleError({ message: `${errCode ?? ''} ${errDesc ?? ''}` }));
-      return () => {
-        active = false;
-      };
-    }
-
-    if (!supabase) {
+    if (!supabaseCalendar) {
       completeError('Supabase is not configured in this preview environment.');
       return () => {
         active = false;
       };
     }
 
-    const client = supabase;
+    const client = supabaseCalendar;
 
-    const { data: subData } = client.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        completeSuccess(session);
-      }
-    });
-
-    void client.auth
-      .getSession()
-      .then(({ data, error }) => {
+    const runCallback = async () => {
+      try {
+        const result = await completeCalendarOAuthFromUrl();
         if (!active || settled) return;
-        if (error) {
-          completeError(formatSupabaseGoogleError(error));
+
+        if (result.handled) {
+          if (!result.providerToken) {
+            completeError(
+              'Google sign-in completed, but Supabase did not return a Calendar/Tasks access token. Ensure Google Calendar & Tasks APIs are enabled and try again.'
+            );
+            return;
+          }
+          completeSuccess({
+            providerToken: result.providerToken,
+            sbAccessToken: result.session?.access_token ?? null,
+            sbRefreshToken: result.session?.refresh_token ?? null,
+          });
           return;
         }
-        if (data.session?.user) {
-          completeSuccess(data.session);
-        }
-      })
-      .catch((err) => {
-        if (active && !settled) {
-          completeError(formatSupabaseGoogleError(err));
+      } catch (err) {
+        if (!active || settled) return;
+        completeError(formatSupabaseGoogleError(err));
+        return;
+      }
+
+      // Fallback only if callback landed without URL params yet
+      const { data: subData } = client.auth.onAuthStateChange((event, session) => {
+        if (event === 'SIGNED_IN' && session?.user) {
+          completeSuccess({
+            providerToken: session.provider_token ?? null,
+            sbAccessToken: session.access_token,
+            sbRefreshToken: session.refresh_token,
+          });
         }
       });
 
-    const timeoutId = window.setTimeout(() => {
-      if (!settled && active) {
-        completeError('Google sign-in timed out while waiting for Supabase confirmation.');
-      }
-    }, 12000);
+      const timeoutId = window.setTimeout(() => {
+        subData.subscription.unsubscribe();
+        if (!settled && active) {
+          completeError('Google sign-in timed out while waiting for Supabase confirmation.');
+        }
+      }, 12000);
+
+      return () => {
+        window.clearTimeout(timeoutId);
+        subData.subscription.unsubscribe();
+      };
+    };
+
+    let cleanupInner: (() => void) | undefined;
+    void runCallback().then((cleanupFn) => {
+      if (cleanupFn) cleanupInner = cleanupFn;
+    });
 
     return () => {
       active = false;
-      window.clearTimeout(timeoutId);
-      subData.subscription.unsubscribe();
+      cleanupInner?.();
     };
   }, []);
 
   return (
-    <div className="min-h-screen w-full bg-[#030716] text-on-surface flex items-center justify-center p-6">
-      <div className="w-full max-w-sm bg-[#09132E] border border-primary/40 rounded-xl p-6 text-center flex flex-col items-center gap-3 shadow-2xl">
+    <div
+      className="min-h-screen w-full text-on-surface flex items-center justify-center p-6"
+      style={{
+        background:
+          'radial-gradient(ellipse at 25% 20%, #0D2052 0%, #050D24 55%, #030716 100%)',
+      }}
+    >
+      <div className="w-full max-w-sm glass-panel glass-tint-cyan rounded-2xl p-6 text-center flex flex-col items-center gap-3">
         {status === 'working' && <Loader2 className="w-8 h-8 text-primary animate-spin" />}
         {status === 'done' && <CheckCircle2 className="w-8 h-8 text-success" />}
         {status === 'error' && <AlertTriangle className="w-8 h-8 text-warning" />}
@@ -148,7 +167,7 @@ export const OAuthPopupCallback: React.FC = () => {
           <button
             type="button"
             onClick={() => window.close()}
-            className="mt-1 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+            className="mt-1 px-4 py-2 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm cursor-pointer"
           >
             Close Window
           </button>

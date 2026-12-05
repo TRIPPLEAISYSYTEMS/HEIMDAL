@@ -347,7 +347,7 @@ export function computeDomainStats(workHistory: WorkHistoryEntry[]): DomainStat[
 export function rarityStyles(rarity: AchievementBadge['rarity'], unlocked: boolean) {
   if (!unlocked) {
     return {
-      card: 'bg-surface-container-low border-outline-variant opacity-80 hover:opacity-100',
+      card: 'glass-tint-slate opacity-85 hover:opacity-100',
       badgeBg: 'bg-surface-container-highest text-on-surface-variant border-outline-variant',
       iconBox: 'bg-surface-container border-outline-variant text-on-surface-variant',
       bar: 'bg-outline',
@@ -356,7 +356,7 @@ export function rarityStyles(rarity: AchievementBadge['rarity'], unlocked: boole
   }
   if (rarity === 'Legendary') {
     return {
-      card: 'bg-surface-container border-warning/50 shadow-[0_0_28px_rgba(245,158,11,0.12)] hover:border-warning',
+      card: 'glass-tint-amber shadow-[0_0_28px_rgba(245,158,11,0.12)]',
       badgeBg: 'bg-warning-container/80 text-on-warning-container border-warning/40',
       iconBox: 'bg-warning-container border-warning/50 text-warning shadow-[0_0_16px_rgba(245,158,11,0.28)]',
       bar: 'bg-warning',
@@ -365,7 +365,7 @@ export function rarityStyles(rarity: AchievementBadge['rarity'], unlocked: boole
   }
   if (rarity === 'Epic') {
     return {
-      card: 'bg-surface-container border-primary/45 shadow-[0_0_24px_rgba(0,229,255,0.10)] hover:border-primary',
+      card: 'glass-tint-cyan shadow-[0_0_24px_rgba(0,229,255,0.10)]',
       badgeBg: 'bg-primary-container/80 text-on-primary-container border-primary/40',
       iconBox: 'bg-primary-container border-primary/50 text-primary shadow-[0_0_16px_rgba(0,229,255,0.28)]',
       bar: 'bg-primary',
@@ -373,7 +373,7 @@ export function rarityStyles(rarity: AchievementBadge['rarity'], unlocked: boole
     };
   }
   return {
-    card: 'bg-surface-container border-success/45 shadow-[0_0_24px_rgba(16,185,129,0.10)] hover:border-success',
+    card: 'glass-tint-emerald shadow-[0_0_24px_rgba(16,185,129,0.10)]',
     badgeBg: 'bg-success-container/80 text-on-success-container border-success/40',
     iconBox: 'bg-success-container border-success/50 text-success shadow-[0_0_16px_rgba(16,185,129,0.25)]',
     bar: 'bg-success',

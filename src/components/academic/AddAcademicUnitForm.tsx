@@ -37,35 +37,35 @@ export const AddAcademicUnitForm: React.FC<AddAcademicUnitFormProps> = ({ onAdd,
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-surface-container border border-primary/40 rounded-md p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5"
+      className="glass-panel rounded-md p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5"
     >
       <input
         type="text"
         value={unitCode}
         onChange={(e) => setUnitCode(e.target.value)}
         placeholder="Code (e.g. CS-450)"
-        className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+        className="glass-input w-full min-w-0 lg:col-span-2 rounded px-3 py-1.5 font-mono text-body-sm text-on-surface"
       />
       <input
         type="text"
         value={unitTitle}
         onChange={(e) => setUnitTitle(e.target.value)}
         placeholder="Course title..."
-        className="w-full min-w-0 lg:col-span-4 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+        className="glass-input w-full min-w-0 lg:col-span-4 rounded px-3 py-1.5 text-body-sm text-on-surface"
       />
       <input
         type="text"
         value={unitMilestone}
         onChange={(e) => setUnitMilestone(e.target.value)}
         placeholder="Next milestone..."
-        className="w-full min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+        className="glass-input w-full min-w-0 lg:col-span-3 rounded px-3 py-1.5 text-body-sm text-on-surface"
       />
       <input
         type="text"
         value={unitDue}
         onChange={(e) => setUnitDue(e.target.value)}
         placeholder="Due label"
-        className="w-full min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+        className="glass-input w-full min-w-0 lg:col-span-3 rounded px-3 py-1.5 font-mono text-body-sm text-on-surface"
       />
       <input
         type="number"
@@ -74,19 +74,19 @@ export const AddAcademicUnitForm: React.FC<AddAcademicUnitFormProps> = ({ onAdd,
         value={unitGradePct}
         onChange={(e) => setUnitGradePct(e.target.value)}
         placeholder="%"
-        className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+        className="glass-input w-full min-w-0 lg:col-span-2 rounded px-3 py-1.5 font-mono text-body-sm text-on-surface"
       />
       <input
         type="text"
         value={unitGradeLetter}
         onChange={(e) => setUnitGradeLetter(e.target.value)}
         placeholder="Grade"
-        className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+        className="glass-input w-full min-w-0 lg:col-span-2 rounded px-3 py-1.5 font-mono text-body-sm text-on-surface"
       />
       <select
         value={unitTone}
         onChange={(e) => setUnitTone(e.target.value as AcademicUnit['tone'])}
-        className="w-full min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+        className="glass-input w-full min-w-0 lg:col-span-3 rounded px-3 py-1.5 text-body-sm text-on-surface"
       >
         <option value="primary">Primary</option>
         <option value="warning">Warning</option>
@@ -96,13 +96,13 @@ export const AddAcademicUnitForm: React.FC<AddAcademicUnitFormProps> = ({ onAdd,
         <button
           type="button"
           onClick={onDone}
-          className="px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
+          className="glass-btn px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
         >
           Cancel
         </button>
         <button
           type="submit"
-          className="px-4 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+          className="glass-btn-primary px-4 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
         >
           Add Unit
         </button>

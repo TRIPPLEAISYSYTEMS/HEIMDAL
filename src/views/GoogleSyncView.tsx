@@ -65,7 +65,7 @@ export const GoogleSyncView: React.FC = () => {
               loading={googleLoading}
             />
           ) : (
-            <div className="flex flex-wrap items-center gap-2 bg-surface-container border border-outline-variant rounded-lg px-3 py-1.5">
+            <div className="flex flex-wrap items-center gap-2 glass-panel rounded-lg px-3 py-1.5">
               {safePhoto ? (
                 <img
                   src={safePhoto}
@@ -89,14 +89,14 @@ export const GoogleSyncView: React.FC = () => {
                 onClick={() => void refreshWorkspaceData()}
                 title="Refresh Google Tasks & Calendar"
                 aria-label="Refresh Google Tasks and Calendar"
-                className="p-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-primary cursor-pointer"
+                className="p-1.5 rounded glass-btn-cyan cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${googleLoading ? 'animate-spin' : ''}`} />
               </button>
               <button
                 type="button"
                 onClick={() => void disconnectGoogleWorkspace()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-warning font-label text-label-sm cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn-amber font-label text-label-sm cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Disconnect</span>
@@ -109,7 +109,7 @@ export const GoogleSyncView: React.FC = () => {
       {googleError && (
         <div
           role="alert"
-          className="bg-warning-container/60 border border-warning/40 rounded-md px-4 py-3 text-body-sm text-on-warning-container flex flex-wrap items-center justify-between gap-2"
+          className="glass-tint-amber rounded-md px-4 py-3 text-body-sm text-on-warning-container flex flex-wrap items-center justify-between gap-2"
         >
           <span>{googleError}</span>
           {needsGoogleAuth && (
@@ -135,8 +135,8 @@ export const GoogleSyncView: React.FC = () => {
       />
 
       {needsGoogleAuth ? (
-        <section className="bg-surface-container border border-primary/35 rounded-md p-6 sm:p-8 flex flex-col items-center text-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-primary-container border border-primary/40 flex items-center justify-center text-primary">
+        <section className="glass-tint-cyan rounded-md p-6 sm:p-8 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-xl glass-btn-cyan flex items-center justify-center">
             <Calendar className="w-6 h-6" />
           </div>
           <div className="max-w-lg flex flex-col gap-1.5">

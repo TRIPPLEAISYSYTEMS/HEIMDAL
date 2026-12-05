@@ -175,7 +175,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
   return (
     <section
       aria-label="CATs, Reports, and Assignments"
-      className="bg-surface-container border border-outline-variant rounded-md p-gutter-md flex flex-col gap-3"
+      className="glass-tint-violet rounded-md p-gutter-md flex flex-col gap-3"
     >
       {/* Compact bar — keeps tracker out of the way until opened or adding */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -194,7 +194,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
           <button
             type="button"
             onClick={() => setListExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-sm hover:border-primary/40 hover:text-primary transition-colors cursor-pointer whitespace-nowrap"
+            className="glass-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
           >
             <span>
               {listExpanded
@@ -215,7 +215,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+              className="glass-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>Add</span>
@@ -225,7 +225,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-1.5 w-48 rounded-md bg-surface-container-high border border-outline-variant shadow-lg py-1 z-30"
+                className="glass-modal absolute right-0 mt-1.5 w-48 rounded-md py-1 z-30"
               >
                 {(['cat', 'report', 'assignment'] as AcademicDeliverableType[]).map((type) => (
                   <button
@@ -233,7 +233,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                     type="button"
                     role="menuitem"
                     onClick={() => startAddingType(type)}
-                    className="w-full px-3 py-2 text-left flex items-center gap-2 text-body-sm text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+                    className="w-full px-3 py-2 text-left flex items-center gap-2 text-body-sm text-on-surface hover:bg-primary/15 transition-colors cursor-pointer"
                   >
                     {renderTypeIcon(type)}
                     <span>{DELIVERABLE_META[type].menuLabel}</span>
@@ -249,7 +249,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
       {addingType && (
         <form
           onSubmit={handleAddSubmit}
-          className="bg-surface-container-low border border-primary/40 rounded-md p-3.5 flex flex-col gap-3"
+          className="glass-panel rounded-md p-3.5 flex flex-col gap-3"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -275,12 +275,12 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
               onChange={(e) => setTitle(e.target.value)}
               placeholder={DELIVERABLE_META[addingType].placeholder}
               autoFocus
-              className="w-full min-w-0 md:col-span-5 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 md:col-span-5 rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
             />
             <select
               value={unitCode}
               onChange={(e) => setUnitCode(e.target.value)}
-              className="w-full min-w-0 md:col-span-3 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 md:col-span-3 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             >
               {unitOptions.map((code) => (
                 <option key={code} value={code}>
@@ -293,7 +293,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
               aria-label="Due date"
-              className="w-full min-w-0 md:col-span-4 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 md:col-span-4 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
             />
           </div>
 
@@ -303,19 +303,19 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Optional scope, chapters covered, or submission link..."
-              className="flex-1 min-w-[200px] bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="glass-input flex-1 min-w-[200px] rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
             />
             <button
               type="button"
               onClick={() => setAddingType(null)}
-              className="px-3 py-1.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm hover:text-on-surface cursor-pointer"
+              className="glass-btn px-3 py-1.5 rounded font-label text-label-sm cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!title.trim()}
-              className="px-3.5 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm disabled:opacity-40 cursor-pointer"
+              className="glass-btn-primary px-3.5 py-1.5 rounded font-label text-label-sm disabled:opacity-40 cursor-pointer"
             >
               Save {DELIVERABLE_META[addingType].label}
             </button>
@@ -325,7 +325,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
 
       {/* Collapsible Tracked List */}
       {listExpanded && (
-        <div className="flex flex-col gap-2.5 pt-2 border-t border-outline-variant/60">
+        <div className="flex flex-col gap-2.5 pt-2 border-t border-outline-variant/40">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
@@ -340,10 +340,8 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setFilterType(tab.id)}
-                  className={`px-2.5 py-1 rounded-sm font-label text-label-sm border transition-colors cursor-pointer ${
-                    filterType === tab.id
-                      ? 'bg-primary-container border-primary/40 text-on-primary-container'
-                      : 'bg-surface-container-low border-outline-variant text-on-surface-variant hover:text-on-surface'
+                  className={`px-2.5 py-1 rounded-sm font-label text-label-sm cursor-pointer ${
+                    filterType === tab.id ? 'glass-btn-cyan' : 'glass-btn'
                   }`}
                 >
                   {tab.label}
@@ -353,7 +351,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
           </div>
 
           {filteredDeliverables.length === 0 ? (
-            <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
+            <div className="glass-tint-slate border-dashed rounded p-4 text-center">
               <span className="text-body-sm text-on-surface-variant">
                 Nothing logged here yet. Use the &ldquo;Add&rdquo; dropdown menu above to add a CAT,
                 report, or assignment.
@@ -378,7 +376,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                         });
                         setEditingId(null);
                       }}
-                      className="bg-surface-container-low border border-primary/40 rounded p-2.5 flex flex-col gap-2"
+                      className="glass-panel rounded p-2.5 flex flex-col gap-2"
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                         <select
@@ -386,7 +384,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                           onChange={(e) =>
                             setEditType(e.target.value as AcademicDeliverableType)
                           }
-                          className="w-full min-w-0 sm:col-span-2 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                          className="glass-input w-full min-w-0 sm:col-span-2 rounded px-2 py-1 text-body-sm text-on-surface"
                         >
                           <option value="cat">CAT</option>
                           <option value="report">Report</option>
@@ -396,12 +394,12 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                           type="text"
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value)}
-                          className="w-full min-w-0 sm:col-span-5 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                          className="glass-input w-full min-w-0 sm:col-span-5 rounded px-2 py-1 text-body-sm text-on-surface"
                         />
                         <select
                           value={editUnitCode}
                           onChange={(e) => setEditUnitCode(e.target.value)}
-                          className="w-full min-w-0 sm:col-span-2 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                          className="glass-input w-full min-w-0 sm:col-span-2 rounded px-2 py-1 text-body-sm text-on-surface"
                         >
                           {unitOptions.map((code) => (
                             <option key={code} value={code}>
@@ -414,7 +412,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                           value={editDueDate}
                           onChange={(e) => setEditDueDate(e.target.value)}
                           placeholder="Due date"
-                          className="w-full min-w-0 sm:col-span-3 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                          className="glass-input w-full min-w-0 sm:col-span-3 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                         />
                       </div>
                       <div className="flex items-center gap-2">
@@ -423,12 +421,12 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                           value={editNotes}
                           onChange={(e) => setEditNotes(e.target.value)}
                           placeholder="Notes"
-                          className="flex-1 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                          className="glass-input flex-1 rounded px-2 py-1 text-body-sm text-on-surface"
                         />
                         <button
                           type="submit"
                           aria-label="Save deliverable edit"
-                          className="w-7 h-7 rounded bg-primary text-on-primary inline-flex items-center justify-center cursor-pointer"
+                          className="glass-btn-primary w-7 h-7 rounded inline-flex items-center justify-center cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                         </button>
@@ -436,7 +434,7 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                           type="button"
                           onClick={() => setEditingId(null)}
                           aria-label="Cancel deliverable edit"
-                          className="w-7 h-7 rounded bg-surface-container border border-outline-variant text-on-surface-variant inline-flex items-center justify-center cursor-pointer"
+                          className="glass-btn w-7 h-7 rounded inline-flex items-center justify-center cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -449,10 +447,8 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className={`group border rounded p-2.5 flex flex-wrap items-center justify-between gap-2 transition-colors ${
-                      item.completed
-                        ? 'bg-success-container/20 border-success/40'
-                        : 'bg-surface-container-low border-outline-variant'
+                    className={`group rounded p-2.5 flex flex-wrap items-center justify-between gap-2 transition-colors ${
+                      item.completed ? 'glass-tint-emerald' : 'glass-tint-slate'
                     }`}
                   >
                     <button
@@ -512,10 +508,8 @@ export const DeliverablesTracker: React.FC<DeliverablesTrackerProps> = ({
                         <button
                           type="button"
                           onClick={() => onPromoteDeliverable(item)}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-label text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
-                            focusedEntityId === item.id
-                              ? 'bg-primary text-on-primary'
-                              : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-label text-[11px] cursor-pointer whitespace-nowrap ${
+                            focusedEntityId === item.id ? 'glass-btn-primary' : 'glass-btn'
                           }`}
                         >
                           <Focus className="w-3 h-3 shrink-0" />

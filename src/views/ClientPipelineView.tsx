@@ -69,31 +69,31 @@ export const ClientPipelineView: React.FC = () => {
   const stages: {
     key: PipelineStage;
     labelClass: string;
-    borderClass: string;
+    tintClass: string;
     countClass: string;
   }[] = [
     {
       key: 'Discovery',
       labelClass: 'text-on-surface-variant',
-      borderClass: 'border-outline-variant',
+      tintClass: 'glass-tint-slate',
       countClass: 'text-on-surface',
     },
     {
       key: 'In Progress',
       labelClass: 'text-primary',
-      borderClass: 'border-primary/40',
+      tintClass: 'glass-tint-cyan',
       countClass: 'text-primary',
     },
     {
       key: 'Review',
       labelClass: 'text-warning',
-      borderClass: 'border-outline-variant',
+      tintClass: 'glass-tint-amber',
       countClass: 'text-warning',
     },
     {
       key: 'Delivered',
       labelClass: 'text-success',
-      borderClass: 'border-outline-variant',
+      tintClass: 'glass-tint-emerald',
       countClass: 'text-success',
     },
   ];
@@ -185,7 +185,7 @@ export const ClientPipelineView: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowAddProject((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors cursor-pointer whitespace-nowrap"
+          className="glass-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded font-label text-label-lg cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
           <span>New Client Project</span>
@@ -195,7 +195,7 @@ export const ClientPipelineView: React.FC = () => {
       {showAddProject && (
         <form
           onSubmit={handleAddProjectSubmit}
-          className="bg-surface-container border border-primary/40 rounded-md p-4 flex flex-col gap-3"
+          className="glass-panel rounded-md p-4 flex flex-col gap-3"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
             <input
@@ -204,20 +204,20 @@ export const ClientPipelineView: React.FC = () => {
               value={projTitle}
               onChange={(e) => setProjTitle(e.target.value)}
               placeholder="Client project title..."
-              className="w-full min-w-0 sm:col-span-2 lg:col-span-4 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 sm:col-span-2 lg:col-span-4 rounded px-3 py-1.5 text-body-sm text-on-surface"
             />
             <input
               type="text"
               value={projClient}
               onChange={(e) => setProjClient(e.target.value)}
               placeholder="Client / organization..."
-              className="w-full min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 lg:col-span-3 rounded px-3 py-1.5 text-body-sm text-on-surface"
             />
             <select
               value={projEffort}
               onChange={(e) => setProjEffort(e.target.value as EffortTier)}
               aria-label="Client project effort tier"
-              className="w-full min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 lg:col-span-3 rounded px-3 py-1.5 text-body-sm text-on-surface"
             >
               {EFFORT_TIERS.map((tier) => (
                 <option key={tier} value={tier}>
@@ -229,7 +229,7 @@ export const ClientPipelineView: React.FC = () => {
               value={projStage}
               onChange={(e) => setProjStage(e.target.value as PipelineStage)}
               aria-label="Client project stage"
-              className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 lg:col-span-2 rounded px-3 py-1.5 text-body-sm text-on-surface"
             >
               <option value="Discovery">Discovery</option>
               <option value="In Progress">In Progress</option>
@@ -243,7 +243,7 @@ export const ClientPipelineView: React.FC = () => {
             value={projDesc}
             onChange={(e) => setProjDesc(e.target.value)}
             placeholder="Project description, deliverables overview, and client expectations..."
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-none"
+            className="glass-input w-full min-w-0 rounded px-3 py-1.5 text-body-sm text-on-surface resize-none"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
@@ -253,7 +253,7 @@ export const ClientPipelineView: React.FC = () => {
                 type="date"
                 value={projDeadline}
                 onChange={(e) => setProjDeadline(e.target.value)}
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-2 min-w-0">
@@ -263,7 +263,7 @@ export const ClientPipelineView: React.FC = () => {
                 min={1}
                 value={projHours}
                 onChange={(e) => setProjHours(e.target.value)}
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-3 min-w-0">
@@ -275,7 +275,7 @@ export const ClientPipelineView: React.FC = () => {
                 value={projStarterDeliverable}
                 onChange={(e) => setProjStarterDeliverable(e.target.value)}
                 placeholder="e.g. Architecture spec & UI kit"
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-2 min-w-0">
@@ -287,7 +287,7 @@ export const ClientPipelineView: React.FC = () => {
                 value={projStarterTask}
                 onChange={(e) => setProjStarterTask(e.target.value)}
                 placeholder="e.g. Kickoff call"
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-2 min-w-0">
@@ -297,7 +297,7 @@ export const ClientPipelineView: React.FC = () => {
                 value={projStatus}
                 onChange={(e) => setProjStatus(e.target.value)}
                 placeholder="Status note"
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               />
             </label>
           </div>
@@ -306,13 +306,13 @@ export const ClientPipelineView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAddProject(false)}
-              className="px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
+              className="glass-btn px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+              className="glass-btn-primary px-4 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Create Client Project
             </button>
@@ -325,10 +325,10 @@ export const ClientPipelineView: React.FC = () => {
         <button
           type="button"
           onClick={() => setStageFilter('All')}
-          className={`rounded-md p-3 border text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+          className={`rounded-md p-3 text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
             stageFilter === 'All'
-              ? 'bg-primary-container/60 border-primary/50 text-on-surface'
-              : 'bg-surface-container border-outline-variant text-on-surface-variant hover:border-primary/40'
+              ? 'glass-tint-cyan ring-1 ring-primary/50 text-on-surface'
+              : 'glass-panel text-on-surface-variant hover:brightness-110'
           }`}
         >
           <span className="font-label text-label-sm uppercase whitespace-nowrap">All Projects</span>
@@ -345,10 +345,10 @@ export const ClientPipelineView: React.FC = () => {
               key={stage.key}
               type="button"
               onClick={() => setStageFilter(active ? 'All' : stage.key)}
-              className={`rounded-md p-3 border text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+              className={`rounded-md p-3 text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
                 active
-                  ? 'bg-primary-container/60 border-primary/50'
-                  : `bg-surface-container ${stage.borderClass} hover:border-primary/40`
+                  ? 'glass-tint-cyan ring-1 ring-primary/50'
+                  : `${stage.tintClass} hover:brightness-110`
               }`}
             >
               <span className={`font-label text-label-sm uppercase whitespace-nowrap ${stage.labelClass}`}>
@@ -368,7 +368,7 @@ export const ClientPipelineView: React.FC = () => {
         className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md items-start"
       >
         {sortedProjects.length === 0 ? (
-          <div className="xl:col-span-2 bg-surface-container border border-dashed border-outline-variant rounded-md p-6 text-center flex flex-col items-center gap-2.5">
+          <div className="xl:col-span-2 glass-tint-slate border-dashed rounded-md p-6 text-center flex flex-col items-center gap-2.5">
             <span className="text-body-md text-on-surface-variant">
               {stageFilter === 'All'
                 ? 'No client projects yet. Create one to track deliverables, tasks, deadlines, effort tiers, and attachments.'
@@ -380,7 +380,7 @@ export const ClientPipelineView: React.FC = () => {
                 if (stageFilter !== 'All') setStageFilter('All');
                 else setShowAddProject(true);
               }}
-              className="px-3.5 py-1.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
+              className="glass-btn-cyan px-3.5 py-1.5 rounded font-label text-label-sm cursor-pointer"
             >
               {stageFilter !== 'All' ? 'Show All Stages' : 'Add First Client Project'}
             </button>
@@ -416,7 +416,7 @@ export const ClientPipelineView: React.FC = () => {
       </section>
 
       {/* Scope Creep Radar */}
-      <section className="bg-surface-container border border-warning/40 rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
+      <section className="glass-tint-amber rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-5 h-5 text-warning shrink-0" />
@@ -434,7 +434,7 @@ export const ClientPipelineView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAddScope((prev) => !prev)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-warning/60 cursor-pointer whitespace-nowrap"
+              className="glass-btn-amber inline-flex items-center gap-1 px-2.5 py-1 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               Flag Scope
@@ -445,21 +445,21 @@ export const ClientPipelineView: React.FC = () => {
         {showAddScope && (
           <form
             onSubmit={handleAddScopeSubmit}
-            className="bg-surface-container-low border border-warning/30 rounded p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5"
+            className="glass-panel rounded p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5"
           >
             <input
               type="text"
               value={scopeTitle}
               onChange={(e) => setScopeTitle(e.target.value)}
               placeholder="Out-of-scope request..."
-              className="w-full min-w-0 sm:col-span-2 lg:col-span-5 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-warning focus:outline-none"
+              className="glass-input w-full min-w-0 sm:col-span-2 lg:col-span-5 rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
             />
             <input
               type="text"
               value={scopeClient}
               onChange={(e) => setScopeClient(e.target.value)}
               placeholder="Client name"
-              className="w-full min-w-0 lg:col-span-3 bg-surface-container border border-outline-variant rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-warning focus:outline-none"
+              className="glass-input w-full min-w-0 lg:col-span-3 rounded px-3 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
             />
             <input
               type="number"
@@ -467,11 +467,11 @@ export const ClientPipelineView: React.FC = () => {
               value={scopeHours}
               onChange={(e) => setScopeHours(e.target.value)}
               placeholder="Hrs"
-              className="w-full min-w-0 lg:col-span-2 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-warning focus:outline-none"
+              className="glass-input w-full min-w-0 lg:col-span-2 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
             />
             <button
               type="submit"
-              className="sm:col-span-2 lg:col-span-2 w-full px-3 py-1.5 rounded bg-warning text-on-warning font-label text-label-sm cursor-pointer whitespace-nowrap"
+              className="glass-btn-amber sm:col-span-2 lg:col-span-2 w-full px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Add Scope
             </button>
@@ -480,7 +480,7 @@ export const ClientPipelineView: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {state.scopeCreepItems.length === 0 ? (
-            <div className="lg:col-span-2 bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
+            <div className="lg:col-span-2 glass-tint-slate border-dashed rounded p-4 text-center">
               <span className="text-body-sm text-on-surface-variant">
                 No out-of-scope requests flagged. Use &ldquo;Flag Scope&rdquo; above if new unbudgeted work appears.
               </span>
@@ -497,7 +497,7 @@ export const ClientPipelineView: React.FC = () => {
                     updateScopeCreep(item.id, editScopeForm);
                     setEditingScopeId(null);
                   }}
-                  className="bg-surface-container-low border border-warning/50 rounded p-3 flex flex-col gap-2"
+                  className="glass-panel rounded p-3 flex flex-col gap-2"
                 >
                   <input
                     type="text"
@@ -506,7 +506,7 @@ export const ClientPipelineView: React.FC = () => {
                       setEditScopeForm((f) => ({ ...f, title: e.target.value }))
                     }
                     placeholder="Request title"
-                    className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-warning focus:outline-none"
+                    className="glass-input w-full min-w-0 rounded px-2.5 py-1 text-body-sm text-on-surface"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -516,7 +516,7 @@ export const ClientPipelineView: React.FC = () => {
                         setEditScopeForm((f) => ({ ...f, client: e.target.value }))
                       }
                       placeholder="Client"
-                      className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-warning focus:outline-none"
+                      className="glass-input w-full min-w-0 rounded px-2.5 py-1 text-body-sm text-on-surface"
                     />
                     <input
                       type="number"
@@ -527,13 +527,13 @@ export const ClientPipelineView: React.FC = () => {
                         setEditScopeForm((f) => ({ ...f, hours: hrs }));
                       }}
                       placeholder="Hours"
-                      className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1 font-mono text-body-sm text-on-surface focus:border-warning focus:outline-none"
+                      className="glass-input w-full min-w-0 rounded px-2.5 py-1 font-mono text-body-sm text-on-surface"
                     />
                   </div>
                   <div className="flex items-center justify-end gap-1.5">
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-warning text-on-warning font-label text-label-sm cursor-pointer"
+                      className="glass-btn-amber inline-flex items-center gap-1 px-2.5 py-1 rounded font-label text-label-sm cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
                       Save
@@ -541,7 +541,7 @@ export const ClientPipelineView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setEditingScopeId(null)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
+                      className="glass-btn inline-flex items-center gap-1 px-2.5 py-1 rounded font-label text-label-sm cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                       Cancel
@@ -554,7 +554,7 @@ export const ClientPipelineView: React.FC = () => {
             return (
               <div
                 key={item.id}
-                className="group bg-surface-container-low border border-outline-variant rounded p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="group glass-tint-slate rounded p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="flex flex-col gap-1 min-w-0">
                   <span className="font-title text-title-sm text-on-surface truncate">
@@ -570,7 +570,7 @@ export const ClientPipelineView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => resolveScopeCreep(item.id, 'add-on-scoped')}
-                        className="px-3 py-1.5 rounded bg-warning text-on-warning font-label text-label-sm hover:opacity-90 cursor-pointer whitespace-nowrap"
+                        className="glass-btn-amber px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
                       >
                         Log Formal Add-On
                       </button>
@@ -578,7 +578,7 @@ export const ClientPipelineView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => resolveScopeCreep(item.id, 'deferred')}
-                        className="px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-warning/60 cursor-pointer whitespace-nowrap"
+                        className="glass-btn px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
                       >
                         Defer to Phase 3
                       </button>

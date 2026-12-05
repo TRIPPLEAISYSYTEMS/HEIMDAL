@@ -160,7 +160,7 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
         <button
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container-high border border-outline-variant text-[11px] font-label text-primary hover:border-primary/50 cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded glass-btn-cyan text-[11px] font-label cursor-pointer whitespace-nowrap shrink-0"
         >
           {isOpen ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
           <span>{isOpen ? 'Close' : 'Attach'}</span>
@@ -168,15 +168,15 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
       </div>
 
       {isOpen && (
-        <div className="bg-surface-container-low border border-primary/40 rounded p-2.5 flex flex-col gap-2.5">
+        <div className="glass-panel rounded p-2.5 flex flex-col gap-2.5">
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => setMode('upload')}
-              className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-label cursor-pointer transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-label cursor-pointer ${
                 mode === 'upload'
-                  ? 'bg-primary text-on-primary'
-                  : 'bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface'
+                  ? 'glass-btn-primary'
+                  : 'glass-btn text-on-surface-variant hover:text-on-surface'
               }`}
             >
               <Upload className="w-3.5 h-3.5 shrink-0" />
@@ -185,10 +185,10 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
             <button
               type="button"
               onClick={() => setMode('link')}
-              className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-label cursor-pointer transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-label cursor-pointer ${
                 mode === 'link'
-                  ? 'bg-primary text-on-primary'
-                  : 'bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface'
+                  ? 'glass-btn-primary'
+                  : 'glass-btn text-on-surface-variant hover:text-on-surface'
               }`}
             >
               <Link2 className="w-3.5 h-3.5 shrink-0" />
@@ -227,7 +227,7 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
                 type="button"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary font-label text-label-sm cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded glass-btn font-label text-label-sm cursor-pointer disabled:opacity-60"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{uploading ? 'Saving...' : 'Choose Docs or Media'}</span>
@@ -249,7 +249,7 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
                   }
                 }}
                 placeholder="Link title (e.g. Pitch Deck, Repo, Syllabus)"
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
               />
               <div className="flex flex-wrap items-center gap-1.5">
                 <input
@@ -263,12 +263,12 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
                     }
                   }}
                   placeholder="https://..."
-                  className="flex-1 min-w-[140px] bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-[12px] text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                  className="flex-1 min-w-[140px] glass-input rounded px-2.5 py-1.5 font-mono text-[12px] text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => void handleAddLink()}
-                  className="px-3 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-3 py-1.5 rounded glass-btn-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Save Link
                 </button>
@@ -287,7 +287,7 @@ export const ResourceAttachments: React.FC<ResourceAttachmentsProps> = ({
             return (
               <div
                 key={att.id}
-                className="group/att flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-surface-container-low border border-outline-variant hover:border-primary/40 transition-colors min-w-0"
+                className="group/att flex items-center justify-between gap-2 px-2.5 py-1.5 rounded glass-tint-slate hover:border-primary/40 transition-colors min-w-0"
               >
                 {att.type === 'link' && safeLink ? (
                   <a

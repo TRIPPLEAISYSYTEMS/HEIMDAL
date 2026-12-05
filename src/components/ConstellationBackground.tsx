@@ -809,14 +809,14 @@ export const ConstellationBackground: React.FC = () => {
           src={BG_IMAGE_URL}
           alt=""
           draggable={false}
-          className="w-full h-full object-cover object-center opacity-55 select-none"
+          className="w-full h-full object-cover object-center opacity-85 select-none"
         />
       </div>
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse at 50% 45%, rgba(4, 10, 28, 0.22) 0%, rgba(4, 9, 24, 0.54) 68%, rgba(3, 7, 22, 0.78) 100%)',
+            'radial-gradient(ellipse at 50% 45%, rgba(4, 10, 28, 0.06) 0%, rgba(4, 9, 24, 0.20) 68%, rgba(3, 7, 22, 0.42) 100%)',
         }}
       />
       <div

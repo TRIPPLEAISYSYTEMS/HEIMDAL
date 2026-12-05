@@ -15,7 +15,7 @@ export const GraduationHeroBanner: React.FC<GraduationHeroBannerProps> = ({
 }) => {
   return (
     <section aria-label="Graduation Finish Line">
-      <article className="bg-surface-container border border-primary/40 rounded-md p-4 sm:p-gutter-lg focus-card-glow flex flex-col gap-4">
+      <article className="glass-tint-cyan rounded-md p-4 sm:p-gutter-lg focus-card-glow flex flex-col gap-4">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -56,7 +56,7 @@ export const GraduationHeroBanner: React.FC<GraduationHeroBannerProps> = ({
               onClick={onEditTargets}
               aria-label="Edit graduation targets"
               title="Edit graduation targets in Workspace Settings"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/40 font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap"
+              className="glass-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               <Pencil className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Edit Targets</span>

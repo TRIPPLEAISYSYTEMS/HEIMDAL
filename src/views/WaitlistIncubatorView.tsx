@@ -88,7 +88,7 @@ export const WaitlistIncubatorView: React.FC = () => {
         });
         setEditingIdeaId(null);
       }}
-      className="bg-surface-container-high border border-primary/50 rounded p-3 flex flex-col gap-2"
+      className="glass-panel rounded p-3 flex flex-col gap-2"
     >
       <div className="flex items-center justify-between">
         <span className="font-label text-label-sm text-primary uppercase">Edit Idea</span>
@@ -109,7 +109,7 @@ export const WaitlistIncubatorView: React.FC = () => {
         value={editForm.title ?? ''}
         onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
         placeholder="Idea title"
-        className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+        className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
       />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
         <select
@@ -117,7 +117,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           onChange={(e) =>
             setEditForm((f) => ({ ...f, quadrant: e.target.value as WaitlistIdea['quadrant'] }))
           }
-          className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+          className="glass-input w-full min-w-0 rounded px-2 py-1 text-body-sm text-on-surface"
         >
           <option value="quick-win">Quick Wins</option>
           <option value="big-bet">Big Bets</option>
@@ -128,7 +128,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           onChange={(e) =>
             setEditForm((f) => ({ ...f, impact: e.target.value as WaitlistIdea['impact'] }))
           }
-          className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+          className="glass-input w-full min-w-0 rounded px-2 py-1 text-body-sm text-on-surface"
         >
           <option value="High Impact">High Impact</option>
           <option value="Med Impact">Med Impact</option>
@@ -138,7 +138,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           onChange={(e) =>
             setEditForm((f) => ({ ...f, effort: e.target.value as EffortTier }))
           }
-          className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+          className="glass-input w-full min-w-0 rounded px-2 py-1 text-body-sm text-on-surface"
         >
           {EFFORT_TIERS.map((tier) => (
             <option key={tier} value={tier}>
@@ -154,7 +154,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           value={editForm.roiScore ?? idea.roiScore}
           onChange={(e) => setEditForm((f) => ({ ...f, roiScore: Number(e.target.value) }))}
           placeholder="ROI"
-          className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+          className="glass-input w-full min-w-0 rounded px-2 py-1 font-mono text-body-sm text-on-surface"
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -163,18 +163,18 @@ export const WaitlistIncubatorView: React.FC = () => {
           value={editForm.domain ?? ''}
           onChange={(e) => setEditForm((f) => ({ ...f, domain: e.target.value }))}
           placeholder="Domain"
-          className="flex-1 min-w-[140px] bg-surface-container border border-outline-variant rounded px-2.5 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+          className="glass-input flex-1 min-w-[140px] rounded px-2.5 py-1 text-body-sm text-on-surface"
         />
         <button
           type="submit"
-          className="px-3 py-1 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+          className="glass-btn-primary px-3 py-1 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
         >
           Save
         </button>
         <button
           type="button"
           onClick={() => setEditingIdeaId(null)}
-          className="px-2.5 py-1 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+          className="glass-btn px-2.5 py-1 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
         >
           Cancel
         </button>
@@ -209,7 +209,7 @@ export const WaitlistIncubatorView: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowAddForm((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors cursor-pointer whitespace-nowrap"
+          className="glass-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded font-label text-label-lg cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
           Park Idea / Project
@@ -219,19 +219,19 @@ export const WaitlistIncubatorView: React.FC = () => {
       {showAddForm && (
         <form
           onSubmit={handleAddIdea}
-          className="bg-surface-container border border-primary/40 rounded-md p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3"
+          className="glass-panel rounded-md p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3"
         >
           <input
             type="text"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="Describe idea or project to park..."
-            className="w-full min-w-0 sm:col-span-2 lg:col-span-4 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+            className="glass-input w-full min-w-0 sm:col-span-2 lg:col-span-4 rounded px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant"
           />
           <select
             value={newDomain}
             onChange={(e) => setNewDomain(e.target.value)}
-            className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="glass-input w-full min-w-0 lg:col-span-2 rounded px-3 py-2 text-body-sm text-on-surface"
           >
             <option value="Ventures">Ventures</option>
             <option value="School">School</option>
@@ -241,7 +241,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           <select
             value={newQuadrant}
             onChange={(e) => setNewQuadrant(e.target.value as WaitlistIdea['quadrant'])}
-            className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="glass-input w-full min-w-0 lg:col-span-2 rounded px-3 py-2 text-body-sm text-on-surface"
           >
             <option value="quick-win">Quick Wins</option>
             <option value="big-bet">Big Bets</option>
@@ -250,7 +250,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           <select
             value={newImpact}
             onChange={(e) => setNewImpact(e.target.value as 'High Impact' | 'Med Impact')}
-            className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="glass-input w-full min-w-0 lg:col-span-2 rounded px-3 py-2 text-body-sm text-on-surface"
           >
             <option value="High Impact">High Impact</option>
             <option value="Med Impact">Med Impact</option>
@@ -258,7 +258,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           <select
             value={newEffort}
             onChange={(e) => setNewEffort(e.target.value as EffortTier)}
-            className="w-full min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="glass-input w-full min-w-0 lg:col-span-2 rounded px-3 py-2 text-body-sm text-on-surface"
           >
             {EFFORT_TIERS.map((tier) => (
               <option key={tier} value={tier}>
@@ -270,13 +270,13 @@ export const WaitlistIncubatorView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="px-3.5 py-2 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
+              className="glass-btn px-3.5 py-2 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container cursor-pointer whitespace-nowrap"
+              className="glass-btn-primary px-4 py-2 rounded font-label text-label-lg cursor-pointer whitespace-nowrap"
             >
               Park Idea
             </button>
@@ -286,7 +286,7 @@ export const WaitlistIncubatorView: React.FC = () => {
 
       {/* Impact vs Effort 2x2 Quadrant Matrix */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
-        <article className="bg-surface-container border border-success/40 rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
+        <article className="glass-tint-emerald rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
           <header className="flex items-center justify-between gap-2">
             <span className="font-label text-label-sm text-success uppercase">
               Quick Wins · High Impact / Low Effort
@@ -294,7 +294,7 @@ export const WaitlistIncubatorView: React.FC = () => {
             <span className="font-mono text-mono-sm text-success shrink-0">Promote First</span>
           </header>
           {quickWins.length === 0 ? (
-            <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
+            <div className="glass-tint-slate border-dashed rounded p-4 text-center">
               <span className="text-body-sm text-on-surface-variant">
                 No quick wins parked yet. Click &ldquo;Park Idea / Project&rdquo; above to capture one.
               </span>
@@ -306,7 +306,7 @@ export const WaitlistIncubatorView: React.FC = () => {
             ) : (
               <div
                 key={idea.id}
-                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
+                className="group glass-tint-slate rounded p-3 flex flex-col gap-2"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="min-w-0 flex flex-col gap-1">
@@ -329,12 +329,12 @@ export const WaitlistIncubatorView: React.FC = () => {
                       type="button"
                       disabled={idea.promoted}
                       onClick={() => promoteIdeaToFocusSlot(idea.id)}
-                      className={`px-3 py-1.5 rounded font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`px-3 py-1.5 rounded font-label text-label-sm whitespace-nowrap cursor-pointer ${
                         idea.promoted
-                          ? 'bg-success-container text-on-success-container cursor-default'
+                          ? 'glass-btn-emerald opacity-90 cursor-default'
                           : idx === 0
-                          ? 'bg-primary text-on-primary hover:bg-on-primary-container'
-                          : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50'
+                          ? 'glass-btn-primary'
+                          : 'glass-btn-cyan'
                       }`}
                     >
                       {idea.promoted ? 'Promoted ✓' : 'Promote to Focus Slot'}
@@ -368,7 +368,7 @@ export const WaitlistIncubatorView: React.FC = () => {
           )}
         </article>
 
-        <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
+        <article className="glass-tint-violet rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
           <header className="flex items-center justify-between gap-2">
             <span className="font-label text-label-sm text-primary uppercase">
               Big Bets · High Impact / High Effort
@@ -376,7 +376,7 @@ export const WaitlistIncubatorView: React.FC = () => {
             <span className="font-mono text-mono-sm text-on-surface-variant shrink-0">Incubating</span>
           </header>
           {bigBets.length === 0 ? (
-            <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
+            <div className="glass-tint-slate border-dashed rounded p-4 text-center">
               <span className="text-body-sm text-on-surface-variant">
                 No big bets incubating yet.
               </span>
@@ -388,7 +388,7 @@ export const WaitlistIncubatorView: React.FC = () => {
             ) : (
               <div
                 key={idea.id}
-                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
+                className="group glass-tint-slate rounded p-3 flex flex-col gap-2"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="min-w-0 flex flex-col gap-1">
@@ -447,7 +447,7 @@ export const WaitlistIncubatorView: React.FC = () => {
       </section>
 
       {/* Full Waitlist Queue */}
-      <section className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
+      <section className="glass-panel rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
         <header className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-headline text-headline-md text-on-surface">Incubator Queue</h2>
           <span className="font-mono text-mono-sm text-on-surface-variant whitespace-nowrap">
@@ -456,7 +456,7 @@ export const WaitlistIncubatorView: React.FC = () => {
         </header>
         <div className="flex flex-col gap-2">
           {queueItems.length === 0 ? (
-            <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
+            <div className="glass-tint-slate border-dashed rounded p-4 text-center">
               <span className="text-body-sm text-on-surface-variant">
                 Incubator queue is empty. Park future ideas here without cluttering your active focus.
               </span>
@@ -469,7 +469,7 @@ export const WaitlistIncubatorView: React.FC = () => {
             ) : (
               <div
                 key={item.id}
-                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-2"
+                className="group glass-tint-slate rounded p-3 flex flex-col gap-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -512,10 +512,8 @@ export const WaitlistIncubatorView: React.FC = () => {
                       type="button"
                       disabled={item.promoted}
                       onClick={() => promoteIdeaToFocusSlot(item.id)}
-                      className={`px-2.5 py-0.5 rounded font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
-                        item.promoted
-                          ? 'bg-success-container text-on-success-container cursor-default'
-                          : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                      className={`px-2.5 py-0.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap ${
+                        item.promoted ? 'glass-btn-emerald opacity-90 cursor-default' : 'glass-btn-cyan'
                       }`}
                     >
                       {item.promoted ? 'Promoted ✓' : 'Promote'}

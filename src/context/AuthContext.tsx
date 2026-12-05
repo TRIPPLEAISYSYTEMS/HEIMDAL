@@ -3,6 +3,7 @@ import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
   getAuthRedirectUrl,
   getEmailConfirmedRedirectUrl,
+  hasPendingCalendarOAuth,
   isEmailConfirmedRedirectUrl,
   isSupabaseConfigured,
   supabase,
@@ -166,6 +167,7 @@ function scrubUrlAuthParams(preserveEmailConfirmedHash = false): void {
 
 function readOAuthErrorFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
+  if (hasPendingCalendarOAuth()) return null;
   try {
     const searchParams = new URLSearchParams(window.location.search);
     const hashRaw = window.location.hash.startsWith('#')
@@ -272,7 +274,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthError(null);
         setGuestMode(false);
         setEmailConfirmedPrompt(false);
-        scrubUrlAuthParams(false);
+        if (!hasPendingCalendarOAuth()) {
+          scrubUrlAuthParams(false);
+        }
         if (event === 'PASSWORD_RECOVERY') {
           setPasswordRecovery(true);
           setAuthNotice('Enter your new password below to finish recovery.');

@@ -209,6 +209,7 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
       (user, token) => {
         setGoogleUser(user);
         setNeedsGoogleAuth(false);
+        setGoogleError(null);
         if (lastFetchedTokenRef.current !== token) {
           lastFetchedTokenRef.current = token;
           void fetchAllWorkspaceData(token);
@@ -223,10 +224,15 @@ export const GoogleWorkspaceProvider: React.FC<{ children: React.ReactNode }> = 
           setTasks([]);
           setEvents([]);
         }
+      },
+      (message) => {
+        setNeedsGoogleAuth(true);
+        setGoogleError(message);
+        pushToast(message, 'warning');
       }
     );
     return unsubscribe;
-  }, [fetchAllWorkspaceData]);
+  }, [fetchAllWorkspaceData, pushToast]);
 
   // Reload tasks when the user switches task list
   useEffect(() => {

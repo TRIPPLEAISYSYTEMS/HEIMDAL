@@ -28,7 +28,7 @@ export const GoogleConfirmDialog: React.FC<GoogleConfirmDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#020614]/88 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#020614]/55 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="google-confirm-title"
@@ -37,7 +37,7 @@ export const GoogleConfirmDialog: React.FC<GoogleConfirmDialogProps> = ({
       }}
     >
       <div
-        className="w-full max-w-md bg-[#0B1533] border border-primary/45 rounded-xl p-5 shadow-2xl flex flex-col gap-4"
+        className="w-full max-w-md glass-modal rounded-2xl p-5 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -45,8 +45,8 @@ export const GoogleConfirmDialog: React.FC<GoogleConfirmDialogProps> = ({
             <div
               className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
                 isWarning
-                  ? 'bg-warning-container border-warning/45 text-warning'
-                  : 'bg-primary-container border-primary/45 text-primary'
+                  ? 'glass-tint-amber text-warning'
+                  : 'glass-tint-cyan text-primary'
               }`}
             >
               {isWarning ? (
@@ -69,7 +69,7 @@ export const GoogleConfirmDialog: React.FC<GoogleConfirmDialogProps> = ({
             disabled={busy}
             onClick={onCancel}
             aria-label="Cancel confirmation"
-            className="w-8 h-8 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-8 h-8 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -80,7 +80,7 @@ export const GoogleConfirmDialog: React.FC<GoogleConfirmDialogProps> = ({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="min-h-[40px] px-4 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface font-label text-label-sm cursor-pointer"
+            className="min-h-[40px] px-4 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface font-label text-label-sm cursor-pointer"
           >
             Cancel
           </button>
@@ -90,8 +90,8 @@ export const GoogleConfirmDialog: React.FC<GoogleConfirmDialogProps> = ({
             onClick={onConfirm}
             className={`min-h-[40px] px-4 rounded-lg font-label text-label-lg cursor-pointer ${
               isWarning
-                ? 'bg-warning text-on-warning hover:bg-warning/90'
-                : 'bg-primary text-on-primary hover:bg-on-primary-container'
+                ? 'glass-btn-amber'
+                : 'glass-btn-primary text-on-primary'
             }`}
           >
             {busy ? 'Applying...' : confirmation.confirmLabel}

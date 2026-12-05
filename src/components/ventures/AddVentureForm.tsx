@@ -52,7 +52,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-surface-container border border-success/45 rounded-md p-4 sm:p-5 flex flex-col gap-3.5"
+      className="glass-tint-emerald rounded-md p-4 sm:p-5 flex flex-col gap-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-label text-label-sm text-success uppercase tracking-wider">
@@ -72,7 +72,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Local Fleet SaaS / Boutique Agency..."
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none"
+            className="glass-input w-full min-w-0 rounded px-3 py-2 text-body-sm text-on-surface"
           />
         </label>
 
@@ -81,7 +81,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
           <select
             value={effort}
             onChange={(e) => setEffort(e.target.value as EffortTier)}
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none"
+            className="glass-input w-full min-w-0 rounded px-3 py-2 text-body-sm text-on-surface"
           >
             {EFFORT_TIERS.map((tier) => (
               <option key={tier} value={tier}>
@@ -97,7 +97,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
             type="date"
             value={startedAt}
             onChange={(e) => setStartedAt(e.target.value)}
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-2 font-mono text-body-sm text-on-surface focus:border-success focus:outline-none"
+            className="glass-input w-full min-w-0 rounded px-3 py-2 font-mono text-body-sm text-on-surface"
           />
         </label>
 
@@ -106,7 +106,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
           <select
             value={tone}
             onChange={(e) => setTone(e.target.value as VentureProduct['tone'])}
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none"
+            className="glass-input w-full min-w-0 rounded px-3 py-2 text-body-sm text-on-surface"
           >
             <option value="success">Growth (Emerald)</option>
             <option value="primary">Focus (Cyan)</option>
@@ -122,7 +122,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
             value={shortDescription}
             onChange={(e) => setShortDescription(e.target.value)}
             placeholder="What this venture does and who it serves..."
-            className="bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none"
+            className="glass-input rounded px-3 py-2 text-body-sm text-on-surface"
           />
         </label>
 
@@ -135,7 +135,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
             value={estimatedTimeline}
             onChange={(e) => setEstimatedTimeline(e.target.value)}
             placeholder="e.g. 8 weeks · Target Launch May 2026"
-            className="bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none"
+            className="glass-input rounded px-3 py-2 text-body-sm text-on-surface"
           />
         </label>
       </div>
@@ -148,7 +148,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
             value={vision}
             onChange={(e) => setVision(e.target.value)}
             placeholder="Long-term outcome and direction..."
-            className="bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none resize-none"
+            className="glass-input rounded px-3 py-2 text-body-sm text-on-surface resize-none"
           />
         </label>
 
@@ -159,7 +159,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
             value={successCriteria}
             onChange={(e) => setSuccessCriteria(e.target.value)}
             placeholder="Concrete measurable outcome that defines success..."
-            className="bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none resize-none"
+            className="glass-input rounded px-3 py-2 text-body-sm text-on-surface resize-none"
           />
         </label>
       </div>
@@ -173,7 +173,7 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
           value={initialTasksText}
           onChange={(e) => setInitialTasksText(e.target.value)}
           placeholder={'Validate offer with 5 prospects\nBuild MVP landing page\nClose first pilot client'}
-          className="bg-surface-container-low border border-outline-variant rounded px-3 py-2 text-body-sm text-on-surface focus:border-success focus:outline-none resize-none"
+          className="glass-input rounded px-3 py-2 text-body-sm text-on-surface resize-none"
         />
       </label>
 
@@ -181,13 +181,13 @@ export const AddVentureForm: React.FC<AddVentureFormProps> = ({ onAdd, onCancel 
         <button
           type="button"
           onClick={onCancel}
-          className="px-3.5 py-2 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
+          className="glass-btn px-3.5 py-2 rounded font-label text-label-sm cursor-pointer"
         >
           Cancel
         </button>
         <button
           type="submit"
-          className="px-4 py-2 rounded bg-success text-on-success font-label text-label-lg hover:opacity-90 cursor-pointer"
+          className="glass-btn-emerald px-4 py-2 rounded font-label text-label-lg cursor-pointer"
         >
           Save Venture
         </button>

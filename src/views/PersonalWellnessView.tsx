@@ -101,7 +101,7 @@ export const PersonalWellnessView: React.FC = () => {
               setAcadInput(String(state.academicsStreakDays));
               setEditingStreaks((prev) => !prev);
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-container border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/40 font-label text-label-sm transition-colors cursor-pointer"
+            className="glass-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-label text-label-sm cursor-pointer"
           >
             <Pencil className="w-3.5 h-3.5" />
             <span>{editingStreaks ? 'Close' : 'Edit Streaks'}</span>
@@ -111,7 +111,7 @@ export const PersonalWellnessView: React.FC = () => {
         {editingStreaks && (
           <form
             onSubmit={handleSaveStreaks}
-            className="bg-surface-container border border-primary/40 rounded-md p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end"
+            className="glass-panel rounded-md p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end"
           >
             <label className="flex flex-col gap-1 min-w-0">
               <span className="text-[11px] font-label text-on-surface-variant">Gym+Run (d)</span>
@@ -120,7 +120,7 @@ export const PersonalWellnessView: React.FC = () => {
                 min={0}
                 value={gymInput}
                 onChange={(e) => setGymInput(e.target.value)}
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
               />
             </label>
             <label className="flex flex-col gap-1 min-w-0">
@@ -130,12 +130,12 @@ export const PersonalWellnessView: React.FC = () => {
                 min={0}
                 value={acadInput}
                 onChange={(e) => setAcadInput(e.target.value)}
-                className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
               />
             </label>
             <button
               type="submit"
-              className="w-full py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+              className="glass-btn-primary w-full py-1.5 px-3 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               Save Streaks
             </button>
@@ -144,7 +144,7 @@ export const PersonalWellnessView: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
           {/* Habit Tracker Summary Hero Card */}
-          <article className="bg-surface-container border border-success/40 rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-3">
+          <article className="glass-tint-emerald rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
                 <Flame className="w-3.5 h-3.5" />
@@ -166,7 +166,7 @@ export const PersonalWellnessView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => logHabitWin(leadHabit.id)}
-                className="w-full min-h-[44px] py-2 px-3 rounded bg-success text-on-success font-label text-label-lg hover:opacity-90 transition-opacity cursor-pointer truncate"
+                className="glass-btn-emerald w-full min-h-[44px] py-2 px-3 rounded font-label text-label-lg cursor-pointer truncate"
               >
                 Log Win: {leadHabit.name}
               </button>
@@ -179,7 +179,7 @@ export const PersonalWellnessView: React.FC = () => {
                     .getElementById('habit-tracker-section')
                     ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }}
-                className="w-full min-h-[44px] py-2 px-3 rounded bg-success text-on-success font-label text-label-lg hover:opacity-90 transition-opacity cursor-pointer"
+                className="glass-btn-emerald w-full min-h-[44px] py-2 px-3 rounded font-label text-label-lg cursor-pointer"
               >
                 + Add First Habit
               </button>
@@ -187,7 +187,7 @@ export const PersonalWellnessView: React.FC = () => {
           </article>
 
           {/* Gym + Run Streak */}
-          <article className="bg-surface-container border border-primary/40 rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-3">
+          <article className="glass-tint-cyan rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">
                 <Footprints className="w-3.5 h-3.5" />
@@ -215,9 +215,9 @@ export const PersonalWellnessView: React.FC = () => {
           </article>
 
           {/* Academics Streak */}
-          <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-3">
+          <article className="glass-tint-amber rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-surface-container-highest text-on-surface font-label text-label-sm">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm">
                 <GraduationCap className="w-3.5 h-3.5" />
                 ACADEMICS STREAK
               </span>
@@ -252,7 +252,7 @@ export const PersonalWellnessView: React.FC = () => {
       />
 
       {/* Weekly 3x Gym + 3x Run Cadence */}
-      <section className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
+      <section className="glass-panel rounded-md p-4 sm:p-gutter-lg flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-headline text-headline-md text-on-surface">
@@ -274,10 +274,8 @@ export const PersonalWellnessView: React.FC = () => {
                 setEditSplitMode((prev) => !prev);
                 setEditingDayId(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
-                editSplitMode
-                  ? 'bg-primary text-on-primary border-primary'
-                  : 'bg-surface-container-high border-outline-variant text-on-surface hover:border-primary/40 hover:text-primary'
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-label text-label-sm cursor-pointer whitespace-nowrap ${
+                editSplitMode ? 'glass-btn-primary' : 'glass-btn'
               }`}
             >
               <Pencil className="w-3.5 h-3.5" />
@@ -293,28 +291,28 @@ export const PersonalWellnessView: React.FC = () => {
               updateTrainingDay(editingDayId, editDayForm);
               setEditingDayId(null);
             }}
-            className="bg-surface-container-low border border-primary/40 rounded p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-center"
+            className="glass-tint-cyan rounded p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-center"
           >
             <input
               type="text"
               value={editDayForm.title ?? ''}
               onChange={(e) => setEditDayForm((f) => ({ ...f, title: e.target.value }))}
               placeholder="Session title"
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             />
             <input
               type="text"
               value={editDayForm.subtitle ?? ''}
               onChange={(e) => setEditDayForm((f) => ({ ...f, subtitle: e.target.value }))}
               placeholder="Subtitle"
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             />
             <select
               value={editDayForm.type ?? 'gym'}
               onChange={(e) =>
                 setEditDayForm((f) => ({ ...f, type: e.target.value as TrainingDay['type'] }))
               }
-              className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             >
               <option value="gym">Strength / Gym</option>
               <option value="run">Run / Cardio</option>
@@ -330,7 +328,7 @@ export const PersonalWellnessView: React.FC = () => {
                   setEditDayForm((f) => ({ ...f, distanceKm: Math.max(0, Number(e.target.value) || 0) }))
                 }
                 placeholder="Distance (km)"
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
               />
             ) : editDayForm.type === 'gym' ? (
               <input
@@ -342,7 +340,7 @@ export const PersonalWellnessView: React.FC = () => {
                   setEditDayForm((f) => ({ ...f, volumeKg: Math.max(0, Number(e.target.value) || 0) }))
                 }
                 placeholder="Volume (kg)"
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
               />
             ) : (
               <span className="text-body-sm text-on-surface-variant px-2">Rest / Mobility</span>
@@ -350,14 +348,14 @@ export const PersonalWellnessView: React.FC = () => {
             <div className="sm:col-span-2 flex items-center gap-1.5">
               <button
                 type="submit"
-                className="flex-1 py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+                className="glass-btn-primary flex-1 py-1.5 px-3 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
               >
                 Save Day
               </button>
               <button
                 type="button"
                 onClick={() => setEditingDayId(null)}
-                className="py-1.5 px-2.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                className="glass-btn py-1.5 px-2.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
@@ -384,14 +382,14 @@ export const PersonalWellnessView: React.FC = () => {
                   toggleTrainingDay(day.id);
                 }
               }}
-              className={`last:col-span-2 sm:last:col-span-1 text-left rounded p-3 flex flex-col gap-1 border transition-colors cursor-pointer ${
+              className={`last:col-span-2 sm:last:col-span-1 text-left rounded p-3 flex flex-col gap-1 transition-all cursor-pointer hover:brightness-110 ${
                 editingDayId === day.id
-                  ? 'bg-primary-container/50 border-primary'
+                  ? 'glass-tint-cyan ring-1 ring-primary'
                   : day.completed
-                  ? 'bg-success-container/40 border-success/40'
+                  ? 'glass-tint-emerald'
                   : day.isToday
-                  ? 'bg-primary-container/40 border-primary/40'
-                  : 'bg-surface-container-low border-outline-variant hover:border-primary/30'
+                  ? 'glass-tint-cyan'
+                  : 'glass-tint-slate'
               }`}
             >
               <span
@@ -427,7 +425,7 @@ export const PersonalWellnessView: React.FC = () => {
 
       {/* Progressive Overload + Bad Habit Trigger Log */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
-        <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
+        <article className="glass-tint-cyan rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
           <header className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-headline text-headline-md text-on-surface">
               Progressive Overload Tracker
@@ -435,7 +433,7 @@ export const PersonalWellnessView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAddLift((prev) => !prev)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-primary/50 hover:text-primary cursor-pointer whitespace-nowrap shrink-0"
+              className="glass-btn-cyan inline-flex items-center gap-1 px-2.5 py-1 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Lift</span>
@@ -456,7 +454,7 @@ export const PersonalWellnessView: React.FC = () => {
                 setNewLiftName('');
                 setShowAddLift(false);
               }}
-              className="bg-surface-container-low border border-primary/30 rounded p-2.5 grid grid-cols-2 sm:grid-cols-8 gap-2 items-end"
+              className="glass-panel rounded p-2.5 grid grid-cols-2 sm:grid-cols-8 gap-2 items-end"
             >
               <label className="col-span-2 sm:col-span-3 flex flex-col gap-1 min-w-0">
                 <span className="text-[11px] font-label text-on-surface-variant">Exercise</span>
@@ -465,7 +463,7 @@ export const PersonalWellnessView: React.FC = () => {
                   value={newLiftName}
                   onChange={(e) => setNewLiftName(e.target.value)}
                   placeholder="Exercise name..."
-                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
                 />
               </label>
               <label className="col-span-1 sm:col-span-2 flex flex-col gap-1 min-w-0">
@@ -477,7 +475,7 @@ export const PersonalWellnessView: React.FC = () => {
                   value={newLiftWeight}
                   onChange={(e) => setNewLiftWeight(e.target.value)}
                   placeholder="kg"
-                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
                 />
               </label>
               <label className="col-span-1 sm:col-span-1 flex flex-col gap-1 min-w-0">
@@ -488,7 +486,7 @@ export const PersonalWellnessView: React.FC = () => {
                   value={newLiftSets}
                   onChange={(e) => setNewLiftSets(e.target.value)}
                   placeholder="sets"
-                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="glass-input w-full min-w-0 rounded px-2 py-1.5 font-mono text-body-sm text-on-surface"
                 />
               </label>
               <label className="col-span-1 sm:col-span-1 flex flex-col gap-1 min-w-0">
@@ -499,12 +497,12 @@ export const PersonalWellnessView: React.FC = () => {
                   value={newLiftReps}
                   onChange={(e) => setNewLiftReps(e.target.value)}
                   placeholder="reps"
-                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                  className="glass-input w-full min-w-0 rounded px-2 py-1.5 font-mono text-body-sm text-on-surface"
                 />
               </label>
               <button
                 type="submit"
-                className="col-span-1 sm:col-span-1 w-full py-1.5 px-3 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+                className="glass-btn-primary col-span-1 sm:col-span-1 w-full py-1.5 px-3 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
               >
                 Add
               </button>
@@ -513,7 +511,7 @@ export const PersonalWellnessView: React.FC = () => {
 
           <div className="flex flex-col gap-2">
             {state.lifts.length === 0 ? (
-              <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
+              <div className="glass-tint-slate border-dashed rounded p-4 text-center">
                 <span className="text-body-sm text-on-surface-variant">
                   No lifts tracked yet. Click &ldquo;Add Lift&rdquo; above to start progressive overload tracking.
                 </span>
@@ -535,7 +533,7 @@ export const PersonalWellnessView: React.FC = () => {
                       });
                       setEditingLiftId(null);
                     }}
-                    className="bg-surface-container-low border border-primary/40 rounded p-2.5 flex flex-wrap items-center gap-2"
+                    className="glass-panel rounded p-2.5 flex flex-wrap items-center gap-2"
                   >
                     <input
                       type="text"
@@ -544,7 +542,7 @@ export const PersonalWellnessView: React.FC = () => {
                         setEditLiftForm((f) => ({ ...f, name: e.target.value }))
                       }
                       aria-label="Exercise name"
-                      className="flex-1 min-w-[120px] bg-surface-container border border-outline-variant rounded px-2 py-1 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                      className="glass-input flex-1 min-w-[120px] rounded px-2 py-1 text-body-sm text-on-surface"
                     />
                     <label className="flex items-center gap-1 text-[11px] font-mono text-on-surface-variant">
                       <input
@@ -556,7 +554,7 @@ export const PersonalWellnessView: React.FC = () => {
                           setEditLiftForm((f) => ({ ...f, weightKg: Number(e.target.value) }))
                         }
                         aria-label="Weight in kg"
-                        className="w-16 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="glass-input w-16 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                       />
                       <span>kg</span>
                     </label>
@@ -569,7 +567,7 @@ export const PersonalWellnessView: React.FC = () => {
                           setEditLiftForm((f) => ({ ...f, sets: Number(e.target.value) }))
                         }
                         aria-label="Sets"
-                        className="w-14 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="glass-input w-14 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                       />
                       <span>sets</span>
                     </label>
@@ -582,14 +580,14 @@ export const PersonalWellnessView: React.FC = () => {
                           setEditLiftForm((f) => ({ ...f, reps: Number(e.target.value) }))
                         }
                         aria-label="Reps"
-                        className="w-14 bg-surface-container border border-outline-variant rounded px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                        className="glass-input w-14 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                       />
                       <span>reps</span>
                     </label>
                     <button
                       type="submit"
                       aria-label="Save lift"
-                      className="w-7 h-7 rounded bg-primary text-on-primary inline-flex items-center justify-center cursor-pointer"
+                      className="glass-btn-primary w-7 h-7 rounded inline-flex items-center justify-center cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
                     </button>
@@ -597,7 +595,7 @@ export const PersonalWellnessView: React.FC = () => {
                       type="button"
                       onClick={() => setEditingLiftId(null)}
                       aria-label="Cancel lift edit"
-                      className="w-7 h-7 rounded bg-surface-container border border-outline-variant text-on-surface-variant inline-flex items-center justify-center cursor-pointer"
+                      className="glass-btn w-7 h-7 rounded inline-flex items-center justify-center cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -608,7 +606,7 @@ export const PersonalWellnessView: React.FC = () => {
               return (
                 <div
                   key={lift.id}
-                  className="group bg-surface-container-low border border-outline-variant rounded p-3 flex flex-wrap items-center justify-between gap-2"
+                  className="group glass-tint-slate rounded p-3 flex flex-wrap items-center justify-between gap-2"
                 >
                   <span className="text-body-md text-on-surface truncate">{lift.name}</span>
                   <div className="flex items-center gap-2 shrink-0">
@@ -629,7 +627,7 @@ export const PersonalWellnessView: React.FC = () => {
                         type="button"
                         onClick={() => incrementLiftWeight(lift.id, -2.5)}
                         aria-label={`Decrease ${lift.name} by 2.5 kg`}
-                        className="w-8 h-8 sm:w-6 sm:h-6 rounded-sm bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center cursor-pointer"
+                        className="glass-btn w-8 h-8 sm:w-6 sm:h-6 rounded-sm inline-flex items-center justify-center cursor-pointer"
                       >
                         <Minus className="w-3 h-3" />
                       </button>
@@ -637,7 +635,7 @@ export const PersonalWellnessView: React.FC = () => {
                         type="button"
                         onClick={() => incrementLiftWeight(lift.id, 2.5)}
                         aria-label={`Increase ${lift.name} by 2.5 kg`}
-                        className="w-8 h-8 sm:w-6 sm:h-6 rounded-sm bg-surface-container border border-outline-variant text-on-surface-variant hover:text-success hover:border-success/40 inline-flex items-center justify-center cursor-pointer"
+                        className="glass-btn-emerald w-8 h-8 sm:w-6 sm:h-6 rounded-sm inline-flex items-center justify-center cursor-pointer"
                       >
                         <Plus className="w-3 h-3" />
                       </button>
@@ -674,7 +672,7 @@ export const PersonalWellnessView: React.FC = () => {
           </div>
         </article>
 
-        <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
+        <article className="glass-tint-violet rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
           <header className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-headline text-headline-md text-on-surface">
               Habit Triggers &amp; Urge Log
@@ -686,7 +684,7 @@ export const PersonalWellnessView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowAddTrigger((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-success/50 hover:text-success cursor-pointer whitespace-nowrap"
+                className="glass-btn-emerald inline-flex items-center gap-1 px-2.5 py-1 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Log Trigger</span>
@@ -710,27 +708,27 @@ export const PersonalWellnessView: React.FC = () => {
                 setTriggerHabitName('');
                 setShowAddTrigger(false);
               }}
-              className="bg-surface-container-low border border-success/30 rounded p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
+              className="glass-panel rounded p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
             >
               <input
                 type="text"
                 value={triggerTitle}
                 onChange={(e) => setTriggerTitle(e.target.value)}
                 placeholder="Trigger context..."
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               />
               <input
                 type="text"
                 value={triggerReplacement}
                 onChange={(e) => setTriggerReplacement(e.target.value)}
                 placeholder="Replacement action..."
-                className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
+                className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               />
               {state.habits.length > 0 ? (
                 <select
                   value={triggerHabitName}
                   onChange={(e) => setTriggerHabitName(e.target.value)}
-                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
+                  className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
                 >
                   <option value="">Habit (optional)</option>
                   {state.habits.map((h) => (
@@ -745,7 +743,7 @@ export const PersonalWellnessView: React.FC = () => {
                   value={triggerHabitName}
                   onChange={(e) => setTriggerHabitName(e.target.value)}
                   placeholder="Habit (optional)"
-                  className="w-full min-w-0 bg-surface-container border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-success focus:outline-none"
+                  className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
                 />
               )}
               <div className="flex items-center gap-1.5">
@@ -754,11 +752,11 @@ export const PersonalWellnessView: React.FC = () => {
                   value={triggerBadge}
                   onChange={(e) => setTriggerBadge(e.target.value)}
                   placeholder="Badge"
-                  className="flex-1 min-w-0 bg-surface-container border border-outline-variant rounded px-2 py-1.5 font-mono text-mono-sm text-on-surface focus:border-success focus:outline-none"
+                  className="glass-input flex-1 min-w-0 rounded px-2 py-1.5 font-mono text-mono-sm text-on-surface"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 rounded bg-success text-on-success font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+                  className="glass-btn-emerald px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Save
                 </button>
@@ -768,7 +766,7 @@ export const PersonalWellnessView: React.FC = () => {
 
           <div className="flex flex-col gap-2">
             {state.habitTriggers.length === 0 ? (
-              <div className="bg-surface-container-low border border-dashed border-outline-variant rounded p-4 text-center">
+              <div className="glass-tint-slate border-dashed rounded p-4 text-center">
                 <span className="text-body-sm text-on-surface-variant">
                   No habit triggers logged yet. Use &ldquo;Log Trigger&rdquo; above or click &ldquo;Craving Beaten&rdquo; on any habit to log urges and wins.
                 </span>
@@ -777,7 +775,7 @@ export const PersonalWellnessView: React.FC = () => {
               state.habitTriggers.map((item) => (
               <div
                 key={item.id}
-                className="group bg-surface-container-low border border-outline-variant rounded p-3 flex items-center justify-between gap-2"
+                className="group glass-tint-slate rounded p-3 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">

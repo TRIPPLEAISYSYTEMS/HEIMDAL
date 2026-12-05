@@ -47,7 +47,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
 
   if (isEditing) {
     return (
-      <article className="bg-surface-container border border-primary/45 rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
+      <article className="glass-panel rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -84,14 +84,14 @@ export const VentureCard: React.FC<VentureCardProps> = ({
               value={editForm.name ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
               placeholder="Venture title"
-              className="w-full min-w-0 sm:col-span-2 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 sm:col-span-2 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             />
             <input
               type="date"
               value={editForm.startedAt ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, startedAt: e.target.value }))}
               aria-label="Venture start date"
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 font-mono text-body-sm text-on-surface"
             />
           </div>
 
@@ -100,7 +100,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
             value={editForm.shortDescription ?? ''}
             onChange={(e) => setEditForm((f) => ({ ...f, shortDescription: e.target.value }))}
             placeholder="Short description..."
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+            className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
           />
 
           <textarea
@@ -108,7 +108,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
             value={editForm.vision ?? ''}
             onChange={(e) => setEditForm((f) => ({ ...f, vision: e.target.value }))}
             placeholder="Vision for venture..."
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-none"
+            className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface resize-none"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -117,14 +117,14 @@ export const VentureCard: React.FC<VentureCardProps> = ({
               value={editForm.estimatedTimeline ?? ''}
               onChange={(e) => setEditForm((f) => ({ ...f, estimatedTimeline: e.target.value }))}
               placeholder="Estimated timeline of completion..."
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             />
             <select
               value={editForm.effort ?? urgencyMeta.effort}
               onChange={(e) =>
                 setEditForm((f) => ({ ...f, effort: e.target.value as EffortTier }))
               }
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             >
               {EFFORT_TIERS.map((tier) => (
                 <option key={tier} value={tier}>
@@ -137,7 +137,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
               onChange={(e) =>
                 setEditForm((f) => ({ ...f, tone: e.target.value as VentureProduct['tone'] }))
               }
-              className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
             >
               <option value="success">Growth (Emerald)</option>
               <option value="primary">Focus (Cyan)</option>
@@ -149,20 +149,20 @@ export const VentureCard: React.FC<VentureCardProps> = ({
             value={editForm.successCriteria ?? ''}
             onChange={(e) => setEditForm((f) => ({ ...f, successCriteria: e.target.value }))}
             placeholder="Criteria for success..."
-            className="w-full min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none resize-none"
+            className="glass-input w-full min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface resize-none"
           />
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={() => setIsEditing(false)}
-              className="px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-sm cursor-pointer"
+              className="glass-btn px-3 py-1.5 rounded font-label text-label-sm cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-3.5 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm cursor-pointer"
+              className="glass-btn-primary px-3.5 py-1.5 rounded font-label text-label-sm cursor-pointer"
             >
               Save Changes
             </button>
@@ -173,7 +173,11 @@ export const VentureCard: React.FC<VentureCardProps> = ({
   }
 
   return (
-    <article className="bg-surface-container border border-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-4">
+    <article
+      className={`${isSuccess ? 'glass-tint-emerald' : 'glass-panel'} ${
+        isFocused ? 'focus-card-glow' : ''
+      } rounded-md p-4 sm:p-gutter-lg flex flex-col justify-between gap-4`}
+    >
       <div className="flex flex-col gap-3.5">
         {/* Header: Title + Effort/Urgency + Promote to Focus + Days Active + Edit */}
         <header className="flex flex-wrap items-start justify-between gap-3">
@@ -203,10 +207,8 @@ export const VentureCard: React.FC<VentureCardProps> = ({
               <button
                 type="button"
                 onClick={() => onPromoteToFocus(venture)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
-                  isFocused
-                    ? 'bg-primary text-on-primary'
-                    : 'bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary'
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-label text-label-sm cursor-pointer whitespace-nowrap ${
+                  isFocused ? 'glass-btn-primary' : 'glass-btn'
                 }`}
               >
                 <Focus className="w-3.5 h-3.5 shrink-0" />
@@ -247,7 +249,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
         </header>
 
         {/* Vision Slot */}
-        <div className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-1">
+        <div className="glass-tint-slate rounded p-3 flex flex-col gap-1">
           <span className="inline-flex items-center gap-1.5 font-label text-[11px] text-primary uppercase tracking-wider">
             <Compass className="w-3.5 h-3.5" />
             Vision
@@ -259,7 +261,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
 
         {/* Estimated Timeline + Criteria for Success */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-1">
+          <div className="glass-tint-slate rounded p-3 flex flex-col gap-1">
             <span className="inline-flex items-center gap-1.5 font-label text-[11px] text-on-surface-variant uppercase tracking-wider">
               <Calendar className="w-3.5 h-3.5 text-warning" />
               Est. Timeline
@@ -269,7 +271,7 @@ export const VentureCard: React.FC<VentureCardProps> = ({
             </p>
           </div>
 
-          <div className="bg-surface-container-low border border-outline-variant rounded p-3 flex flex-col gap-1">
+          <div className="glass-tint-slate rounded p-3 flex flex-col gap-1">
             <span className="inline-flex items-center gap-1.5 font-label text-[11px] text-on-surface-variant uppercase tracking-wider">
               <Target className="w-3.5 h-3.5 text-success" />
               Criteria for Success
@@ -353,12 +355,12 @@ export const VentureCard: React.FC<VentureCardProps> = ({
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
               placeholder="+ Add checklist task..."
-              className="flex-1 min-w-0 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              className="glass-input flex-1 min-w-0 rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant"
             />
             <button
               type="submit"
               aria-label={`Add task to ${venture.name}`}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-surface-container-high border border-outline-variant text-on-surface hover:border-primary/50 hover:text-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
+              className="glass-btn-cyan inline-flex items-center gap-1 px-2.5 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add</span>
