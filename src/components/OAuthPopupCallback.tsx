@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, AlertTriangle } from 'lucide-react';
-import { clearCalendarOAuthPending, supabaseCalendar } from '../lib/supabase';
+import {
+  clearCalendarOAuthPending,
+  hasPendingCalendarOAuth,
+  supabase,
+  supabaseCalendar,
+} from '../lib/supabase';
 import {
   completeCalendarOAuthFromUrl,
+  completeMainOAuthFromUrl,
   formatSupabaseGoogleError,
   OAUTH_CHANNEL_NAME,
   OAUTH_MESSAGE_TYPE,
@@ -37,6 +43,7 @@ export const OAuthPopupCallback: React.FC = () => {
   useEffect(() => {
     let active = true;
     let settled = false;
+    const isCalendarPopup = hasPendingCalendarOAuth();
 
     const completeSuccess = (payload: {
       providerToken: string | null;
@@ -45,7 +52,9 @@ export const OAuthPopupCallback: React.FC = () => {
     }) => {
       if (settled || !active) return;
       settled = true;
-      clearCalendarOAuthPending();
+      if (isCalendarPopup) {
+        clearCalendarOAuthPending();
+      }
       postResultToOpener({
         type: OAUTH_MESSAGE_TYPE,
         providerToken: payload.providerToken ?? null,
@@ -62,7 +71,9 @@ export const OAuthPopupCallback: React.FC = () => {
     const completeError = (errText: string) => {
       if (settled || !active) return;
       settled = true;
-      clearCalendarOAuthPending();
+      if (isCalendarPopup) {
+        clearCalendarOAuthPending();
+      }
       postResultToOpener({
         type: OAUTH_MESSAGE_TYPE,
         error: errText,
@@ -74,22 +85,23 @@ export const OAuthPopupCallback: React.FC = () => {
       }, 1500);
     };
 
-    if (!supabaseCalendar) {
+    const client = isCalendarPopup ? supabaseCalendar : supabase;
+    if (!client) {
       completeError('Supabase is not configured in this preview environment.');
       return () => {
         active = false;
       };
     }
 
-    const client = supabaseCalendar;
-
     const runCallback = async () => {
       try {
-        const result = await completeCalendarOAuthFromUrl();
+        const result = isCalendarPopup
+          ? await completeCalendarOAuthFromUrl()
+          : await completeMainOAuthFromUrl();
         if (!active || settled) return;
 
         if (result.handled) {
-          if (!result.providerToken) {
+          if (isCalendarPopup && !result.providerToken) {
             completeError(
               'Google sign-in completed, but Supabase did not return a Calendar/Tasks access token. Ensure Google Calendar & Tasks APIs are enabled and try again.'
             );

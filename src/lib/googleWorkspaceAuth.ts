@@ -1,5 +1,14 @@
-import type { Session, User as SupabaseUser } from '@supabase/supabase-js';
-import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from './supabase';
+import type { Session, SupabaseClient, User as SupabaseUser } from '@supabase/supabase-js';
+import {
+  clearCalendarOAuthPending,
+  getAuthRedirectUrl,
+  hasOAuthCallbackParams,
+  hasPendingCalendarOAuth,
+  isSupabaseConfigured,
+  markCalendarOAuthPending,
+  supabase,
+  supabaseCalendar,
+} from './supabase';
 import { safeHttpsUrl } from './workspaceSync';
 
 export const SCOPES = [
@@ -26,9 +35,16 @@ export interface OAuthPopupPayload {
   error?: string | null;
 }
 
-// Strict in-memory-only OAuth access token cache (never stored in localStorage/sessionStorage)
+export interface OAuthUrlCompletionResult {
+  handled: boolean;
+  session: Session | null;
+  providerToken: string | null;
+}
+
+// Strict in-memory-only OAuth access token cache for Google Calendar & Tasks
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
+let inFlightUrlCompletion: Promise<OAuthUrlCompletionResult> | null = null;
 
 export function mapSupabaseSessionUser(u: SupabaseUser | null | undefined): GoogleWorkspaceUser | null {
   if (!u) return null;
@@ -103,23 +119,151 @@ export function formatSupabaseGoogleError(error: unknown): string {
   return err?.message || 'Unable to authenticate with Google via Supabase right now.';
 }
 
+function scrubUrlOAuthParams(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const cleaned = new URL(window.location.href);
+    cleaned.searchParams.delete('code');
+    cleaned.searchParams.delete('state');
+    cleaned.searchParams.delete('error');
+    cleaned.searchParams.delete('error_code');
+    cleaned.searchParams.delete('error_description');
+    const hashRaw = cleaned.hash.startsWith('#') ? cleaned.hash.slice(1) : cleaned.hash;
+    const hashParams = new URLSearchParams(hashRaw);
+    const hasHashOAuth =
+      hashParams.has('access_token') ||
+      hashParams.has('refresh_token') ||
+      hashParams.has('provider_token') ||
+      hashParams.has('error') ||
+      hashParams.has('error_code');
+    const nextHash = hasHashOAuth ? '' : cleaned.hash;
+    window.history.replaceState({}, document.title, cleaned.pathname + cleaned.search + nextHash);
+  } catch {
+    // Ignore history API errors
+  }
+}
+
+async function completeOAuthUrlWithClient(
+  client: SupabaseClient | null,
+  isCalendarFlow: boolean
+): Promise<OAuthUrlCompletionResult> {
+  if (typeof window === 'undefined' || !client) {
+    return { handled: false, session: null, providerToken: null };
+  }
+
+  const search = new URLSearchParams(window.location.search);
+  const hashRaw = window.location.hash.startsWith('#')
+    ? window.location.hash.slice(1)
+    : window.location.hash;
+  const hash = new URLSearchParams(hashRaw);
+
+  const errCode =
+    search.get('error_code') ??
+    hash.get('error_code') ??
+    search.get('error') ??
+    hash.get('error');
+  const errDesc =
+    search.get('error_description') ?? hash.get('error_description');
+
+  if (errCode || errDesc) {
+    scrubUrlOAuthParams();
+    if (isCalendarFlow) clearCalendarOAuthPending();
+    throw new Error(
+      formatSupabaseGoogleError({
+        code: errCode ?? undefined,
+        message: errDesc || errCode || 'OAuth error',
+      })
+    );
+  }
+
+  const code = search.get('code');
+  if (code) {
+    try {
+      const { data, error } = await client.auth.exchangeCodeForSession(code);
+      if (error) {
+        throw new Error(formatSupabaseGoogleError(error));
+      }
+      const session = data.session ?? null;
+      const providerToken = session?.provider_token ?? null;
+      if (isCalendarFlow && providerToken) {
+        cachedAccessToken = providerToken;
+      }
+      return { handled: true, session, providerToken };
+    } finally {
+      scrubUrlOAuthParams();
+      if (isCalendarFlow) clearCalendarOAuthPending();
+    }
+  }
+
+  const sbAccessToken = hash.get('access_token');
+  if (sbAccessToken) {
+    const sbRefreshToken = hash.get('refresh_token');
+    const hashProviderToken = hash.get('provider_token');
+    try {
+      let activeSession: Session | null = null;
+      if (sbRefreshToken) {
+        const { data, error } = await client.auth.setSession({
+          access_token: sbAccessToken,
+          refresh_token: sbRefreshToken,
+        });
+        if (error) {
+          throw new Error(formatSupabaseGoogleError(error));
+        }
+        activeSession = data.session ?? null;
+      } else {
+        const { data } = await client.auth.getSession();
+        activeSession = data.session ?? null;
+      }
+      const providerToken = hashProviderToken ?? activeSession?.provider_token ?? null;
+      if (isCalendarFlow && providerToken) {
+        cachedAccessToken = providerToken;
+      }
+      return { handled: true, session: activeSession, providerToken };
+    } finally {
+      scrubUrlOAuthParams();
+      if (isCalendarFlow) clearCalendarOAuthPending();
+    }
+  }
+
+  return { handled: false, session: null, providerToken: null };
+}
+
+export async function completeCalendarOAuthFromUrl(): Promise<OAuthUrlCompletionResult> {
+  if (inFlightUrlCompletion) {
+    return inFlightUrlCompletion;
+  }
+  inFlightUrlCompletion = completeOAuthUrlWithClient(supabaseCalendar, true).finally(() => {
+    inFlightUrlCompletion = null;
+  });
+  return inFlightUrlCompletion;
+}
+
+export async function completeMainOAuthFromUrl(): Promise<OAuthUrlCompletionResult> {
+  return completeOAuthUrlWithClient(supabase, false);
+}
+
 export async function runSupabaseGoogleOAuthInPopup(options: {
   includeWorkspaceScopes: boolean;
 }): Promise<{
   session: Session | null;
   providerToken: string | null;
 }> {
-  if (!supabase || !isSupabaseConfigured) {
+  const authClient = options.includeWorkspaceScopes ? supabaseCalendar : supabase;
+  if (!authClient || !isSupabaseConfigured) {
     throw new Error(
       'Supabase is not configured yet. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (with Google provider enabled in Supabase) first.'
     );
+  }
+
+  if (options.includeWorkspaceScopes) {
+    markCalendarOAuthPending();
   }
 
   const queryParams: Record<string, string> = options.includeWorkspaceScopes
     ? { access_type: 'offline', prompt: 'consent select_account' }
     : { prompt: 'select_account' };
 
-  const { data, error } = await supabase.auth.signInWithOAuth({
+  const { data, error } = await authClient.auth.signInWithOAuth({
     provider: 'google',
     options: {
       redirectTo: getAuthRedirectUrl(),
@@ -130,9 +274,11 @@ export async function runSupabaseGoogleOAuthInPopup(options: {
   });
 
   if (error) {
+    if (options.includeWorkspaceScopes) clearCalendarOAuthPending();
     throw new Error(formatSupabaseGoogleError(error));
   }
   if (!data?.url) {
+    if (options.includeWorkspaceScopes) clearCalendarOAuthPending();
     throw new Error('Supabase did not return a Google OAuth authorization URL.');
   }
 
@@ -144,6 +290,7 @@ export async function runSupabaseGoogleOAuthInPopup(options: {
 
   const popup = window.open(data.url, OAUTH_POPUP_WINDOW_NAME, features);
   if (!popup) {
+    if (options.includeWorkspaceScopes) clearCalendarOAuthPending();
     throw new Error(
       'Sign-in popup was blocked by your browser. Please allow popups for this site and click Connect Google again.'
     );
@@ -175,20 +322,23 @@ export async function runSupabaseGoogleOAuthInPopup(options: {
       if (settled) return;
       settled = true;
       cleanup();
+      if (options.includeWorkspaceScopes) {
+        clearCalendarOAuthPending();
+      }
 
       if (payload.error) {
         reject(new Error(payload.error));
         return;
       }
 
-      if (payload.providerToken) {
+      if (options.includeWorkspaceScopes && payload.providerToken) {
         cachedAccessToken = payload.providerToken;
       }
 
       let activeSession: Session | null = null;
-      if (supabase && payload.sbAccessToken && payload.sbRefreshToken) {
+      if (payload.sbAccessToken && payload.sbRefreshToken) {
         try {
-          const { data: sessionData } = await supabase.auth.setSession({
+          const { data: sessionData } = await authClient.auth.setSession({
             access_token: payload.sbAccessToken,
             refresh_token: payload.sbRefreshToken,
           });
@@ -198,13 +348,13 @@ export async function runSupabaseGoogleOAuthInPopup(options: {
         }
       }
 
-      if (supabase && !activeSession) {
-        const { data: currentData } = await supabase.auth.getSession();
+      if (!activeSession) {
+        const { data: currentData } = await authClient.auth.getSession();
         activeSession = currentData.session ?? null;
       }
 
       const finalToken = payload.providerToken ?? activeSession?.provider_token ?? null;
-      if (finalToken) {
+      if (options.includeWorkspaceScopes && finalToken) {
         cachedAccessToken = finalToken;
       }
 
@@ -254,27 +404,28 @@ export async function runSupabaseGoogleOAuthInPopup(options: {
       // Give postMessage/BroadcastChannel a brief window, then check Supabase session directly
       closeTimer = window.setTimeout(async () => {
         if (settled) return;
-        if (supabase) {
-          try {
-            const { data: sessionData } = await supabase.auth.getSession();
-            if (
-              sessionData.session?.user &&
-              (!options.includeWorkspaceScopes || sessionData.session.provider_token)
-            ) {
-              await finishWithPayload({
-                type: OAUTH_MESSAGE_TYPE,
-                providerToken: sessionData.session.provider_token ?? null,
-                sbAccessToken: sessionData.session.access_token,
-                sbRefreshToken: sessionData.session.refresh_token,
-              });
-              return;
-            }
-          } catch {
-            // Ignore and fall through to cancellation error
+        try {
+          const { data: sessionData } = await authClient.auth.getSession();
+          if (
+            sessionData.session?.user &&
+            (!options.includeWorkspaceScopes || sessionData.session.provider_token)
+          ) {
+            await finishWithPayload({
+              type: OAUTH_MESSAGE_TYPE,
+              providerToken: sessionData.session.provider_token ?? null,
+              sbAccessToken: sessionData.session.access_token,
+              sbRefreshToken: sessionData.session.refresh_token,
+            });
+            return;
           }
+        } catch {
+          // Ignore and fall through to cancellation error
         }
         settled = true;
         cleanup();
+        if (options.includeWorkspaceScopes) {
+          clearCalendarOAuthPending();
+        }
         reject(new Error('Google sign-in window closed before completing authorization.'));
       }, 650);
     }, 350);
@@ -283,14 +434,16 @@ export async function runSupabaseGoogleOAuthInPopup(options: {
 
 export function initGoogleWorkspaceAuth(
   onAuthSuccess?: (user: GoogleWorkspaceUser, token: string) => void,
-  onAuthFailure?: (user: GoogleWorkspaceUser | null) => void
+  onAuthFailure?: (user: GoogleWorkspaceUser | null) => void,
+  onOAuthRedirectError?: (message: string) => void
 ): () => void {
-  if (!supabase) {
+  if (!supabaseCalendar) {
     cachedAccessToken = null;
     onAuthFailure?.(null);
     return () => {};
   }
 
+  const calendarClient = supabaseCalendar;
   let active = true;
 
   const handleSession = (session: Session | null, eventName?: string) => {
@@ -319,19 +472,31 @@ export function initGoogleWorkspaceAuth(
     }
   };
 
-  void supabase.auth
-    .getSession()
-    .then(({ data }) => {
-      handleSession(data.session ?? null);
-    })
-    .catch(() => {
-      if (active) {
-        cachedAccessToken = null;
-        onAuthFailure?.(null);
+  const bootstrap = async () => {
+    try {
+      if (hasPendingCalendarOAuth() && hasOAuthCallbackParams()) {
+        const result = await completeCalendarOAuthFromUrl();
+        if (!active) return;
+        if (result.handled) {
+          handleSession(result.session);
+          return;
+        }
       }
-    });
 
-  const { data: subData } = supabase.auth.onAuthStateChange((event, session) => {
+      const { data } = await calendarClient.auth.getSession();
+      if (!active) return;
+      handleSession(data.session ?? null);
+    } catch (err) {
+      if (!active) return;
+      cachedAccessToken = null;
+      onAuthFailure?.(null);
+      onOAuthRedirectError?.(formatSupabaseGoogleError(err));
+    }
+  };
+
+  void bootstrap();
+
+  const { data: subData } = calendarClient.auth.onAuthStateChange((event, session) => {
     handleSession(session, event);
   });
 
@@ -346,7 +511,7 @@ export async function signInWithGoogleWorkspace(): Promise<{
   accessToken: string | null;
   redirected?: boolean;
 }> {
-  if (!supabase || !isSupabaseConfigured) {
+  if (!supabaseCalendar || !isSupabaseConfigured) {
     throw new Error(
       'Supabase is not configured yet. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (with Google enabled in Supabase Auth Providers) to sign in with Google.'
     );
@@ -371,7 +536,8 @@ export async function signInWithGoogleWorkspace(): Promise<{
     }
 
     // Standard top-level browser redirect (e.g. GitHub Pages, installed PWA, standalone tab)
-    const { error } = await supabase.auth.signInWithOAuth({
+    markCalendarOAuthPending();
+    const { error } = await supabaseCalendar.auth.signInWithOAuth({
       provider: 'google',
       options: {
         scopes: SCOPES.join(' '),
@@ -384,6 +550,7 @@ export async function signInWithGoogleWorkspace(): Promise<{
     });
 
     if (error) {
+      clearCalendarOAuthPending();
       throw new Error(formatSupabaseGoogleError(error));
     }
 
@@ -406,6 +573,10 @@ export function clearCachedGoogleAccessToken(): void {
 }
 
 export async function signOutGoogleWorkspace(): Promise<void> {
-  // Disconnect Google Workspace API token in memory while preserving the user's primary Supabase login session
+  // Disconnect isolated Calendar/Tasks Supabase session & token while preserving Main App Login
   cachedAccessToken = null;
+  clearCalendarOAuthPending();
+  if (supabaseCalendar) {
+    await supabaseCalendar.auth.signOut({ scope: 'local' }).catch(() => {});
+  }
 }
