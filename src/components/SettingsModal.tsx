@@ -10,12 +10,14 @@ import {
   AGENT_VOICE_OPTIONS,
   DEFAULT_AGENT_SETTINGS,
   getProviderDefinition,
-  resolveAgentApiUrl,
   type AgentProviderId,
   type AgentProviderStatus,
   type AgentReasoningDepth,
   type AgentVoiceName,
+  type RoutingMode,
+  type TaskProfile,
 } from '../lib/agentProviders';
+import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -53,6 +55,15 @@ export const SettingsModal: React.FC = () => {
   const [agentInstructions, setAgentInstructions] = useState<string>(
     initialAgent.standingInstructions
   );
+  const [agentRoutingMode, setAgentRoutingMode] = useState<RoutingMode>(
+    initialAgent.routingMode ?? 'auto_free'
+  );
+  const [agentTaskProfile, setAgentTaskProfile] = useState<TaskProfile>(
+    initialAgent.taskProfile ?? 'general'
+  );
+  const [agentAllowPaidFallback, setAgentAllowPaidFallback] = useState<boolean>(
+    Boolean(initialAgent.allowPaidFallback)
+  );
   const [agentApiBaseUrl, setAgentApiBaseUrl] = useState<string>(initialAgent.apiBaseUrl ?? '');
   const [providerStatuses, setProviderStatuses] = useState<AgentProviderStatus[]>([]);
 
@@ -76,12 +87,15 @@ export const SettingsModal: React.FC = () => {
     setAgentName(ag.agentName);
     setAgentVoice(ag.voiceName);
     setAgentDepth(ag.reasoningDepth);
+    setAgentRoutingMode(ag.routingMode ?? 'auto_free');
+    setAgentTaskProfile(ag.taskProfile ?? 'general');
+    setAgentAllowPaidFallback(Boolean(ag.allowPaidFallback));
     setAgentContext(ag.customContext);
     setAgentInstructions(ag.standingInstructions);
     setAgentApiBaseUrl(ag.apiBaseUrl ?? '');
     setConfirmReset(false);
 
-    fetch(resolveAgentApiUrl('/api/agent/providers', ag.apiBaseUrl))
+    authorizedAgentFetch('/api/agent/providers', { method: 'GET' }, ag.apiBaseUrl)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { providers?: AgentProviderStatus[] } | null) => {
         if (data?.providers) setProviderStatuses(data.providers);
@@ -126,6 +140,9 @@ export const SettingsModal: React.FC = () => {
       agent: {
         provider: agentProvider,
         model: agentModel || selectedProviderDef.models[0].id,
+        routingMode: agentRoutingMode,
+        taskProfile: agentTaskProfile,
+        allowPaidFallback: agentAllowPaidFallback,
         agentName: agentName.trim() || DEFAULT_AGENT_SETTINGS.agentName,
         customContext: agentContext.trim(),
         standingInstructions:
@@ -321,17 +338,17 @@ export const SettingsModal: React.FC = () => {
             </div>
           </section>
 
-          {/* AI Agent, 12 Providers & Context */}
+          {/* AI Agent, Multi-Model Routing & Context */}
           <section className="flex flex-col gap-3 pt-3 border-t border-outline-variant">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Bot className="w-4 h-4 text-primary" />
                 <h3 className="font-label text-label-sm text-primary uppercase tracking-wider">
-                  AI Agent, 12 Providers &amp; Context
+                  AI Agent, Routing &amp; Context
                 </h3>
               </div>
               <span className="font-mono text-mono-sm text-on-surface-variant">
-                {AGENT_PROVIDERS.length} providers available
+                {AGENT_PROVIDERS.length} providers supported · live discovery in Intelligence
               </span>
             </div>
 
@@ -368,6 +385,34 @@ export const SettingsModal: React.FC = () => {
                       {m.label} ({m.tierHint})
                     </option>
                   ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="text-body-sm text-on-surface-variant">Default Routing Mode</span>
+                <select
+                  value={agentRoutingMode}
+                  onChange={(e) => setAgentRoutingMode(e.target.value as RoutingMode)}
+                  className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                >
+                  <option value="auto_free">Auto Free (Verified Free Only)</option>
+                  <option value="manual">Manual (Exact Model Only)</option>
+                  <option value="auto_best">Auto Best ($0 Cap Default)</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="text-body-sm text-on-surface-variant">Default Task Profile</span>
+                <select
+                  value={agentTaskProfile}
+                  onChange={(e) => setAgentTaskProfile(e.target.value as TaskProfile)}
+                  className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                >
+                  <option value="general">General</option>
+                  <option value="reasoning">Reasoning</option>
+                  <option value="coding">Coding</option>
+                  <option value="vision">Vision</option>
+                  <option value="long_context">Long Context</option>
+                  <option value="fast">Fast</option>
                 </select>
               </label>
             </div>

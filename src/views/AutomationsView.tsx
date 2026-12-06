@@ -15,7 +15,7 @@ import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { AutomationWorkflow } from '../types/neuralTrack';
-import { resolveAgentApiUrl } from '../lib/agentProviders';
+import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
 
 interface ServerIntegrationInfo {
   id: string;
@@ -71,7 +71,7 @@ export const AutomationsView: React.FC = () => {
   const loadIntegrationStatus = async () => {
     setLoadingStatus(true);
     try {
-      const resp = await fetch(resolveAgentApiUrl('/api/integrations/status'));
+      const resp = await authorizedAgentFetch('/api/integrations/status', { method: 'GET' });
       if (resp.ok) {
         const json = await resp.json();
         setServerIntegrations(Array.isArray(json.integrations) ? json.integrations : []);
@@ -90,9 +90,8 @@ export const AutomationsView: React.FC = () => {
 
   const handleTestIntegration = async (id: string) => {
     try {
-      const resp = await fetch(resolveAgentApiUrl('/api/integrations/test'), {
+      const resp = await authorizedAgentFetch('/api/integrations/test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ integrationId: id }),
       });
       const json = await resp.json();
@@ -139,9 +138,8 @@ export const AutomationsView: React.FC = () => {
       } catch {
         parsedPayload = { text: n8nPayload };
       }
-      const resp = await fetch(resolveAgentApiUrl('/api/integrations/n8n/trigger'), {
+      const resp = await authorizedAgentFetch('/api/integrations/n8n/trigger', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           webhookPath: n8nPath.trim(),
           payload: parsedPayload,

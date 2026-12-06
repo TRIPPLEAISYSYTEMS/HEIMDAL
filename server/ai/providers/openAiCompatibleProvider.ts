@@ -1,0 +1,514 @@
+import { getProviderDefinition } from '../../../src/lib/agentProviders.ts';
+import type { AgentProviderId } from '../../../src/lib/ai/aiTypes.ts';
+import { getOpenAIToolsSchema, type AgentToolCall } from '../../agentTools.ts';
+import { validateExternalHttpUrl } from '../../orchestrator.ts';
+import { normalizeProviderError, ProviderCallError } from '../providerErrors.ts';
+import { sharedQuotaManager } from '../quotaManager.ts';
+import {
+  buildTextWithAttachments,
+  mergeAbortSignals,
+  readSseLines,
+  type AdapterGenerationResult,
+  type ProviderAdapter,
+  type ProviderInvokeContext,
+} from './adapterTypes.ts';
+
+const UPSTREAM_TIMEOUT_MS = 45_000;
+
+function resolveOpenAiCompatibleTarget(providerId: AgentProviderId): {
+  targetUrl: string;
+  apiKey: string;
+  providerName: string;
+} {
+  const provider = getProviderDefinition(providerId);
+  if (providerId === 'custom') {
+    const rawBase = process.env.CUSTOM_AI_BASE_URL?.trim() || '';
+    if (!rawBase) {
+      throw new ProviderCallError({
+        providerId,
+        code: 'auth_failed',
+        retryable: false,
+        message: 'CUSTOM_AI_BASE_URL is not configured on the server.',
+      });
+    }
+    const allowLocal = process.env.ALLOW_LOCAL_AI === 'true';
+    const check = validateExternalHttpUrl(rawBase, allowLocal);
+    if (!check.ok || !check.url) {
+      throw new ProviderCallError({
+        providerId,
+        code: 'invalid_request',
+        retryable: false,
+        message: check.error || 'Custom endpoint URL failed SSRF validation.',
+      });
+    }
+    const targetUrl = check.url.endsWith('/chat/completions')
+      ? check.url
+      : `${check.url.replace(/\/+$/, '')}/v1/chat/completions`;
+    return {
+      targetUrl,
+      apiKey: process.env.CUSTOM_AI_API_KEY?.trim() || 'custom-key',
+      providerName: provider.name,
+    };
+  }
+
+  const apiKey = process.env[provider.envVar]?.trim() || '';
+  if (!apiKey) {
+    throw new ProviderCallError({
+      providerId,
+      code: 'auth_failed',
+      retryable: false,
+      message: `${provider.envVar} is not configured on the server.`,
+    });
+  }
+  const targetUrl = provider.baseUrl || '';
+  if (!targetUrl.startsWith('https://')) {
+    throw new ProviderCallError({
+      providerId,
+      code: 'invalid_request',
+      retryable: false,
+      message: `Provider ${provider.name} lacks a valid HTTPS endpoint.`,
+    });
+  }
+  return { targetUrl, apiKey, providerName: provider.name };
+}
+
+function buildOpenAiMessages(ctx: ProviderInvokeContext): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [
+    { role: 'system', content: ctx.systemInstruction },
+  ];
+  for (const msg of ctx.messages) {
+    if (msg.role === 'user') {
+      const imageAtts = (msg.attachments ?? []).filter(
+        (a) => a.base64Data && a.mimeType.startsWith('image/') && ctx.supportsVision
+      );
+      const textBody = buildTextWithAttachments(msg);
+      if (imageAtts.length > 0) {
+        out.push({
+          role: 'user',
+          content: [
+            { type: 'text', text: textBody },
+            ...imageAtts.map((img) => ({
+              type: 'image_url',
+              image_url: { url: `data:${img.mimeType};base64,${img.base64Data}` },
+            })),
+          ],
+        });
+      } else {
+        out.push({ role: 'user', content: textBody });
+      }
+    } else if (msg.role === 'assistant') {
+      if (msg.toolCalls && msg.toolCalls.length > 0) {
+        out.push({
+          role: 'assistant',
+          content: msg.text?.trim() ? msg.text : null,
+          tool_calls: msg.toolCalls.map((tc) => ({
+            id: tc.id,
+            type: 'function',
+            function: {
+              name: tc.name,
+              arguments: JSON.stringify(tc.args ?? {}),
+            },
+          })),
+        });
+      } else if (msg.text?.trim()) {
+        out.push({ role: 'assistant', content: msg.text });
+      }
+    } else if (msg.role === 'tool' && msg.toolResults) {
+      for (const tr of msg.toolResults) {
+        out.push({
+          role: 'tool',
+          tool_call_id: tr.id,
+          content: JSON.stringify(tr.result ?? {}),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function buildHeaders(providerId: AgentProviderId, apiKey: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+  };
+  if (providerId === 'openrouter') {
+    headers['HTTP-Referer'] = 'https://heimdal.local';
+    headers['X-Title'] = 'Heimdal Command Center';
+  }
+  return headers;
+}
+
+function safeParseToolCalls(
+  rawCalls: { id?: string; function?: { name?: string; arguments?: unknown } }[]
+): AgentToolCall[] {
+  return rawCalls.map((tc, idx) => {
+    let parsedArgs: Record<string, unknown> = {};
+    const rawArgs = tc.function?.arguments;
+    if (typeof rawArgs === 'string' && rawArgs.trim()) {
+      try {
+        const parsed = JSON.parse(rawArgs);
+        if (parsed && typeof parsed === 'object') {
+          parsedArgs = parsed as Record<string, unknown>;
+        }
+      } catch {
+        parsedArgs = {};
+      }
+    } else if (rawArgs && typeof rawArgs === 'object') {
+      parsedArgs = rawArgs as Record<string, unknown>;
+    }
+    return {
+      id: tc.id || `oa_${Date.now()}_${idx}`,
+      name: tc.function?.name || 'unknown_tool',
+      args: parsedArgs,
+    };
+  });
+}
+
+export const openAiCompatibleProviderAdapter: ProviderAdapter = {
+  async generate(ctx: ProviderInvokeContext): Promise<AdapterGenerationResult> {
+    const startedAt = Date.now();
+    const { targetUrl, apiKey } = resolveOpenAiCompatibleTarget(ctx.providerId);
+    const openAiMessages = buildOpenAiMessages(ctx);
+    const headers = buildHeaders(ctx.providerId, apiKey);
+    const temperature =
+      ctx.agentConfig.reasoningDepth === 'fast'
+        ? 0.2
+        : ctx.agentConfig.reasoningDepth === 'deep'
+        ? 0.4
+        : 0.3;
+
+    const payload: Record<string, unknown> = {
+      model: ctx.modelId,
+      messages: openAiMessages,
+      temperature,
+      max_tokens: 4096,
+    };
+    if (ctx.supportsTools) {
+      payload.tools = getOpenAIToolsSchema();
+      payload.tool_choice = 'auto';
+    }
+
+    const { signal, cleanup } = mergeAbortSignals(ctx.abortSignal, UPSTREAM_TIMEOUT_MS);
+    try {
+      let res = await fetch(targetUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        signal,
+      });
+      sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+
+      if (!res.ok && res.status === 400 && ctx.supportsTools) {
+        const errText = await res.text().catch(() => '');
+        if (/tool|function/i.test(errText)) {
+          delete payload.tools;
+          delete payload.tool_choice;
+          res = await fetch(targetUrl, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload),
+            signal,
+          });
+          sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+        } else {
+          throw normalizeProviderError(
+            ctx.providerId,
+            res.status,
+            errText,
+            res.headers.get('retry-after'),
+            ctx.modelId
+          );
+        }
+      }
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw normalizeProviderError(
+          ctx.providerId,
+          res.status,
+          errText,
+          res.headers.get('retry-after'),
+          ctx.modelId
+        );
+      }
+
+      const json = (await res.json()) as {
+        usage?: { prompt_tokens?: number; completion_tokens?: number };
+        choices?: {
+          message?: {
+            content?: string | null;
+            tool_calls?: { id?: string; function?: { name?: string; arguments?: unknown } }[];
+          };
+        }[];
+      };
+
+      const msg = json.choices?.[0]?.message;
+      const replyText = typeof msg?.content === 'string' ? msg.content : '';
+      const toolCalls = safeParseToolCalls(msg?.tool_calls ?? []);
+      const inputTokens = json.usage?.prompt_tokens ?? Math.ceil(ctx.systemInstruction.length / 4);
+      const outputTokens = json.usage?.completion_tokens ?? Math.ceil(replyText.length / 4);
+
+      return {
+        replyText,
+        toolCalls,
+        inputTokens,
+        outputTokens,
+        estimatedCostUsd: 0,
+        latencyMs: Date.now() - startedAt,
+        streamed: false,
+      };
+    } catch (err) {
+      throw normalizeProviderError(ctx.providerId, err, '', null, ctx.modelId);
+    } finally {
+      cleanup();
+    }
+  },
+
+  async stream(
+    ctx: ProviderInvokeContext,
+    onDelta: (text: string) => void
+  ): Promise<AdapterGenerationResult> {
+    const startedAt = Date.now();
+    const { targetUrl, apiKey } = resolveOpenAiCompatibleTarget(ctx.providerId);
+    const openAiMessages = buildOpenAiMessages(ctx);
+    const headers = buildHeaders(ctx.providerId, apiKey);
+    const temperature =
+      ctx.agentConfig.reasoningDepth === 'fast'
+        ? 0.2
+        : ctx.agentConfig.reasoningDepth === 'deep'
+        ? 0.4
+        : 0.3;
+
+    const buildBody = (includeTools: boolean, includeStreamOptions: boolean) => {
+      const b: Record<string, unknown> = {
+        model: ctx.modelId,
+        messages: openAiMessages,
+        temperature,
+        max_tokens: 4096,
+        stream: true,
+      };
+      if (includeStreamOptions) {
+        b.stream_options = { include_usage: true };
+      }
+      if (includeTools) {
+        b.tools = getOpenAIToolsSchema();
+        b.tool_choice = 'auto';
+      }
+      return b;
+    };
+
+    const { signal, cleanup } = mergeAbortSignals(ctx.abortSignal, UPSTREAM_TIMEOUT_MS);
+    try {
+      let res = await fetch(targetUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(buildBody(ctx.supportsTools, true)),
+        signal,
+      });
+      sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+
+      if (!res.ok && res.status === 400) {
+        const errText = await res.text().catch(() => '');
+        const dropStreamOpts = /stream_options/i.test(errText);
+        const dropTools = ctx.supportsTools && /tool|function/i.test(errText);
+        if (dropStreamOpts || dropTools) {
+          res = await fetch(targetUrl, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(
+              buildBody(ctx.supportsTools && !dropTools, !dropStreamOpts)
+            ),
+            signal,
+          });
+          sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+        } else {
+          throw normalizeProviderError(
+            ctx.providerId,
+            res.status,
+            errText,
+            res.headers.get('retry-after'),
+            ctx.modelId
+          );
+        }
+      }
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw normalizeProviderError(
+          ctx.providerId,
+          res.status,
+          errText,
+          res.headers.get('retry-after'),
+          ctx.modelId
+        );
+      }
+
+      if (!res.body) {
+        return await this.generate(ctx);
+      }
+
+      let replyText = '';
+      let inputTokens = Math.ceil(ctx.systemInstruction.length / 4);
+      let outputTokens = 0;
+      const toolAccum = new Map<
+        number,
+        { id: string; name: string; argChunks: string[] }
+      >();
+
+      await readSseLines(
+        res.body,
+        (payload) => {
+          if (!payload || payload === '[DONE]') return;
+          try {
+            const parsed = JSON.parse(payload) as {
+              error?: { message?: string; code?: unknown };
+              usage?: { prompt_tokens?: number; completion_tokens?: number };
+              choices?: {
+                delta?: {
+                  content?: string | null;
+                  tool_calls?: {
+                    index?: number;
+                    id?: string;
+                    function?: { name?: string; arguments?: string };
+                  }[];
+                };
+              }[];
+            };
+
+            if (parsed.error?.message) {
+              throw new ProviderCallError({
+                providerId: ctx.providerId,
+                modelId: ctx.modelId,
+                code: 'unknown',
+                retryable: false,
+                message: parsed.error.message,
+              });
+            }
+
+            if (parsed.usage?.prompt_tokens) {
+              inputTokens = parsed.usage.prompt_tokens;
+            }
+            if (parsed.usage?.completion_tokens) {
+              outputTokens = parsed.usage.completion_tokens;
+            }
+
+            const delta = parsed.choices?.[0]?.delta;
+            if (typeof delta?.content === 'string' && delta.content.length > 0) {
+              replyText += delta.content;
+              onDelta(delta.content);
+            }
+            if (Array.isArray(delta?.tool_calls)) {
+              for (const tc of delta.tool_calls) {
+                const idx = typeof tc.index === 'number' ? tc.index : 0;
+                const entry = toolAccum.get(idx) ?? {
+                  id: tc.id || `oa_${Date.now()}_${idx}`,
+                  name: '',
+                  argChunks: [],
+                };
+                if (tc.id) entry.id = tc.id;
+                if (tc.function?.name) entry.name += tc.function.name;
+                if (typeof tc.function?.arguments === 'string') {
+                  entry.argChunks.push(tc.function.arguments);
+                }
+                toolAccum.set(idx, entry);
+              }
+            }
+          } catch (inner) {
+            if (inner instanceof ProviderCallError) throw inner;
+          }
+        },
+        signal
+      );
+
+      if (outputTokens === 0) {
+        outputTokens = Math.ceil(replyText.length / 4);
+      }
+
+      const toolCalls: AgentToolCall[] = [];
+      for (const [, item] of [...toolAccum.entries()].sort((a, b) => a[0] - b[0])) {
+        if (!item.name) continue;
+        let args: Record<string, unknown> = {};
+        const raw = item.argChunks.join('').trim();
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              args = parsed as Record<string, unknown>;
+            }
+          } catch {
+            args = {};
+          }
+        }
+        toolCalls.push({ id: item.id, name: item.name, args });
+      }
+
+      return {
+        replyText,
+        toolCalls,
+        inputTokens,
+        outputTokens,
+        estimatedCostUsd: 0,
+        latencyMs: Date.now() - startedAt,
+        streamed: true,
+      };
+    } catch (err) {
+      throw normalizeProviderError(ctx.providerId, err, '', null, ctx.modelId);
+    } finally {
+      cleanup();
+    }
+  },
+
+  async healthCheck(ctx: { providerId: AgentProviderId; modelId: string }) {
+    const startedAt = Date.now();
+    try {
+      const { targetUrl, apiKey, providerName } = resolveOpenAiCompatibleTarget(ctx.providerId);
+      const { signal, cleanup } = mergeAbortSignals(undefined, 15_000);
+      try {
+        const res = await fetch(targetUrl, {
+          method: 'POST',
+          headers: buildHeaders(ctx.providerId, apiKey),
+          body: JSON.stringify({
+            model: ctx.modelId,
+            messages: [{ role: 'user', content: 'Reply strictly with OK.' }],
+            max_tokens: 16,
+            temperature: 0,
+          }),
+          signal,
+        });
+        sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          const normalized = normalizeProviderError(
+            ctx.providerId,
+            res.status,
+            errText,
+            res.headers.get('retry-after'),
+            ctx.modelId
+          );
+          return {
+            ok: false,
+            latencyMs: Date.now() - startedAt,
+            message: normalized.details.message,
+            error: normalized.details,
+          };
+        }
+        const latencyMs = Date.now() - startedAt;
+        return {
+          ok: true,
+          latencyMs,
+          message: `${providerName} (${ctx.modelId}) responded cleanly in ${latencyMs}ms.`,
+        };
+      } finally {
+        cleanup();
+      }
+    } catch (err) {
+      const normalized = normalizeProviderError(ctx.providerId, err, '', null, ctx.modelId);
+      return {
+        ok: false,
+        latencyMs: Date.now() - startedAt,
+        message: normalized.details.message,
+        error: normalized.details,
+      };
+    }
+  },
+};

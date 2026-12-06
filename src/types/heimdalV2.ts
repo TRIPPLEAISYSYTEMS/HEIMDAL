@@ -191,8 +191,14 @@ export interface AIChatMessage {
   agentId: AgentId;
   content: string;
   createdAt: string;
+  providerId?: string;
+  modelId?: string;
   providerLabel?: string;
   modelLabel?: string;
+  fallbackFrom?: string;
+  routingReason?: string;
+  isPartial?: boolean;
+  errorCode?: string;
   sources?: ConversationSourceRef[];
   steps?: OrchestrationStep[];
   toolResults?: { name: string; ok: boolean; summary: string }[];
@@ -207,6 +213,8 @@ export interface AIConversation {
   agentId: AgentId;
   providerId: string;
   modelId: string;
+  routingMode?: 'manual' | 'auto_free' | 'auto_best';
+  taskProfile?: 'general' | 'reasoning' | 'coding' | 'vision' | 'long_context' | 'fast';
   attachedContext: { id: string; type: string; label: string }[];
   excludedContextIds: string[];
   messages: AIChatMessage[];
@@ -224,6 +232,10 @@ export interface AIUsageRecord {
   estimatedCostUsd: number;
   latencyMs: number;
   status: 'ok' | 'error';
+  errorCode?: string;
+  routingMode?: 'manual' | 'auto_free' | 'auto_best';
+  quotaSource?: 'provider_reported' | 'locally_estimated' | 'unknown';
+  fallbackUsed?: boolean;
   createdAt: string;
 }
 

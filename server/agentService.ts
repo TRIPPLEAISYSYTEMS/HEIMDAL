@@ -1,5 +1,3 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import type { Content, Part } from '@google/genai';
 import {
   AGENT_PROVIDERS,
   AGENT_VOICE_OPTIONS,
@@ -13,30 +11,57 @@ import type {
   AgentSettings,
   AgentVoiceName,
 } from '../src/lib/agentProviders.ts';
-import {
-  AGENT_FUNCTION_DECLARATIONS,
-  buildAgentSystemInstruction,
-  getAnthropicToolsSchema,
-  getOpenAIToolsSchema,
-} from './agentTools.ts';
-import type { AgentToolCall } from './agentTools.ts';
-import {
-  selectOrchestratedAgent,
-  SPECIALIZED_AGENTS,
-  validateExternalHttpUrl,
-} from './orchestrator.ts';
+import type {
+  CompareModelResult,
+  RouteSelectionExplanation,
+  RoutingMode,
+  TaskProfile,
+} from '../src/lib/ai/aiTypes.ts';
 import type { AgentId } from '../src/types/heimdalV2.ts';
+import { buildAgentSystemInstruction } from './agentTools.ts';
+import type { AgentToolCall } from './agentTools.ts';
+import { selectOrchestratedAgent, SPECIALIZED_AGENTS } from './orchestrator.ts';
+import { shouldAttemptRetrySameModel, shouldFallbackToAnotherCandidate } from './ai/fallbackPolicy.ts';
+import { selectRoutePlan } from './ai/modelRouter.ts';
+import { normalizeProviderError, ProviderCallError } from './ai/providerErrors.ts';
+import { sharedProviderRegistry } from './ai/providerRegistry.ts';
+import { sharedQuotaManager } from './ai/quotaManager.ts';
+import type { AdapterGenerationResult, ProviderAdapter } from './ai/providers/adapterTypes.ts';
+import { messageHasImageAttachment } from './ai/providers/adapterTypes.ts';
+import { anthropicProviderAdapter } from './ai/providers/anthropicProvider.ts';
+import { cloudflareProviderAdapter } from './ai/providers/cloudflareProvider.ts';
+import {
+  createGeminiClient,
+  createGeminiLiveClient,
+  GEMINI_LIVE_MODEL,
+  GEMINI_TRANSCRIBE_MODEL,
+  GEMINI_TTS_MODEL,
+  geminiProviderAdapter,
+} from './ai/providers/geminiProvider.ts';
+import { ollamaProviderAdapter } from './ai/providers/ollamaProvider.ts';
+import { openAiCompatibleProviderAdapter } from './ai/providers/openAiCompatibleProvider.ts';
 
-export const GEMINI_LIVE_MODEL = 'gemini-4-live';
-export const GEMINI_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
-export const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+export {
+  createGeminiClient,
+  createGeminiLiveClient,
+  GEMINI_LIVE_MODEL,
+  GEMINI_TRANSCRIBE_MODEL,
+  GEMINI_TTS_MODEL,
+};
 
 const VALID_PROVIDER_IDS = new Set<AgentProviderId>(AGENT_PROVIDERS.map((p) => p.id));
 const VALID_VOICE_NAMES = new Set<AgentVoiceName>(AGENT_VOICE_OPTIONS.map((v) => v.id));
 const VALID_DEPTHS = new Set<AgentReasoningDepth>(['fast', 'balanced', 'deep']);
-const ANTHROPIC_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
-const UPSTREAM_TIMEOUT_MS = 45_000;
-const MODEL_ID_PATTERN = /^[a-zA-Z0-9._:/-]{1,160}$/;
+const VALID_ROUTING_MODES = new Set<RoutingMode>(['manual', 'auto_free', 'auto_best']);
+const VALID_TASK_PROFILES = new Set<TaskProfile>([
+  'general',
+  'reasoning',
+  'coding',
+  'vision',
+  'long_context',
+  'fast',
+]);
+const MODEL_ID_PATTERN = /^[a-zA-Z0-9._:/@-]{1,160}$/;
 
 export interface AgentAttachmentInput {
   name: string;
@@ -58,6 +83,10 @@ export interface AgentChatMessageInput {
 export interface AgentChatRequest {
   provider: AgentProviderId;
   model: string;
+  routingMode: RoutingMode;
+  taskProfile: TaskProfile;
+  allowPaidFallback?: boolean;
+  userId?: string;
   agentId?: AgentId;
   agentConfig: AgentSettings;
   workspaceContext: unknown;
@@ -72,6 +101,9 @@ export interface AgentChatResponse {
   modelUsed: string;
   agentUsed: AgentId;
   handoffReason?: string;
+  routing?: RouteSelectionExplanation;
+  toolsDisabledReason?: string;
+  streamed?: boolean;
   usage: {
     inputTokens: number;
     outputTokens: number;
@@ -80,57 +112,27 @@ export interface AgentChatResponse {
   };
 }
 
-let cachedStandardKey = '';
-let cachedStandardClient: GoogleGenAI | null = null;
-let cachedLiveKey = '';
-let cachedLiveClient: GoogleGenAI | null = null;
-
-export function createGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
-  if (!apiKey) return null;
-  if (cachedStandardClient && cachedStandardKey === apiKey) {
-    return cachedStandardClient;
-  }
-  cachedStandardKey = apiKey;
-  cachedStandardClient = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-  return cachedStandardClient;
+function getAdapterForProvider(providerId: AgentProviderId): ProviderAdapter {
+  const def = getProviderDefinition(providerId);
+  if (def.protocol === 'gemini') return geminiProviderAdapter;
+  if (def.protocol === 'anthropic') return anthropicProviderAdapter;
+  if (def.protocol === 'cloudflare') return cloudflareProviderAdapter;
+  if (def.protocol === 'ollama') return ollamaProviderAdapter;
+  return openAiCompatibleProviderAdapter;
 }
 
-export function createGeminiLiveClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
-  if (!apiKey) return null;
-  if (cachedLiveClient && cachedLiveKey === apiKey) {
-    return cachedLiveClient;
-  }
-  cachedLiveKey = apiKey;
-  cachedLiveClient = new GoogleGenAI({
-    apiKey,
-    apiVersion: 'v1beta',
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-  return cachedLiveClient;
-}
-
-export function getProvidersWithStatus(): AgentProviderStatus[] {
+export function getProvidersWithStatus(userId?: string): AgentProviderStatus[] {
+  const entries = sharedProviderRegistry.getCatalogEntries(userId);
   return AGENT_PROVIDERS.map((provider) => {
-    const configured =
-      provider.id === 'custom'
-        ? Boolean(process.env.CUSTOM_AI_BASE_URL?.trim() || process.env.OLLAMA_BASE_URL?.trim())
-        : Boolean(process.env[provider.envVar]?.trim());
+    const entry = entries.find((e) => e.id === provider.id);
     return {
       ...provider,
-      configured,
+      configured: entry?.configured ?? false,
+      enabled: entry?.enabled ?? true,
+      credentialStatus: entry?.credentialStatus ?? 'not_configured',
+      lastTestedAt: entry?.lastTestedAt,
+      lastLatencyMs: entry?.lastLatencyMs,
+      lastError: entry?.lastError,
     };
   });
 }
@@ -146,18 +148,27 @@ export function validateChatRequest(
     return { ok: false, error: 'Invalid request body: non-empty messages array is required.' };
   }
 
-  const rawProvider = typeof body.provider === 'string' ? body.provider.trim() : '';
-  const providerId: AgentProviderId = VALID_PROVIDER_IDS.has(rawProvider as AgentProviderId)
-    ? (rawProvider as AgentProviderId)
-    : DEFAULT_AGENT_SETTINGS.provider;
+  const rawProvider = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : '';
+  if (rawProvider === 'openai') {
+    return {
+      ok: false,
+      error:
+        'OpenAI API provider is disabled in HEIMDAL. Use Gemini, OpenRouter, Groq, Cloudflare Workers AI, Cerebras, or open ChatGPT via External Account Access.',
+    };
+  }
   if (rawProvider && !VALID_PROVIDER_IDS.has(rawProvider as AgentProviderId)) {
     return { ok: false, error: `Unsupported AI provider "${rawProvider}".` };
   }
+  const providerId: AgentProviderId = VALID_PROVIDER_IDS.has(rawProvider as AgentProviderId)
+    ? (rawProvider as AgentProviderId)
+    : DEFAULT_AGENT_SETTINGS.provider;
 
   const providerDef = getProviderDefinition(providerId);
   const rawModel = typeof body.model === 'string' ? body.model.trim() : '';
-  const model =
-    rawModel && MODEL_ID_PATTERN.test(rawModel) ? rawModel : providerDef.models[0].id;
+  if (rawModel && !MODEL_ID_PATTERN.test(rawModel)) {
+    return { ok: false, error: 'Invalid model identifier format.' };
+  }
+  const model = rawModel || providerDef.models[0].id;
 
   const rawCfg =
     body.agentConfig && typeof body.agentConfig === 'object'
@@ -170,9 +181,36 @@ export function validateChatRequest(
       ? (rawCfg.reasoningDepth as AgentReasoningDepth)
       : 'balanced';
 
+  const rawRouting =
+    typeof body.routingMode === 'string'
+      ? body.routingMode
+      : typeof rawCfg.routingMode === 'string'
+      ? rawCfg.routingMode
+      : rawProvider
+      ? 'manual'
+      : 'auto_free';
+  const routingMode: RoutingMode = VALID_ROUTING_MODES.has(rawRouting as RoutingMode)
+    ? (rawRouting as RoutingMode)
+    : 'auto_free';
+
+  const rawProfile =
+    typeof body.taskProfile === 'string'
+      ? body.taskProfile
+      : typeof rawCfg.taskProfile === 'string'
+      ? rawCfg.taskProfile
+      : 'general';
+  const taskProfile: TaskProfile = VALID_TASK_PROFILES.has(rawProfile as TaskProfile)
+    ? (rawProfile as TaskProfile)
+    : 'general';
+
+  const allowPaidFallback = Boolean(body.allowPaidFallback ?? rawCfg.allowPaidFallback ?? false);
+
   const agentConfig: AgentSettings = {
     provider: providerId,
     model,
+    routingMode,
+    taskProfile,
+    allowPaidFallback,
     agentName:
       typeof rawCfg.agentName === 'string' && rawCfg.agentName.trim()
         ? rawCfg.agentName.trim().slice(0, 80)
@@ -256,6 +294,9 @@ export function validateChatRequest(
     data: {
       provider: providerId,
       model,
+      routingMode,
+      taskProfile,
+      allowPaidFallback,
       agentId,
       agentConfig,
       workspaceContext: body.workspaceContext,
@@ -264,685 +305,454 @@ export function validateChatRequest(
   };
 }
 
-function sanitizeUpstreamError(rawText: string): string {
-  const cleaned = rawText
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return cleaned.slice(0, 260);
+export interface StreamEventCallbacks {
+  onStep?: (step: { agentId: AgentId; action: string; status: 'running' | 'completed' }) => void;
+  onRoute?: (routing: RouteSelectionExplanation) => void;
+  onDelta?: (text: string) => void;
+  abortSignal?: AbortSignal;
 }
 
-function isTransientStatus(status: number): boolean {
-  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
-}
-
-async function fetchWithRetry(
-  url: string,
-  init: RequestInit,
-  maxAttempts = 3
-): Promise<Response> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    try {
-      const response = await fetch(url, {
-        ...init,
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      });
-      if (!isTransientStatus(response.status) || attempt === maxAttempts - 1) {
-        return response;
-      }
-    } catch (err) {
-      lastError = err;
-      if (attempt === maxAttempts - 1) throw err;
-    }
-    await new Promise((r) => setTimeout(r, 400 * Math.pow(2, attempt)));
-  }
-  throw lastError instanceof Error ? lastError : new Error('Upstream request failed.');
-}
-
-async function runGeminiWithRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastErr = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const status =
-        err && typeof err === 'object' && 'status' in err
-          ? Number((err as { status?: unknown }).status)
-          : 0;
-      const transient =
-        isTransientStatus(status) ||
-        /\b(429|503|500|RESOURCE_EXHAUSTED|UNAVAILABLE|ETIMEDOUT|ECONNRESET)\b/i.test(msg);
-      if (!transient || attempt === maxAttempts - 1) {
-        throw err;
-      }
-      await new Promise((r) => setTimeout(r, 400 * Math.pow(2, attempt)));
-    }
-  }
-  throw lastErr instanceof Error ? lastErr : new Error('Gemini request failed.');
-}
-
-function buildTextWithAttachments(msg: AgentChatMessageInput): string {
-  const chunks: string[] = [];
-  if (msg.text?.trim()) {
-    chunks.push(msg.text.trim());
-  }
-  for (const att of msg.attachments ?? []) {
-    if (att.textContent?.trim()) {
-      chunks.push(
-        `\n--- Uploaded Document: ${att.name} (${att.mimeType}) ---\n${att.textContent.slice(0, 32000)}\n--- End Document ---`
-      );
-    } else if (!att.base64Data) {
-      chunks.push(`[Attached file: ${att.name} (${att.mimeType})]`);
-    }
-  }
-  return chunks.join('\n').trim() || '(empty message)';
-}
-
-function hasFunctionCallPart(content: Content | undefined): boolean {
-  if (!content || content.role !== 'model' || !Array.isArray(content.parts)) return false;
-  return content.parts.some((p) => Boolean(p && typeof p === 'object' && 'functionCall' in p));
-}
-
-function buildGeminiContents(messages: AgentChatMessageInput[]): Content[] {
-  const contents: Content[] = [];
-  for (const msg of messages) {
-    if (msg.role === 'user') {
-      const parts: Part[] = [];
-      for (const att of msg.attachments ?? []) {
-        if (att.base64Data && att.mimeType) {
-          parts.push({
-            inlineData: {
-              mimeType: att.mimeType,
-              data: att.base64Data,
-            },
-          });
-        }
-      }
-      parts.push({ text: buildTextWithAttachments(msg) });
-      contents.push({ role: 'user', parts });
-    } else if (msg.role === 'assistant') {
-      if (msg.geminiModelContent && typeof msg.geminiModelContent === 'object') {
-        const candidate = msg.geminiModelContent as Content;
-        if (Array.isArray(candidate.parts) && candidate.parts.length > 0) {
-          contents.push(candidate);
-          continue;
-        }
-      }
-      const parts: Part[] = [];
-      if (msg.text?.trim()) {
-        parts.push({ text: msg.text });
-      }
-      if (msg.toolCalls && msg.toolCalls.length > 0) {
-        for (const tc of msg.toolCalls) {
-          parts.push({
-            functionCall: {
-              id: tc.id,
-              name: tc.name,
-              args: tc.args ?? {},
-            },
-          });
-        }
-      }
-      if (parts.length === 0) {
-        parts.push({ text: 'Done.' });
-      }
-      contents.push({ role: 'model', parts });
-    } else if (msg.role === 'tool' && msg.toolResults && msg.toolResults.length > 0) {
-      const prev = contents[contents.length - 1];
-      if (hasFunctionCallPart(prev)) {
-        contents.push({
-          role: 'user',
-          parts: msg.toolResults.map((res) => ({
-            functionResponse: {
-              id: res.id,
-              name: res.name,
-              response: { result: res.result },
-            },
-          })),
-        });
-      } else {
-        // Orphan tool result after thread truncation or provider switch: serialize as plain context
-        contents.push({
-          role: 'user',
-          parts: [
-            {
-              text: `[Prior Tool Execution Results]: ${JSON.stringify(msg.toolResults).slice(0, 12000)}`,
-            },
-          ],
-        });
-      }
-    }
-  }
-  return contents;
-}
-
-async function runGeminiTurn(
+async function executeWithRouting(
   req: AgentChatRequest,
-  agentUsed: AgentId,
-  specializationNote: string,
-  handoffReason?: string
+  streamMode: boolean,
+  callbacks: StreamEventCallbacks = {}
 ): Promise<AgentChatResponse> {
-  const startedAt = Date.now();
-  const ai = createGeminiClient();
-  if (!ai) {
-    throw new Error(
-      'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets to enable Gemini.'
-    );
-  }
-
-  const requestedModel = req.model || 'gemini-4-hydrogen';
-  const model =
-    requestedModel === 'gemini-4-carbon' ||
-    requestedModel === 'gemini-4-neon' ||
-    requestedModel === 'gemini-4-argon'
-      ? 'gemini-4-hydrogen'
-      : requestedModel;
-  const systemInstruction = buildAgentSystemInstruction(
-    req.agentConfig,
-    req.workspaceContext,
-    false,
-    specializationNote
-  );
-  const contents = buildGeminiContents(req.messages);
-
-  const depth = req.agentConfig.reasoningDepth;
-  const thinkingLevel =
-    depth === 'fast'
-      ? ThinkingLevel.LOW
-      : depth === 'deep'
-      ? ThinkingLevel.HIGH
-      : ThinkingLevel.MEDIUM;
-
-  const isGeminiSeries = model.startsWith('gemini-4') || model.startsWith('gemini-3');
-
-  const config: Record<string, unknown> = {
-    systemInstruction,
-    tools: [{ functionDeclarations: AGENT_FUNCTION_DECLARATIONS }],
-  };
-
-  if (isGeminiSeries && model !== 'gemini-3.1-flash-lite') {
-    config.thinkingConfig = { thinkingLevel };
-  }
-
-  const response = await runGeminiWithRetry(() =>
-    ai.models.generateContent({
-      model,
-      contents,
-      config,
-    })
-  );
-
-  const modelContent = response.candidates?.[0]?.content;
-  const functionCalls = response.functionCalls ?? [];
-  const toolCalls: AgentToolCall[] = functionCalls.map((fc, idx) => ({
-    id: fc.id || `call_${Date.now()}_${idx}`,
-    name: fc.name || 'unknown_tool',
-    args: (fc.args && typeof fc.args === 'object' ? fc.args : {}) as Record<string, unknown>,
-  }));
-
-  const usageMeta = (response as { usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } }).usageMetadata;
-  const inputTokens = usageMeta?.promptTokenCount ?? Math.ceil(systemInstruction.length / 4);
-  const outputTokens = usageMeta?.candidatesTokenCount ?? Math.ceil((response.text ?? '').length / 4);
-
-  return {
-    replyText: response.text ?? '',
-    toolCalls,
-    geminiModelContent: modelContent,
-    providerUsed: 'gemini',
-    modelUsed: model,
-    agentUsed,
-    handoffReason,
-    usage: {
-      inputTokens,
-      outputTokens,
-      estimatedCostUsd: Number(((inputTokens * 0.00000125) + (outputTokens * 0.000005)).toFixed(6)),
-      latencyMs: Date.now() - startedAt,
-    },
-  };
-}
-
-async function runOpenAICompatibleTurn(
-  req: AgentChatRequest,
-  agentUsed: AgentId,
-  specializationNote: string,
-  handoffReason?: string
-): Promise<AgentChatResponse> {
-  const startedAt = Date.now();
-  const provider = getProviderDefinition(req.provider);
-  let targetUrl = provider.baseUrl ?? '';
-  let apiKey = process.env[provider.envVar]?.trim() ?? '';
-
-  if (provider.id === 'custom') {
-    const rawBase =
-      process.env.CUSTOM_AI_BASE_URL?.trim() || process.env.OLLAMA_BASE_URL?.trim() || '';
-    if (!rawBase) {
-      throw new Error(
-        'CUSTOM_AI_BASE_URL or OLLAMA_BASE_URL is not configured on the server.'
-      );
-    }
-    const allowLocal = process.env.ALLOW_LOCAL_AI === 'true' || Boolean(process.env.OLLAMA_BASE_URL?.trim());
-    const urlCheck = validateExternalHttpUrl(rawBase, allowLocal);
-    if (!urlCheck.ok || !urlCheck.url) {
-      throw new Error(urlCheck.error || 'Custom AI base URL failed security validation.');
-    }
-    targetUrl = urlCheck.url.endsWith('/chat/completions')
-      ? urlCheck.url
-      : `${urlCheck.url.replace(/\/+$/, '')}/v1/chat/completions`;
-    apiKey = process.env.CUSTOM_AI_API_KEY?.trim() || 'ollama';
-  } else {
-    if (!apiKey) {
-      throw new Error(
-        `${provider.envVar} is not configured on the server. Add it in Settings > Secrets to use ${provider.name}.`
-      );
-    }
-    if (!targetUrl || !targetUrl.startsWith('https://')) {
-      throw new Error(`Provider ${provider.name} does not have a valid HTTPS endpoint configured.`);
-    }
-  }
-
-  const systemInstruction = buildAgentSystemInstruction(
-    req.agentConfig,
-    req.workspaceContext,
-    false,
-    specializationNote
-  );
-
-  const openAiMessages: Record<string, unknown>[] = [
-    { role: 'system', content: systemInstruction },
-  ];
-
-  for (const msg of req.messages) {
-    if (msg.role === 'user') {
-      const imageAtts = (msg.attachments ?? []).filter(
-        (a) => a.base64Data && a.mimeType.startsWith('image/') && provider.supportsFiles === 'vision'
-      );
-      const textBody = buildTextWithAttachments(msg);
-      if (imageAtts.length > 0) {
-        openAiMessages.push({
-          role: 'user',
-          content: [
-            { type: 'text', text: textBody },
-            ...imageAtts.map((img) => ({
-              type: 'image_url',
-              image_url: { url: `data:${img.mimeType};base64,${img.base64Data}` },
-            })),
-          ],
-        });
-      } else {
-        openAiMessages.push({ role: 'user', content: textBody });
-      }
-    } else if (msg.role === 'assistant') {
-      if (msg.toolCalls && msg.toolCalls.length > 0) {
-        openAiMessages.push({
-          role: 'assistant',
-          content: msg.text?.trim() ? msg.text : null,
-          tool_calls: msg.toolCalls.map((tc) => ({
-            id: tc.id,
-            type: 'function',
-            function: {
-              name: tc.name,
-              arguments: JSON.stringify(tc.args ?? {}),
-            },
-          })),
-        });
-      } else if (msg.text?.trim()) {
-        openAiMessages.push({ role: 'assistant', content: msg.text });
-      }
-    } else if (msg.role === 'tool' && msg.toolResults) {
-      for (const tr of msg.toolResults) {
-        openAiMessages.push({
-          role: 'tool',
-          tool_call_id: tr.id,
-          content: JSON.stringify(tr.result ?? {}),
-        });
-      }
-    }
-  }
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${apiKey}`,
-  };
-  if (provider.id === 'openrouter') {
-    headers['HTTP-Referer'] = 'https://heimdal.local';
-    headers['X-Title'] = 'Heimdal Command Center';
-  }
-
-  const resolvedModel = req.model || provider.models[0].id;
-  const temperature =
-    req.agentConfig.reasoningDepth === 'fast'
-      ? 0.2
-      : req.agentConfig.reasoningDepth === 'deep'
-      ? 0.4
-      : 0.3;
-
-  const bodyWithTools = {
-    model: resolvedModel,
-    messages: openAiMessages,
-    tools: getOpenAIToolsSchema(),
-    tool_choice: 'auto',
-    temperature,
-    max_tokens: 4096,
-  };
-
-  let res = await fetchWithRetry(targetUrl, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(bodyWithTools),
-  });
-
-  // Some reasoning models (e.g. deepseek-r1) reject `tools`; retry cleanly without `tools` if needed
-  if (!res.ok && res.status === 400) {
-    const errText = await res.text().catch(() => '');
-    if (/tool|function/i.test(errText)) {
-      res = await fetchWithRetry(targetUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: resolvedModel,
-          messages: openAiMessages,
-          temperature,
-          max_tokens: 4096,
-        }),
-      });
-    } else {
-      throw new Error(`${provider.name} API error (400): ${sanitizeUpstreamError(errText)}`);
-    }
-  }
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(
-      `${provider.name} API error (${res.status}): ${sanitizeUpstreamError(errText) || res.statusText}`
-    );
-  }
-
-  const json = (await res.json()) as {
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
-    choices?: {
-      message?: {
-        content?: string | null;
-        tool_calls?: {
-          id?: string;
-          function?: { name?: string; arguments?: unknown };
-        }[];
-      };
-    }[];
-  };
-
-  const choiceMsg = json.choices?.[0]?.message;
-  const rawCalls = choiceMsg?.tool_calls ?? [];
-  const toolCalls: AgentToolCall[] = rawCalls.map((tc, idx) => {
-    let parsedArgs: Record<string, unknown> = {};
-    const rawArgs = tc.function?.arguments;
-    if (typeof rawArgs === 'string' && rawArgs.trim()) {
-      try {
-        const parsed = JSON.parse(rawArgs);
-        if (parsed && typeof parsed === 'object') {
-          parsedArgs = parsed as Record<string, unknown>;
-        }
-      } catch {
-        parsedArgs = {};
-      }
-    } else if (rawArgs && typeof rawArgs === 'object') {
-      parsedArgs = rawArgs as Record<string, unknown>;
-    }
-    return {
-      id: tc.id || `oa_${Date.now()}_${idx}`,
-      name: tc.function?.name || 'unknown_tool',
-      args: parsedArgs,
-    };
-  });
-
-  const replyText = typeof choiceMsg?.content === 'string' ? choiceMsg.content : '';
-  const inputTokens = json.usage?.prompt_tokens ?? Math.ceil(systemInstruction.length / 4);
-  const outputTokens = json.usage?.completion_tokens ?? Math.ceil(replyText.length / 4);
-
-  return {
-    replyText,
-    toolCalls,
-    providerUsed: provider.id,
-    modelUsed: resolvedModel,
-    agentUsed,
-    handoffReason,
-    usage: {
-      inputTokens,
-      outputTokens,
-      estimatedCostUsd: Number(((inputTokens * 0.000001) + (outputTokens * 0.000003)).toFixed(6)),
-      latencyMs: Date.now() - startedAt,
-    },
-  };
-}
-
-type AnthropicMessage = {
-  role: 'user' | 'assistant';
-  content: Record<string, unknown>[];
-};
-
-function pushMergedAnthropicMessage(
-  target: AnthropicMessage[],
-  role: 'user' | 'assistant',
-  blocks: Record<string, unknown>[]
-) {
-  if (blocks.length === 0) return;
-  const prev = target[target.length - 1];
-  if (prev && prev.role === role) {
-    prev.content.push(...blocks);
-  } else {
-    target.push({ role, content: [...blocks] });
-  }
-}
-
-async function runAnthropicTurn(
-  req: AgentChatRequest,
-  agentUsed: AgentId,
-  specializationNote: string,
-  handoffReason?: string
-): Promise<AgentChatResponse> {
-  const startedAt = Date.now();
-  const provider = getProviderDefinition('anthropic');
-  const apiKey = process.env[provider.envVar]?.trim();
-  if (!apiKey) {
-    throw new Error(
-      'ANTHROPIC_API_KEY is not configured on the server. Add it in Settings > Secrets to use Anthropic Claude.'
-    );
-  }
-  if (!provider.baseUrl || !provider.baseUrl.startsWith('https://')) {
-    throw new Error('Anthropic API URL is missing or insecure.');
-  }
-
-  const systemInstruction = buildAgentSystemInstruction(
-    req.agentConfig,
-    req.workspaceContext,
-    false,
-    specializationNote
-  );
-
-  const anthropicMessages: AnthropicMessage[] = [];
-  for (const msg of req.messages) {
-    if (msg.role === 'user') {
-      const blocks: Record<string, unknown>[] = [];
-      for (const att of msg.attachments ?? []) {
-        if (att.base64Data && ANTHROPIC_IMAGE_MIMES.has(att.mimeType)) {
-          blocks.push({
-            type: 'image',
-            source: {
-              type: 'base64',
-              media_type: att.mimeType,
-              data: att.base64Data,
-            },
-          });
-        }
-      }
-      blocks.push({ type: 'text', text: buildTextWithAttachments(msg) });
-      pushMergedAnthropicMessage(anthropicMessages, 'user', blocks);
-    } else if (msg.role === 'assistant') {
-      const blocks: Record<string, unknown>[] = [];
-      if (msg.text?.trim()) {
-        blocks.push({ type: 'text', text: msg.text });
-      }
-      for (const tc of msg.toolCalls ?? []) {
-        blocks.push({
-          type: 'tool_use',
-          id: tc.id,
-          name: tc.name,
-          input: tc.args ?? {},
-        });
-      }
-      if (blocks.length > 0) {
-        pushMergedAnthropicMessage(anthropicMessages, 'assistant', blocks);
-      }
-    } else if (msg.role === 'tool' && msg.toolResults && msg.toolResults.length > 0) {
-      pushMergedAnthropicMessage(
-        anthropicMessages,
-        'user',
-        msg.toolResults.map((tr) => ({
-          type: 'tool_result',
-          tool_use_id: tr.id,
-          content: JSON.stringify(tr.result ?? {}),
-        }))
-      );
-    }
-  }
-
-  while (anthropicMessages.length > 0 && anthropicMessages[0].role !== 'user') {
-    anthropicMessages.shift();
-  }
-  if (anthropicMessages.length === 0) {
-    anthropicMessages.push({
-      role: 'user',
-      content: [{ type: 'text', text: 'Continue.' }],
-    });
-  }
-
-  const model = req.model || provider.models[0].id;
-  const temperature =
-    req.agentConfig.reasoningDepth === 'fast'
-      ? 0.2
-      : req.agentConfig.reasoningDepth === 'deep'
-      ? 0.4
-      : 0.3;
-
-  const res = await fetchWithRetry(provider.baseUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 4096,
-      temperature,
-      system: systemInstruction,
-      messages: anthropicMessages,
-      tools: getAnthropicToolsSchema(),
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Anthropic API error (${res.status}): ${sanitizeUpstreamError(errText)}`);
-  }
-
-  const json = (await res.json()) as {
-    usage?: { input_tokens?: number; output_tokens?: number };
-    content?: {
-      type: string;
-      text?: string;
-      id?: string;
-      name?: string;
-      input?: Record<string, unknown>;
-    }[];
-  };
-
-  const textParts: string[] = [];
-  const toolCalls: AgentToolCall[] = [];
-  for (const block of json.content ?? []) {
-    if (block.type === 'text' && block.text) textParts.push(block.text);
-    if (block.type === 'tool_use' && block.name) {
-      toolCalls.push({
-        id: block.id || `ant_${Date.now()}_${toolCalls.length}`,
-        name: block.name,
-        args: block.input ?? {},
-      });
-    }
-  }
-
-  const replyText = textParts.join('\n');
-  const inputTokens = json.usage?.input_tokens ?? Math.ceil(systemInstruction.length / 4);
-  const outputTokens = json.usage?.output_tokens ?? Math.ceil(replyText.length / 4);
-
-  return {
-    replyText,
-    toolCalls,
-    providerUsed: 'anthropic',
-    modelUsed: model,
-    agentUsed,
-    handoffReason,
-    usage: {
-      inputTokens,
-      outputTokens,
-      estimatedCostUsd: Number(((inputTokens * 0.000003) + (outputTokens * 0.000015)).toFixed(6)),
-      latencyMs: Date.now() - startedAt,
-    },
-  };
-}
-
-export async function runAgentTurn(req: AgentChatRequest): Promise<AgentChatResponse> {
   const lastUserMsg = [...req.messages].reverse().find((m) => m.role === 'user')?.text ?? '';
   const requestedAgent: AgentId = req.agentId ?? 'executive';
   const { routedAgentId, handoffReason } = selectOrchestratedAgent(requestedAgent, lastUserMsg);
   const spec = SPECIALIZED_AGENTS[routedAgentId];
   const specializationNote = `${spec.name}: ${spec.instructions}`;
+  const userId = req.userId || 'server-user';
 
-  const provider = getProviderDefinition(req.provider);
-  if (provider.protocol === 'gemini') {
-    return runGeminiTurn(req, routedAgentId, specializationNote, handoffReason);
+  if (handoffReason) {
+    callbacks.onStep?.({
+      agentId: routedAgentId,
+      action: handoffReason,
+      status: 'completed',
+    });
   }
-  if (provider.protocol === 'anthropic') {
-    return runAnthropicTurn(req, routedAgentId, specializationNote, handoffReason);
+
+  const requiresVision = messageHasImageAttachment(req.messages);
+  const catalog = sharedProviderRegistry.getCatalogEntries(userId);
+  const plan = selectRoutePlan({
+    mode: req.routingMode,
+    taskProfile: req.taskProfile,
+    preferredProviderId: req.provider,
+    preferredModelId: req.model,
+    allowPaidFallback: req.allowPaidFallback,
+    costCeilingUsd: req.allowPaidFallback ? 10 : 0,
+    requiresVision,
+    requiresStreaming: false,
+    catalog,
+    quotaManager: sharedQuotaManager,
+    userId,
+  });
+
+  if (!plan.ok) {
+    throw new ProviderCallError({
+      providerId: req.provider,
+      modelId: req.model,
+      code:
+        plan.code === 'unsupported_capability'
+          ? 'unsupported_capability'
+          : plan.code === 'no_free_model_available'
+          ? 'quota_exhausted'
+          : 'model_unavailable',
+      retryable: false,
+      message: plan.message,
+    });
   }
-  return runOpenAICompatibleTurn(req, routedAgentId, specializationNote, handoffReason);
+
+  let hasEmittedDelta = false;
+  let lastError: ProviderCallError | null = null;
+  let firstFailure: {
+    providerId: AgentProviderId;
+    modelId: string;
+    code: ProviderCallError['details']['code'];
+    reason: string;
+  } | null = null;
+
+  for (let i = 0; i < plan.candidates.length; i += 1) {
+    const candidate = plan.candidates[i];
+    const adapter = getAdapterForProvider(candidate.providerId);
+    const supportsTools = candidate.model.supportsTools;
+    const toolsDisabledReason = !supportsTools
+      ? `${candidate.model.displayName} does not support structured tool calling; running in safe text-only mode.`
+      : undefined;
+
+    const systemInstruction = buildAgentSystemInstruction(
+      req.agentConfig,
+      req.workspaceContext,
+      false,
+      toolsDisabledReason ? `${specializationNote} ${toolsDisabledReason}` : specializationNote
+    );
+
+    const routeExplanation: RouteSelectionExplanation = {
+      ...plan.explanation,
+      selectedProviderId: candidate.providerId,
+      selectedModelId: candidate.model.modelId,
+      fallbackUsed: i > 0,
+      ...(firstFailure
+        ? {
+            fallbackFrom: {
+              providerId: firstFailure.providerId,
+              modelId: firstFailure.modelId,
+              errorCode: firstFailure.code,
+              reason: firstFailure.reason,
+            },
+          }
+        : {}),
+      reason:
+        i > 0 && firstFailure
+          ? `Switched from ${firstFailure.providerId} (${firstFailure.code}) to ${candidate.providerId} · ${candidate.model.displayName}.`
+          : plan.explanation.reason,
+    };
+
+    callbacks.onRoute?.(routeExplanation);
+
+    let attempt = 0;
+    while (attempt < 2) {
+      if (callbacks.abortSignal?.aborted) {
+        throw normalizeProviderError(
+          candidate.providerId,
+          new DOMException('Aborted', 'AbortError'),
+          '',
+          null,
+          candidate.model.modelId
+        );
+      }
+      const invokeStart = Date.now();
+      try {
+        const invokeCtx = {
+          providerId: candidate.providerId,
+          modelId: candidate.model.modelId,
+          systemInstruction,
+          messages: req.messages,
+          agentConfig: req.agentConfig,
+          supportsTools,
+          supportsVision: candidate.model.supportsVision,
+          abortSignal: callbacks.abortSignal,
+          userId,
+        };
+
+        let result: AdapterGenerationResult;
+        if (streamMode && candidate.model.supportsStreaming) {
+          result = await adapter.stream(invokeCtx, (delta) => {
+            if (delta) {
+              hasEmittedDelta = true;
+              callbacks.onDelta?.(delta);
+            }
+          });
+        } else {
+          result = await adapter.generate(invokeCtx);
+          if (streamMode && result.replyText) {
+            hasEmittedDelta = true;
+            callbacks.onDelta?.(result.replyText);
+          }
+        }
+
+        sharedQuotaManager.recordSuccess({
+          userId,
+          providerId: candidate.providerId,
+          modelId: candidate.model.modelId,
+          agentId: routedAgentId,
+          inputTokens: result.inputTokens,
+          outputTokens: result.outputTokens,
+          estimatedCostUsd: result.estimatedCostUsd,
+          latencyMs: result.latencyMs,
+          routingMode: req.routingMode,
+          fallbackUsed: i > 0,
+        });
+
+        return {
+          replyText: result.replyText,
+          toolCalls: result.toolCalls,
+          geminiModelContent: result.geminiModelContent,
+          providerUsed: candidate.providerId,
+          modelUsed: candidate.model.modelId,
+          agentUsed: routedAgentId,
+          handoffReason,
+          routing: routeExplanation,
+          toolsDisabledReason,
+          streamed: result.streamed,
+          usage: {
+            inputTokens: result.inputTokens,
+            outputTokens: result.outputTokens,
+            estimatedCostUsd: result.estimatedCostUsd,
+            latencyMs: result.latencyMs,
+          },
+        };
+      } catch (err) {
+        const normalized = normalizeProviderError(
+          candidate.providerId,
+          err,
+          '',
+          null,
+          candidate.model.modelId
+        );
+        lastError = normalized;
+
+        if (normalized.details.code === 'model_unavailable') {
+          sharedProviderRegistry.markModelUnavailable(
+            candidate.providerId,
+            candidate.model.modelId
+          );
+        }
+
+        sharedQuotaManager.recordFailure({
+          userId,
+          providerId: candidate.providerId,
+          modelId: candidate.model.modelId,
+          agentId: routedAgentId,
+          latencyMs: Date.now() - invokeStart,
+          error: normalized.details,
+          routingMode: req.routingMode,
+          fallbackUsed: i > 0,
+        });
+
+        if (!hasEmittedDelta && shouldAttemptRetrySameModel(normalized.details, attempt)) {
+          attempt += 1;
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+
+        if (!firstFailure) {
+          firstFailure = {
+            providerId: candidate.providerId,
+            modelId: candidate.model.modelId,
+            code: normalized.details.code,
+            reason: normalized.details.message,
+          };
+        }
+
+        if (shouldFallbackToAnotherCandidate(req.routingMode, normalized.details, hasEmittedDelta)) {
+          break;
+        }
+        throw normalized;
+      }
+    }
+  }
+
+  throw (
+    lastError ??
+    new ProviderCallError({
+      providerId: req.provider,
+      modelId: req.model,
+      code: 'quota_exhausted',
+      retryable: false,
+      message: 'All eligible AI providers failed or are currently exhausted.',
+    })
+  );
+}
+
+export async function runAgentTurn(req: AgentChatRequest): Promise<AgentChatResponse> {
+  return executeWithRouting(req, false);
+}
+
+export async function runAgentTurnStream(
+  req: AgentChatRequest,
+  callbacks: StreamEventCallbacks
+): Promise<AgentChatResponse> {
+  return executeWithRouting(req, true, callbacks);
+}
+
+export async function runCompareTurns(params: {
+  userId: string;
+  targets: { providerId: AgentProviderId; modelId: string }[];
+  agentId: AgentId;
+  agentConfig: AgentSettings;
+  workspaceContext: unknown;
+  messages: AgentChatMessageInput[];
+  abortSignal?: AbortSignal;
+}): Promise<CompareModelResult[]> {
+  const requiresVision = messageHasImageAttachment(params.messages);
+  const catalog = sharedProviderRegistry.getCatalogEntries(params.userId);
+  const systemInstruction = buildAgentSystemInstruction(
+    params.agentConfig,
+    params.workspaceContext,
+    false,
+    `${SPECIALIZED_AGENTS[params.agentId].name}: ${SPECIALIZED_AGENTS[params.agentId].instructions} (Comparison mode: respond cleanly in text without executing workspace mutations.)`
+  );
+
+  const settled = await Promise.allSettled(
+    params.targets.map(async (target): Promise<CompareModelResult> => {
+      const providerEntry = catalog.find((p) => p.id === target.providerId);
+      const modelDesc = sharedProviderRegistry.findModelDescriptor(
+        target.providerId,
+        target.modelId
+      );
+      const displayName = modelDesc?.displayName ?? target.modelId;
+      const freeTierStatus = modelDesc?.freeTierStatus ?? providerEntry?.freeTierSummary ?? 'unknown';
+      const isLocal = providerEntry?.isLocal ?? false;
+
+      if (!providerEntry?.configured) {
+        return {
+          providerId: target.providerId,
+          modelId: target.modelId,
+          displayName,
+          ok: false,
+          error: `${providerEntry?.name ?? target.providerId} is not configured on the server.`,
+          errorCode: 'auth_failed',
+          freeTierStatus,
+          isLocal,
+        };
+      }
+      if (!providerEntry.enabled) {
+        return {
+          providerId: target.providerId,
+          modelId: target.modelId,
+          displayName,
+          ok: false,
+          error: `${providerEntry.name} is currently disabled.`,
+          errorCode: 'invalid_request',
+          freeTierStatus,
+          isLocal,
+        };
+      }
+      if (requiresVision && modelDesc && !modelDesc.supportsVision) {
+        return {
+          providerId: target.providerId,
+          modelId: target.modelId,
+          displayName,
+          ok: false,
+          error: 'Model does not support image attachments.',
+          errorCode: 'unsupported_capability',
+          freeTierStatus,
+          isLocal,
+        };
+      }
+
+      const adapter = getAdapterForProvider(target.providerId);
+      const startedAt = Date.now();
+      try {
+        const res = await adapter.generate({
+          providerId: target.providerId,
+          modelId: target.modelId,
+          systemInstruction,
+          messages: params.messages,
+          agentConfig: params.agentConfig,
+          supportsTools: false,
+          supportsVision: modelDesc?.supportsVision ?? false,
+          abortSignal: params.abortSignal,
+          userId: params.userId,
+        });
+        sharedQuotaManager.recordSuccess({
+          userId: params.userId,
+          providerId: target.providerId,
+          modelId: target.modelId,
+          agentId: params.agentId,
+          inputTokens: res.inputTokens,
+          outputTokens: res.outputTokens,
+          estimatedCostUsd: res.estimatedCostUsd,
+          latencyMs: res.latencyMs,
+          routingMode: 'compare',
+          fallbackUsed: false,
+        });
+        return {
+          providerId: target.providerId,
+          modelId: target.modelId,
+          displayName,
+          ok: true,
+          replyText: res.replyText,
+          freeTierStatus,
+          isLocal,
+          usage: {
+            inputTokens: res.inputTokens,
+            outputTokens: res.outputTokens,
+            estimatedCostUsd: res.estimatedCostUsd,
+            latencyMs: res.latencyMs,
+          },
+        };
+      } catch (err) {
+        const normalized = normalizeProviderError(
+          target.providerId,
+          err,
+          '',
+          null,
+          target.modelId
+        );
+        sharedQuotaManager.recordFailure({
+          userId: params.userId,
+          providerId: target.providerId,
+          modelId: target.modelId,
+          agentId: params.agentId,
+          latencyMs: Date.now() - startedAt,
+          error: normalized.details,
+          routingMode: 'compare',
+          fallbackUsed: false,
+        });
+        return {
+          providerId: target.providerId,
+          modelId: target.modelId,
+          displayName,
+          ok: false,
+          error: normalized.details.message,
+          errorCode: normalized.details.code,
+          freeTierStatus,
+          isLocal,
+        };
+      }
+    })
+  );
+
+  return settled.map((item, idx) =>
+    item.status === 'fulfilled'
+      ? item.value
+      : {
+          providerId: params.targets[idx].providerId,
+          modelId: params.targets[idx].modelId,
+          displayName: params.targets[idx].modelId,
+          ok: false,
+          error: item.reason instanceof Error ? item.reason.message : 'Comparison failed.',
+          errorCode: 'unknown' as const,
+          freeTierStatus: 'unknown' as const,
+          isLocal: false,
+        }
+  );
 }
 
 export async function testProviderConnection(
   providerId: AgentProviderId,
-  model?: string
-): Promise<{ ok: boolean; latencyMs: number; message: string }> {
-  const start = Date.now();
-  const status = getProvidersWithStatus().find((p) => p.id === providerId);
-  if (!status?.configured) {
-    return {
+  model?: string,
+  userId?: string
+): Promise<{ ok: boolean; latencyMs: number; message: string; errorCode?: string }> {
+  const configured = sharedProviderRegistry.isProviderConfigured(providerId, userId);
+  const def = getProviderDefinition(providerId);
+  if (!configured) {
+    const result = {
       ok: false,
-      latencyMs: Date.now() - start,
-      message: `${status?.envVar ?? 'API key'} is not configured on the server.`,
+      latencyMs: 0,
+      message: `${def.envVar}${def.secondaryEnvVar ? ` / ${def.secondaryEnvVar}` : ''} is not configured on the server.`,
+      errorCode: 'auth_failed',
     };
-  }
-  try {
-    const res = await runAgentTurn({
-      provider: providerId,
-      model: model || status.models[0].id,
-      agentId: 'executive',
-      agentConfig: { ...DEFAULT_AGENT_SETTINGS, provider: providerId, reasoningDepth: 'fast' },
-      workspaceContext: { probe: true },
-      messages: [{ id: 'probe', role: 'user', text: 'Reply strictly with OK.' }],
+    sharedQuotaManager.recordHealthTest(providerId, {
+      ok: false,
+      latencyMs: 0,
+      message: result.message,
+      error: {
+        providerId,
+        code: 'auth_failed',
+        retryable: false,
+        message: result.message,
+      },
     });
-    return {
-      ok: true,
-      latencyMs: res.usage.latencyMs,
-      message: `${status.name} (${res.modelUsed}) responded cleanly in ${res.usage.latencyMs}ms.`,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      latencyMs: Date.now() - start,
-      message: err instanceof Error ? err.message : 'Connection verification failed.',
-    };
+    return result;
   }
+
+  const targetModel = model || sharedProviderRegistry.getModelsForProvider(providerId)[0]?.modelId || def.models[0].id;
+  const adapter = getAdapterForProvider(providerId);
+  const outcome = await adapter.healthCheck({
+    providerId,
+    modelId: targetModel,
+    userId,
+  });
+  sharedQuotaManager.recordHealthTest(providerId, outcome);
+  return {
+    ok: outcome.ok,
+    latencyMs: outcome.latencyMs,
+    message: outcome.message,
+    errorCode: outcome.error?.code,
+  };
 }
 
 export async function transcribeAudioWithGemini(

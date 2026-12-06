@@ -2,11 +2,13 @@ import express from 'express';
 import { getProvidersWithStatus } from './agentService.ts';
 import { validateExternalHttpUrl } from './orchestrator.ts';
 
+import type { AuthenticatedRequest } from './ai/authMiddleware.ts';
+
 export function createIntegrationsRouter() {
   const router = express.Router();
 
-  router.get('/status', (_req, res) => {
-    const aiProviders = getProvidersWithStatus();
+  router.get('/status', (req: AuthenticatedRequest, res) => {
+    const aiProviders = getProvidersWithStatus(req.authUser?.userId);
     const integrations = [
       {
         id: 'google-calendar',

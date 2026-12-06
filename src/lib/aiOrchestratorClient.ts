@@ -9,7 +9,9 @@ import {
   PendingToolApproval,
   V2ModuleRoute,
 } from '../types/neuralTrack';
-import { resolveAgentApiUrl, type AgentProviderId, type AgentSettings } from './agentProviders';
+import { type AgentProviderId, type AgentSettings } from './agentProviders';
+import { authorizedAgentFetch } from './ai/aiApiClient';
+import type { RouteSelectionExplanation, RoutingMode, TaskProfile } from './ai/aiTypes';
 
 type V2Ctx = ReturnType<typeof useHeimdalV2>;
 
@@ -504,10 +506,26 @@ export async function processOrchestratedToolCalls(
   return { executed, pendingApprovals };
 }
 
+export interface StreamTurnResult {
+  replyText: string;
+  toolCalls: ToolCallPayload[];
+  providerUsed: AgentProviderId;
+  modelUsed: string;
+  agentUsed: AgentId;
+  handoffReason?: string;
+  routing?: RouteSelectionExplanation;
+  toolsDisabledReason?: string;
+  streamed?: boolean;
+  usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };
+}
+
 export async function streamAgentTurn(
   params: {
     provider: AgentProviderId;
     model: string;
+    routingMode?: RoutingMode;
+    taskProfile?: TaskProfile;
+    allowPaidFallback?: boolean;
     agentId: AgentId;
     agentConfig: AgentSettings;
     workspaceContext: unknown;
@@ -515,28 +533,27 @@ export async function streamAgentTurn(
       id: string;
       role: 'user' | 'assistant' | 'tool';
       text: string;
-      attachments?: { name: string; mimeType: string; textContent?: string }[];
+      attachments?: { name: string; mimeType: string; textContent?: string; base64Data?: string }[];
       toolCalls?: ToolCallPayload[];
       toolResults?: { id: string; name: string; result: unknown }[];
     }[];
   },
   onDelta: (chunk: string) => void,
-  onStep: (step: { agentId: AgentId; action: string; status: string }) => void
-): Promise<{
-  replyText: string;
-  toolCalls: ToolCallPayload[];
-  providerUsed: AgentProviderId;
-  modelUsed: string;
-  agentUsed: AgentId;
-  handoffReason?: string;
-  usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };
-}> {
-  const url = resolveAgentApiUrl('/api/agent/stream', params.agentConfig.apiBaseUrl);
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
+  onStep: (step: { agentId: AgentId; action: string; status: string }) => void,
+  options?: {
+    abortSignal?: AbortSignal;
+    onRoute?: (routing: RouteSelectionExplanation) => void;
+  }
+): Promise<StreamTurnResult> {
+  const res = await authorizedAgentFetch(
+    '/api/agent/stream',
+    {
+      method: 'POST',
+      body: JSON.stringify(params),
+      signal: options?.abortSignal,
+    },
+    params.agentConfig.apiBaseUrl
+  );
 
   if (!res.ok || !res.body) {
     const errJson = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -546,47 +563,53 @@ export async function streamAgentTurn(
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  let finalResult: {
-    replyText: string;
-    toolCalls: ToolCallPayload[];
-    providerUsed: AgentProviderId;
-    modelUsed: string;
-    agentUsed: AgentId;
-    handoffReason?: string;
-    usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };
-  } | null = null;
+  let finalResult: StreamTurnResult | null = null;
   let streamError: string | null = null;
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const frames = buffer.split('\n\n');
-    buffer = frames.pop() ?? '';
+  try {
+    while (true) {
+      if (options?.abortSignal?.aborted) {
+        await reader.cancel().catch(() => {});
+        throw new DOMException('Stream cancelled by user.', 'AbortError');
+      }
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop() ?? '';
 
-    for (const frame of frames) {
-      const lines = frame.split('\n');
-      let eventType = 'message';
-      let dataLine = '';
-      for (const line of lines) {
-        if (line.startsWith('event: ')) eventType = line.slice(7).trim();
-        if (line.startsWith('data: ')) dataLine += line.slice(6);
-      }
-      if (!dataLine) continue;
-      try {
-        const parsed = JSON.parse(dataLine);
-        if (eventType === 'delta' && typeof parsed.text === 'string') {
-          onDelta(parsed.text);
-        } else if (eventType === 'step') {
-          onStep(parsed);
-        } else if (eventType === 'result') {
-          finalResult = parsed;
-        } else if (eventType === 'error' && typeof parsed.error === 'string') {
-          streamError = parsed.error;
+      for (const frame of frames) {
+        const lines = frame.split(/\r?\n/);
+        let eventType = 'message';
+        let dataLine = '';
+        for (const line of lines) {
+          if (line.startsWith('event:')) eventType = line.slice(6).trim();
+          if (line.startsWith('data:')) dataLine += line.slice(5).trim();
         }
-      } catch {
-        // Ignore malformed SSE chunk
+        if (!dataLine) continue;
+        try {
+          const parsed = JSON.parse(dataLine);
+          if (eventType === 'delta' && typeof parsed.text === 'string') {
+            onDelta(parsed.text);
+          } else if (eventType === 'step') {
+            onStep(parsed);
+          } else if (eventType === 'route') {
+            options?.onRoute?.(parsed as RouteSelectionExplanation);
+          } else if (eventType === 'result') {
+            finalResult = parsed as StreamTurnResult;
+          } else if (eventType === 'error' && typeof parsed.error === 'string') {
+            streamError = parsed.error;
+          }
+        } catch {
+          // Ignore malformed SSE chunk
+        }
       }
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore already released lock
     }
   }
 

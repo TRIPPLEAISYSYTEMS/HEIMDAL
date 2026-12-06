@@ -2,8 +2,9 @@
 
 ## 1. Migration Location
 
-Normalized PostgreSQL / Supabase schema migration file:
+Normalized PostgreSQL / Supabase schema migration files (apply in chronological order):
 - `/supabase/migrations/20261206_heimdal_v2.sql`
+- `/supabase/migrations/20261207_multi_model_ai.sql` (non-destructive extension for multi-model routing, free-tier metadata, capabilities, attribution, and quota confidence)
 
 ---
 
@@ -16,12 +17,13 @@ supabase db push
 Or run directly against a PostgreSQL connection string:
 ```bash
 psql "$DATABASE_URL" -f supabase/migrations/20261206_heimdal_v2.sql
+psql "$DATABASE_URL" -f supabase/migrations/20261207_multi_model_ai.sql
 ```
 
 ### Option B — Supabase Dashboard SQL Editor
 1. Open your Supabase project -> **SQL Editor**.
-2. Paste the contents of `/supabase/migrations/20261206_heimdal_v2.sql`.
-3. Execute the script. The migration is written idempotently (`CREATE TABLE IF NOT EXISTS`, `CREATE POLICY` guards) so re-running safely preserves existing data.
+2. Paste and execute `/supabase/migrations/20261206_heimdal_v2.sql`, then `/supabase/migrations/20261207_multi_model_ai.sql`.
+3. Execute the scripts. Both migrations are written idempotently (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE POLICY` guards) so re-running safely preserves existing data.
 
 ---
 

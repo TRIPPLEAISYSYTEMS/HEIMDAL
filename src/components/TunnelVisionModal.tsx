@@ -16,7 +16,8 @@ import {
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { rankPriorityTasks } from '../lib/focusPrioritization';
-import { DEFAULT_AGENT_SETTINGS, resolveAgentApiUrl } from '../lib/agentProviders';
+import { DEFAULT_AGENT_SETTINGS } from '../lib/agentProviders';
+import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
 
 export const TunnelVisionModal: React.FC = () => {
   const {
@@ -147,24 +148,29 @@ export const TunnelVisionModal: React.FC = () => {
     setSummarizing(true);
     const ag = state.settings.agent ?? DEFAULT_AGENT_SETTINGS;
     try {
-      const res = await fetch(resolveAgentApiUrl('/api/agent/chat', ag.apiBaseUrl), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: ag.provider,
-          model: ag.model,
-          agentId: 'executive',
-          agentConfig: { ...ag, reasoningDepth: 'fast' },
-          workspaceContext: { objective: objectiveTitle },
-          messages: [
-            {
-              id: 'sum',
-              role: 'user',
-              text: `Summarize this focus session in 3 concise bullet points and suggest 1 immediate next step.\nObjective: ${objectiveTitle}\nInterruptions: ${interruptions}\nSession notes: ${sessionNotes || '(none)'}`,
-            },
-          ],
-        }),
-      });
+      const res = await authorizedAgentFetch(
+        '/api/agent/chat',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            provider: ag.provider,
+            model: ag.model,
+            routingMode: ag.routingMode ?? 'auto_free',
+            taskProfile: 'fast',
+            agentId: 'executive',
+            agentConfig: { ...ag, reasoningDepth: 'fast' },
+            workspaceContext: { objective: objectiveTitle },
+            messages: [
+              {
+                id: 'sum',
+                role: 'user',
+                text: `Summarize this focus session in 3 concise bullet points and suggest 1 immediate next step.\nObjective: ${objectiveTitle}\nInterruptions: ${interruptions}\nSession notes: ${sessionNotes || '(none)'}`,
+              },
+            ],
+          }),
+        },
+        ag.apiBaseUrl
+      );
       if (res.ok) {
         const json = (await res.json()) as { replyText?: string };
         if (json.replyText) {

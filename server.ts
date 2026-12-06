@@ -11,6 +11,8 @@ import {
   GEMINI_LIVE_MODEL,
   getProvidersWithStatus,
   runAgentTurn,
+  runAgentTurnStream,
+  runCompareTurns,
   synthesizeSpeechWithGemini,
   testProviderConnection,
   transcribeAudioWithGemini,
@@ -22,6 +24,23 @@ import {
 } from './server/agentTools.ts';
 import { createIntegrationsRouter } from './server/integrationsRouter.ts';
 import {
+  createDualRateLimiter,
+  createRequireAuthMiddleware,
+  extractBearerToken,
+  extractWsTicketFromReq,
+  getClientIp,
+  isGuestRequest,
+  verifySupabaseAccessToken,
+  WsTicketStore,
+  type AuthenticatedRequest,
+  type TokenVerifier,
+} from './server/ai/authMiddleware.ts';
+import { selectRoutePlan } from './server/ai/modelRouter.ts';
+import { ProviderCallError } from './server/ai/providerErrors.ts';
+import { sharedProviderRegistry } from './server/ai/providerRegistry.ts';
+import { setOllamaEndpointForUser } from './server/ai/providers/ollamaProvider.ts';
+import { sharedQuotaManager } from './server/ai/quotaManager.ts';
+import {
   AGENT_PROVIDERS,
   AGENT_VOICE_OPTIONS,
   DEFAULT_AGENT_SETTINGS,
@@ -29,10 +48,22 @@ import {
   type AgentSettings,
   type AgentVoiceName,
 } from './src/lib/agentProviders.ts';
+import type { RoutingMode, TaskProfile } from './src/lib/ai/aiTypes.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const rootDir = import.meta.dirname;
+const VALID_PROVIDER_IDS = new Set<AgentProviderId>(AGENT_PROVIDERS.map((p) => p.id));
 const VALID_VOICE_NAMES = new Set<AgentVoiceName>(AGENT_VOICE_OPTIONS.map((v) => v.id));
+const VALID_ROUTING_MODES = new Set<RoutingMode>(['manual', 'auto_free', 'auto_best']);
+const VALID_TASK_PROFILES = new Set<TaskProfile>([
+  'general',
+  'reasoning',
+  'coding',
+  'vision',
+  'long_context',
+  'fast',
+]);
+const MODEL_ID_PATTERN = /^[a-zA-Z0-9._:/@-]{1,160}$/;
 const MAX_WS_PAYLOAD_BYTES = 2 * 1024 * 1024; // 2 MB frame cap
 
 function parseAllowedOrigins(): Set<string> {
@@ -54,7 +85,6 @@ function isOriginAllowed(
   req: http.IncomingMessage
 ): boolean {
   if (!originHeader) {
-    // Non-browser / same-process requests without Origin header
     return true;
   }
   let parsedOrigin: URL;
@@ -71,17 +101,16 @@ function isOriginAllowed(
     return true;
   }
 
-  // Same-origin check against forwarded or direct Host header
   const forwardedHost =
     typeof req.headers['x-forwarded-host'] === 'string'
       ? req.headers['x-forwarded-host'].split(',')[0].trim()
       : '';
-  const hostHeader = forwardedHost || (typeof req.headers.host === 'string' ? req.headers.host.trim() : '');
+  const hostHeader =
+    forwardedHost || (typeof req.headers.host === 'string' ? req.headers.host.trim() : '');
   if (hostHeader && parsedOrigin.host === hostHeader) {
     return true;
   }
 
-  // Allow local development origins when running locally
   if (
     process.env.NODE_ENV !== 'production' &&
     (parsedOrigin.hostname === 'localhost' || parsedOrigin.hostname === '127.0.0.1')
@@ -92,54 +121,13 @@ function isOriginAllowed(
   return false;
 }
 
-interface RateBucket {
-  count: number;
-  resetAt: number;
-}
-
-function createRateLimiter(limit: number, windowMs: number) {
-  const buckets = new Map<string, RateBucket>();
-
-  const pruneInterval = setInterval(() => {
-    const now = Date.now();
-    for (const [key, bucket] of buckets.entries()) {
-      if (bucket.resetAt <= now) {
-        buckets.delete(key);
-      }
-    }
-  }, windowMs);
-  pruneInterval.unref?.();
-
-  return (clientKey: string): { allowed: boolean; retryAfterSec: number } => {
-    const now = Date.now();
-    const existing = buckets.get(clientKey);
-    if (!existing || existing.resetAt <= now) {
-      buckets.set(clientKey, { count: 1, resetAt: now + windowMs });
-      return { allowed: true, retryAfterSec: 0 };
-    }
-    if (existing.count >= limit) {
-      return {
-        allowed: false,
-        retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
-      };
-    }
-    existing.count += 1;
-    return { allowed: true, retryAfterSec: 0 };
-  };
-}
-
-function getClientIp(req: http.IncomingMessage): string {
-  const forwarded =
-    typeof req.headers['x-forwarded-for'] === 'string'
-      ? req.headers['x-forwarded-for'].split(',')[0].trim()
-      : '';
-  return forwarded || req.socket.remoteAddress || 'unknown';
-}
-
 function sanitizeAgentSettingsForServer(raw: unknown): AgentSettings {
   const src = raw && typeof raw === 'object' ? (raw as Partial<AgentSettings>) : {};
-  const voiceCandidate = typeof src.voiceName === 'string' ? (src.voiceName as AgentVoiceName) : 'Zephyr';
-  const voiceName: AgentVoiceName = VALID_VOICE_NAMES.has(voiceCandidate) ? voiceCandidate : 'Zephyr';
+  const voiceCandidate =
+    typeof src.voiceName === 'string' ? (src.voiceName as AgentVoiceName) : 'Zephyr';
+  const voiceName: AgentVoiceName = VALID_VOICE_NAMES.has(voiceCandidate)
+    ? voiceCandidate
+    : 'Zephyr';
   return {
     ...DEFAULT_AGENT_SETTINGS,
     ...src,
@@ -147,8 +135,7 @@ function sanitizeAgentSettingsForServer(raw: unknown): AgentSettings {
       typeof src.agentName === 'string' && src.agentName.trim()
         ? src.agentName.trim().slice(0, 80)
         : DEFAULT_AGENT_SETTINGS.agentName,
-    customContext:
-      typeof src.customContext === 'string' ? src.customContext.slice(0, 4000) : '',
+    customContext: typeof src.customContext === 'string' ? src.customContext.slice(0, 4000) : '',
     standingInstructions:
       typeof src.standingInstructions === 'string' && src.standingInstructions.trim()
         ? src.standingInstructions.slice(0, 4000)
@@ -157,12 +144,38 @@ function sanitizeAgentSettingsForServer(raw: unknown): AgentSettings {
   };
 }
 
-async function startServer() {
+function httpStatusForProviderError(err: unknown): number {
+  if (err instanceof ProviderCallError) {
+    if (err.details.code === 'auth_failed') return 401;
+    if (err.details.code === 'rate_limited' || err.details.code === 'quota_exhausted') return 429;
+    if (
+      err.details.code === 'invalid_request' ||
+      err.details.code === 'unsupported_capability'
+    ) {
+      return 400;
+    }
+    if (err.details.code === 'timeout') return 504;
+    if (err.details.code === 'network' || err.details.code === 'model_unavailable') return 502;
+  }
+  return 500;
+}
+
+export interface BuildAppOptions {
+  verifyToken?: TokenVerifier;
+}
+
+export function buildHeimdalApp(options: BuildAppOptions = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  // Security headers (preserve iframe embed compatibility)
+  const requireAuth = createRequireAuthMiddleware({
+    verifyToken: options.verifyToken,
+  });
+  const wsTicketStore = new WsTicketStore(45_000);
+  const chatLimiter = createDualRateLimiter(45, 90, 60_000);
+  const testLimiter = createDualRateLimiter(20, 40, 60_000);
+
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -172,9 +185,6 @@ async function startServer() {
   });
 
   app.use(express.json({ limit: '25mb' }));
-
-  const chatLimiter = createRateLimiter(40, 60_000);
-  const liveLimiter = createRateLimiter(12, 60_000);
 
   app.use('/api', (req, res, next) => {
     const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
@@ -188,7 +198,10 @@ async function startServer() {
       }
       res.setHeader('Access-Control-Allow-Origin', originHeader);
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Webhook-Secret');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-Webhook-Secret, X-Heimdal-Guest'
+      );
     }
 
     if (req.method === 'OPTIONS') {
@@ -199,52 +212,186 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req, res) => {
-    const providers = getProvidersWithStatus();
     res.json({
       ok: true,
       liveModel: GEMINI_LIVE_MODEL,
-      configuredProvidersCount: providers.filter((p) => p.configured).length,
+      authRequired: true,
     });
   });
 
-  app.get('/api/agent/providers', (_req, res) => {
-    res.json({ providers: getProvidersWithStatus() });
+  // Protected AI Catalog & Provider Routes
+  app.get('/api/agent/catalog', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    res.json(sharedProviderRegistry.getFullCatalogResponse(userId));
   });
 
-  app.get('/api/agent/voices', (_req, res) => {
+  app.get('/api/agent/providers', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    res.json({ providers: getProvidersWithStatus(userId) });
+  });
+
+  app.get('/api/agent/voices', requireAuth, (_req, res) => {
     res.json({ voices: AGENT_VOICE_OPTIONS, model: GEMINI_LIVE_MODEL });
   });
 
-  app.post('/api/agent/chat', async (req, res) => {
-    const rate = chatLimiter(getClientIp(req));
+  app.post('/api/agent/catalog/refresh', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const rate = testLimiter(userId, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+      return;
+    }
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const rawProvider = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : '';
+    if (rawProvider === 'openai') {
+      res.status(400).json({ error: 'OpenAI API provider is not supported.' });
+      return;
+    }
+    if (rawProvider && !VALID_PROVIDER_IDS.has(rawProvider as AgentProviderId)) {
+      res.status(400).json({ error: 'Invalid provider ID.' });
+      return;
+    }
+    const outcome = await sharedProviderRegistry.refreshCatalog(
+      userId,
+      rawProvider ? (rawProvider as AgentProviderId) : undefined
+    );
+    res.json({
+      ok: true,
+      refreshed: outcome.refreshed,
+      catalog: sharedProviderRegistry.getFullCatalogResponse(userId),
+    });
+  });
+
+  app.post('/api/agent/providers/toggle', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const providerRaw = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : '';
+    if (providerRaw === 'openai') {
+      res.status(400).json({ ok: false, error: 'OpenAI API provider is not supported.' });
+      return;
+    }
+    if (!VALID_PROVIDER_IDS.has(providerRaw as AgentProviderId)) {
+      res.status(400).json({ ok: false, error: 'Invalid provider ID.' });
+      return;
+    }
+    const enabled = Boolean(body.enabled);
+    sharedQuotaManager.setProviderEnabled(userId, providerRaw as AgentProviderId, enabled);
+    res.json({
+      ok: true,
+      provider: providerRaw,
+      enabled,
+      catalog: sharedProviderRegistry.getFullCatalogResponse(userId),
+    });
+  });
+
+  app.post('/api/agent/ollama/config', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const rawUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
+    const updated = setOllamaEndpointForUser(userId, rawUrl);
+    if (!updated.ok) {
+      res.status(400).json({ ok: false, error: updated.error });
+      return;
+    }
+    let testResult: { ok: boolean; latencyMs: number; message: string } | undefined;
+    if (updated.url) {
+      await sharedProviderRegistry.refreshCatalog(userId, 'ollama');
+      testResult = await testProviderConnection('ollama', undefined, userId);
+    }
+    res.json({
+      ok: true,
+      baseUrl: updated.url,
+      testResult,
+      catalog: sharedProviderRegistry.getFullCatalogResponse(userId),
+    });
+  });
+
+  const handleProviderTest = async (req: AuthenticatedRequest, res: express.Response) => {
+    const userId = req.authUser!.userId;
+    const rate = testLimiter(userId, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ ok: false, message: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+      return;
+    }
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const providerRaw = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : '';
+    if (providerRaw === 'openai') {
+      res.status(400).json({
+        ok: false,
+        message: 'OpenAI API provider is disabled in HEIMDAL.',
+      });
+      return;
+    }
+    if (!VALID_PROVIDER_IDS.has(providerRaw as AgentProviderId)) {
+      res.status(400).json({ ok: false, message: 'Invalid provider ID.' });
+      return;
+    }
+    const model = typeof body.model === 'string' ? body.model.trim() : undefined;
+    if (model && !MODEL_ID_PATTERN.test(model)) {
+      res.status(400).json({ ok: false, message: 'Invalid model ID.' });
+      return;
+    }
+    const outcome = await testProviderConnection(
+      providerRaw as AgentProviderId,
+      model,
+      userId
+    );
+    res.json(outcome);
+  };
+
+  app.post('/api/agent/providers/test', requireAuth, handleProviderTest);
+  app.post('/api/agent/test-connection', requireAuth, handleProviderTest);
+
+  app.post('/api/agent/route-preview', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const modeRaw = typeof body.routingMode === 'string' ? body.routingMode : 'auto_free';
+    const profileRaw = typeof body.taskProfile === 'string' ? body.taskProfile : 'general';
+    const providerRaw =
+      typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : 'gemini';
+    if (providerRaw === 'openai') {
+      res.status(400).json({ ok: false, error: 'OpenAI API provider is disabled.' });
+      return;
+    }
+    const preferredProviderId: AgentProviderId = VALID_PROVIDER_IDS.has(
+      providerRaw as AgentProviderId
+    )
+      ? (providerRaw as AgentProviderId)
+      : 'gemini';
+    const preferredModelId =
+      typeof body.model === 'string' && MODEL_ID_PATTERN.test(body.model.trim())
+        ? body.model.trim()
+        : 'gemini-4-hydrogen';
+
+    const plan = selectRoutePlan({
+      mode: VALID_ROUTING_MODES.has(modeRaw as RoutingMode)
+        ? (modeRaw as RoutingMode)
+        : 'auto_free',
+      taskProfile: VALID_TASK_PROFILES.has(profileRaw as TaskProfile)
+        ? (profileRaw as TaskProfile)
+        : 'general',
+      preferredProviderId,
+      preferredModelId,
+      allowPaidFallback: Boolean(body.allowPaidFallback),
+      costCeilingUsd: body.allowPaidFallback ? 10 : 0,
+      requiresVision: Boolean(body.requiresVision),
+      catalog: sharedProviderRegistry.getCatalogEntries(userId),
+      quotaManager: sharedQuotaManager,
+      userId,
+    });
+
+    res.json(plan);
+  });
+
+  app.post('/api/agent/chat', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const rate = chatLimiter(userId, getClientIp(req));
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
       res.status(429).json({
         error: `Rate limit exceeded. Please wait ${rate.retryAfterSec}s before sending another agent request.`,
-      });
-      return;
-    }
-
-    try {
-      const validated = validateChatRequest(req.body);
-      if (!validated.ok) {
-        res.status(400).json({ error: validated.error });
-        return;
-      }
-      const result = await runAgentTurn(validated.data);
-      res.json(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Agent request failed.';
-      res.status(500).json({ error: message });
-    }
-  });
-
-  app.post('/api/agent/stream', async (req, res) => {
-    const rate = chatLimiter(getClientIp(req));
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSec));
-      res.status(429).json({
-        error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.`,
       });
       return;
     }
@@ -254,58 +401,170 @@ async function startServer() {
       res.status(400).json({ error: validated.error });
       return;
     }
+    validated.data.userId = userId;
+
+    try {
+      const result = await runAgentTurn(validated.data);
+      res.json(result);
+    } catch (err) {
+      const status = httpStatusForProviderError(err);
+      const message = err instanceof Error ? err.message : 'Agent request failed.';
+      const code = err instanceof ProviderCallError ? err.details.code : 'unknown';
+      res.status(status).json({ error: message, code });
+    }
+  });
+
+  app.post('/api/agent/stream', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const rate = chatLimiter(userId, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+      return;
+    }
+
+    const validated = validateChatRequest(req.body);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+    validated.data.userId = userId;
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
 
+    const abortController = new AbortController();
+    let clientClosed = false;
+    req.on('close', () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+        abortController.abort(new DOMException('Client disconnected', 'AbortError'));
+      }
+    });
+
     const sendEvent = (event: string, data: unknown) => {
+      if (clientClosed || res.writableEnded) return;
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
 
     try {
       sendEvent('step', {
         agentId: validated.data.agentId ?? 'executive',
-        action: 'Analyzing context & selecting agent',
+        action: 'Analyzing context & evaluating model route',
         status: 'running',
       });
-      const result = await runAgentTurn(validated.data);
-      if (result.handoffReason) {
-        sendEvent('step', {
-          agentId: result.agentUsed,
-          action: result.handoffReason,
-          status: 'completed',
-        });
-      }
-      const chunks = result.replyText ? result.replyText.match(/.{1,48}(\s|$)/g) ?? [result.replyText] : [];
-      for (const chunk of chunks) {
-        sendEvent('delta', { text: chunk });
-      }
+
+      const result = await runAgentTurnStream(validated.data, {
+        abortSignal: abortController.signal,
+        onStep: (step) => sendEvent('step', step),
+        onRoute: (routing) => sendEvent('route', routing),
+        onDelta: (text) => sendEvent('delta', { text }),
+      });
+
       sendEvent('result', result);
       sendEvent('done', { ok: true });
-      res.end();
+      if (!res.writableEnded) res.end();
     } catch (err) {
-      sendEvent('error', {
-        error: err instanceof Error ? err.message : 'Agent stream failed.',
-      });
-      res.end();
+      const code = err instanceof ProviderCallError ? err.details.code : 'unknown';
+      const message = err instanceof Error ? err.message : 'Agent stream failed.';
+      sendEvent('error', { error: message, code });
+      if (!res.writableEnded) res.end();
     }
   });
 
-  app.post('/api/agent/test-connection', async (req, res) => {
-    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const providerRaw = typeof body.provider === 'string' ? body.provider.trim() : '';
-    const valid = new Set<string>(AGENT_PROVIDERS.map((p) => p.id));
-    if (!valid.has(providerRaw)) {
-      res.status(400).json({ ok: false, message: 'Invalid provider ID.' });
+  app.post('/api/agent/compare', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const rate = chatLimiter(userId, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
       return;
     }
-    const model = typeof body.model === 'string' ? body.model.trim() : undefined;
-    const outcome = await testProviderConnection(providerRaw as AgentProviderId, model);
-    res.json(outcome);
+
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const rawTargets = Array.isArray(body.targets) ? body.targets : [];
+    if (rawTargets.length < 2 || rawTargets.length > 4) {
+      res.status(400).json({ error: 'Select between 2 and 4 models to compare.' });
+      return;
+    }
+
+    const targets: { providerId: AgentProviderId; modelId: string }[] = [];
+    for (const item of rawTargets) {
+      if (!item || typeof item !== 'object') {
+        res.status(400).json({ error: 'Invalid compare target item.' });
+        return;
+      }
+      const rec = item as Record<string, unknown>;
+      const pid = typeof rec.providerId === 'string' ? rec.providerId.trim().toLowerCase() : '';
+      const mid = typeof rec.modelId === 'string' ? rec.modelId.trim() : '';
+      if (pid === 'openai') {
+        res.status(400).json({ error: 'OpenAI API provider is disabled in HEIMDAL.' });
+        return;
+      }
+      if (!VALID_PROVIDER_IDS.has(pid as AgentProviderId) || !MODEL_ID_PATTERN.test(mid)) {
+        res.status(400).json({ error: `Invalid compare target "${pid}:${mid}".` });
+        return;
+      }
+      targets.push({ providerId: pid as AgentProviderId, modelId: mid });
+    }
+
+    const validated = validateChatRequest({
+      ...body,
+      provider: targets[0].providerId,
+      model: targets[0].modelId,
+      routingMode: 'manual',
+    });
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+
+    const abortController = new AbortController();
+    req.on('close', () => {
+      if (!res.writableEnded) {
+        abortController.abort(new DOMException('Client disconnected', 'AbortError'));
+      }
+    });
+
+    const results = await runCompareTurns({
+      userId,
+      targets,
+      agentId: validated.data.agentId ?? 'executive',
+      agentConfig: validated.data.agentConfig,
+      workspaceContext: validated.data.workspaceContext,
+      messages: validated.data.messages,
+      abortSignal: abortController.signal,
+    });
+
+    res.json({ results });
   });
 
-  app.post('/api/ai/transcribe', async (req, res) => {
+  app.get('/api/agent/usage', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const configuredMap = sharedProviderRegistry.getConfiguredMap(userId);
+    res.json(sharedQuotaManager.getUsageSummary(userId, configuredMap));
+  });
+
+  app.post('/api/agent/live/ticket', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const rate = testLimiter(userId, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+      return;
+    }
+    res.json(wsTicketStore.issue(req.authUser!));
+  });
+
+  app.post('/api/ai/transcribe', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const rate = chatLimiter(userId, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+      return;
+    }
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
     const data = typeof body.base64Data === 'string' ? body.base64Data : '';
     const mimeType = typeof body.mimeType === 'string' ? body.mimeType : 'audio/webm';
@@ -321,7 +580,14 @@ async function startServer() {
     }
   });
 
-  app.post('/api/ai/tts', async (req, res) => {
+  app.post('/api/ai/tts', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const rate = chatLimiter(userId, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+      return;
+    }
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     const voiceRaw = typeof body.voiceName === 'string' ? (body.voiceName as AgentVoiceName) : 'Zephyr';
@@ -338,7 +604,7 @@ async function startServer() {
     }
   });
 
-  app.use('/api/integrations', createIntegrationsRouter());
+  app.use('/api/integrations', requireAuth, createIntegrationsRouter());
 
   app.post('/api/webhooks/n8n/:workflowId', (req, res) => {
     const expectedSecret = process.env.N8N_WEBHOOK_SECRET?.trim();
@@ -357,24 +623,46 @@ async function startServer() {
     });
   });
 
-  // Never fall through unknown /api/* requests to HTML SPA fallback
   app.all('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
   });
 
-  const httpServer = http.createServer(app);
+  return { app, wsTicketStore, verifyToken: options.verifyToken ?? verifySupabaseAccessToken };
+}
 
-  // Live API WebSocket Bridge (/api/agent/live) for gemini-4-live voice commands
+export function attachLiveWebSocketServer(
+  httpServer: http.Server,
+  deps: { wsTicketStore: WsTicketStore; verifyToken: TokenVerifier }
+) {
+  const { wsTicketStore, verifyToken } = deps;
+  const liveLimiter = createDualRateLimiter(12, 24, 60_000);
+
   const wss = new WebSocketServer({
     server: httpServer,
     path: '/api/agent/live',
     maxPayload: MAX_WS_PAYLOAD_BYTES,
-    verifyClient: (info, done) => {
+    verifyClient: async (info, done) => {
       if (!isOriginAllowed(info.origin, info.req)) {
         done(false, 403, 'Origin not allowed');
         return;
       }
-      const rate = liveLimiter(getClientIp(info.req));
+      if (isGuestRequest(info.req)) {
+        done(false, 403, 'Guest mode cannot use live voice API');
+        return;
+      }
+      const ticket = extractWsTicketFromReq(info.req);
+      let user = ticket ? wsTicketStore.consume(ticket) : null;
+      if (!user) {
+        const bearer = extractBearerToken(info.req.headers.authorization);
+        if (bearer) {
+          user = await verifyToken(bearer);
+        }
+      }
+      if (!user || user.isAnonymous) {
+        done(false, 401, 'Unauthorized');
+        return;
+      }
+      const rate = liveLimiter(user.userId, getClientIp(info.req));
       if (!rate.allowed) {
         done(false, 429, 'Too many live voice connections');
         return;
@@ -423,7 +711,7 @@ async function startServer() {
           safeSend({
             type: 'error',
             message:
-              'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets to use Gemini Live Voice.',
+              'GEMINI_API_KEY is not configured on the server. Add it in server secrets to use Gemini Live Voice.',
           });
           clientWs.close();
           return;
@@ -591,6 +879,14 @@ async function startServer() {
     });
   });
 
+  return wss;
+}
+
+async function startServer() {
+  const { app, wsTicketStore, verifyToken } = buildHeimdalApp();
+  const httpServer = http.createServer(app);
+  const wss = attachLiveWebSocketServer(httpServer, { wsTicketStore, verifyToken });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -659,7 +955,9 @@ async function startServer() {
   process.once('SIGINT', shutdown);
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start Heimdal server:', err);
-  process.exit(1);
-});
+if (!process.env.VITEST) {
+  startServer().catch((err) => {
+    console.error('Failed to start Heimdal server:', err);
+    process.exit(1);
+  });
+}

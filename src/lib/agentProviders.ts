@@ -1,17 +1,12 @@
-export type AgentProviderId =
-  | 'gemini'
-  | 'nvidia'
-  | 'qwen'
-  | 'openai'
-  | 'anthropic'
-  | 'groq'
-  | 'deepseek'
-  | 'mistral'
-  | 'openrouter'
-  | 'together'
-  | 'xai'
-  | 'fireworks'
-  | 'custom';
+import type {
+  AgentProviderId,
+  ExternalAIShortcut,
+  FreeTierStatus,
+  RoutingMode,
+  TaskProfile,
+} from './ai/aiTypes.ts';
+
+export type { AgentProviderId, FreeTierStatus, RoutingMode, TaskProfile };
 
 export type AgentVoiceName = 'Zephyr' | 'Puck' | 'Charon' | 'Kore' | 'Fenrir';
 
@@ -21,15 +16,27 @@ export interface AgentProviderModelOption {
   id: string;
   label: string;
   tierHint: string;
+  freeTierStatus?: FreeTierStatus;
+  supportsStreaming?: boolean;
+  supportsTools?: boolean;
+  supportsVision?: boolean;
+  contextWindow?: number;
 }
 
 export interface AgentProviderDefinition {
   id: AgentProviderId;
   name: string;
   envVar: string;
-  protocol: 'gemini' | 'openai-compatible' | 'anthropic';
+  secondaryEnvVar?: string;
+  protocol: 'gemini' | 'openai-compatible' | 'anthropic' | 'cloudflare' | 'ollama';
   baseUrl?: string;
   description: string;
+  docsUrl: string;
+  freeTierPolicyUrl: string;
+  dataUseNotice: string;
+  freeTierSummary: FreeTierStatus;
+  isLocal: boolean;
+  supportsStreaming: boolean;
   supportsTools: boolean;
   supportsVoiceLive: boolean;
   supportsFiles: 'multimodal' | 'vision' | 'text';
@@ -38,11 +45,19 @@ export interface AgentProviderDefinition {
 
 export interface AgentProviderStatus extends AgentProviderDefinition {
   configured: boolean;
+  enabled?: boolean;
+  credentialStatus?: string;
+  lastTestedAt?: string;
+  lastLatencyMs?: number;
+  lastError?: string;
 }
 
 export interface AgentSettings {
   provider: AgentProviderId;
   model: string;
+  routingMode?: RoutingMode;
+  taskProfile?: TaskProfile;
+  allowPaidFallback?: boolean;
   agentName: string;
   customContext: string;
   standingInstructions: string;
@@ -50,6 +65,33 @@ export interface AgentSettings {
   reasoningDepth: AgentReasoningDepth;
   apiBaseUrl?: string;
 }
+
+export const EXTERNAL_AI_SHORTCUTS: ExternalAIShortcut[] = [
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT Web',
+    url: 'https://chatgpt.com/',
+    description:
+      'Opens your official ChatGPT consumer account in a new browser tab. External web experience only — not connected as a HEIMDAL API model.',
+    categoryLabel: 'External account access',
+  },
+  {
+    id: 'gemini-web',
+    name: 'Gemini Web',
+    url: 'https://gemini.google.com/',
+    description:
+      'Opens the consumer Google Gemini web app in a new tab. Separate from your server GEMINI_API_KEY integration.',
+    categoryLabel: 'External account access',
+  },
+  {
+    id: 'claude-web',
+    name: 'Claude Web',
+    url: 'https://claude.ai/',
+    description:
+      'Opens the consumer Claude web app in a new tab. Separate from Anthropic API billing.',
+    categoryLabel: 'External account access',
+  },
+];
 
 export const AGENT_VOICE_OPTIONS: { id: AgentVoiceName; label: string; character: string }[] = [
   { id: 'Zephyr', label: 'Zephyr', character: 'Crisp & Focused' },
@@ -62,133 +104,41 @@ export const AGENT_VOICE_OPTIONS: { id: AgentVoiceName; label: string; character
 export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
   {
     id: 'gemini',
-    name: 'Google Gemini',
+    name: 'Google Gemini API',
     envVar: 'GEMINI_API_KEY',
     protocol: 'gemini',
-    description: 'Native Gemini 4 models, multimodal files, function calling & Gemini 4 Live voice.',
+    description:
+      'Google AI Studio Gemini models with native multimodal files, function calling, genuine streaming & Gemini Live voice.',
+    docsUrl: 'https://ai.google.dev/gemini-api/docs',
+    freeTierPolicyUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
+    dataUseNotice: 'AI Studio free tier prompts may be reviewed under Google API Free Tier terms unless on a paid billing project.',
+    freeTierSummary: 'verified_free',
+    isLocal: false,
+    supportsStreaming: true,
     supportsTools: true,
     supportsVoiceLive: true,
     supportsFiles: 'multimodal',
     models: [
-      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tierHint: 'General & Deep Agent' },
-      { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite', tierHint: 'Fast Tasks' },
-    ],
-  },
-  {
-    id: 'nvidia',
-    name: 'NVIDIA NIM',
-    envVar: 'NVIDIA_API_KEY',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://integrate.api.nvidia.com/v1/chat/completions',
-    description: 'NVIDIA NIM endpoints for Nemotron, Llama 3.3, Qwen & DeepSeek inference.',
-    supportsTools: true,
-    supportsVoiceLive: false,
-    supportsFiles: 'text',
-    models: [
-      { id: 'meta/llama-3.3-70b-instruct', label: 'Llama 3.3 70B Instruct', tierHint: 'Tool Agent' },
       {
-        id: 'nvidia/llama-3.1-nemotron-70b-instruct',
-        label: 'Nemotron 70B Instruct',
-        tierHint: 'Balanced',
+        id: 'gemini-4-hydrogen',
+        label: 'Gemini 4 Hydrogen',
+        tierHint: 'General & Deep Agent',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: true,
+        contextWindow: 1000000,
       },
-      { id: 'qwen/qwen2.5-72b-instruct', label: 'Qwen 2.5 72B (NIM)', tierHint: 'Structured' },
-      { id: 'deepseek-ai/deepseek-r1', label: 'DeepSeek R1 (NIM)', tierHint: 'Reasoning' },
-    ],
-  },
-  {
-    id: 'qwen',
-    name: 'Alibaba Qwen (DashScope)',
-    envVar: 'QWEN_API_KEY',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions',
-    description: 'Qwen flagship models via DashScope OpenAI-compatible API.',
-    supportsTools: true,
-    supportsVoiceLive: false,
-    supportsFiles: 'vision',
-    models: [
-      { id: 'qwen-max', label: 'Qwen Max', tierHint: 'Flagship' },
-      { id: 'qwen-plus', label: 'Qwen Plus', tierHint: 'Balanced' },
-      { id: 'qwen-turbo', label: 'Qwen Turbo', tierHint: 'Fast' },
-      { id: 'qwen2.5-72b-instruct', label: 'Qwen 2.5 72B Instruct', tierHint: 'Open Weights' },
-    ],
-  },
-  {
-    id: 'openai',
-    name: 'OpenAI',
-    envVar: 'OPENAI_API_KEY',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://api.openai.com/v1/chat/completions',
-    description: 'GPT-4.1, GPT-4o & o3-mini with full structured tool calling.',
-    supportsTools: true,
-    supportsVoiceLive: false,
-    supportsFiles: 'vision',
-    models: [
-      { id: 'gpt-4.1', label: 'GPT-4.1', tierHint: 'Flagship' },
-      { id: 'gpt-4o', label: 'GPT-4o', tierHint: 'Multimodal' },
-      { id: 'o3-mini', label: 'o3-mini', tierHint: 'Reasoning' },
-    ],
-  },
-  {
-    id: 'anthropic',
-    name: 'Anthropic Claude',
-    envVar: 'ANTHROPIC_API_KEY',
-    protocol: 'anthropic',
-    baseUrl: 'https://api.anthropic.com/v1/messages',
-    description: 'Claude Sonnet & Haiku models with native tool use.',
-    supportsTools: true,
-    supportsVoiceLive: false,
-    supportsFiles: 'vision',
-    models: [
-      { id: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4', tierHint: 'Flagship' },
-      { id: 'claude-3-7-sonnet-latest', label: 'Claude 3.7 Sonnet', tierHint: 'Reasoning' },
-      { id: 'claude-3-5-haiku-latest', label: 'Claude 3.5 Haiku', tierHint: 'Fast' },
-    ],
-  },
-  {
-    id: 'groq',
-    name: 'Groq LPU',
-    envVar: 'GROQ_API_KEY',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://api.groq.com/openai/v1/chat/completions',
-    description: 'Ultra-low-latency Llama & Qwen inference on Groq LPUs.',
-    supportsTools: true,
-    supportsVoiceLive: false,
-    supportsFiles: 'text',
-    models: [
-      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile', tierHint: 'Fast' },
-      { id: 'qwen-qwq-32b', label: 'Qwen QwQ 32B', tierHint: 'Reasoning' },
-      { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant', tierHint: 'Instant' },
-    ],
-  },
-  {
-    id: 'deepseek',
-    name: 'DeepSeek',
-    envVar: 'DEEPSEEK_API_KEY',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://api.deepseek.com/v1/chat/completions',
-    description: 'DeepSeek V3 Chat and R1 Reasoner endpoints.',
-    supportsTools: true,
-    supportsVoiceLive: false,
-    supportsFiles: 'text',
-    models: [
-      { id: 'deepseek-chat', label: 'DeepSeek Chat (V3)', tierHint: 'General' },
-      { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner (R1)', tierHint: 'Deep Reasoning' },
-    ],
-  },
-  {
-    id: 'mistral',
-    name: 'Mistral AI',
-    envVar: 'MISTRAL_API_KEY',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://api.mistral.ai/v1/chat/completions',
-    description: 'Mistral Large, Medium & Codestral tool-calling models.',
-    supportsTools: true,
-    supportsVoiceLive: false,
-    supportsFiles: 'text',
-    models: [
-      { id: 'mistral-large-latest', label: 'Mistral Large', tierHint: 'Flagship' },
-      { id: 'mistral-medium-latest', label: 'Mistral Medium', tierHint: 'Balanced' },
-      { id: 'codestral-latest', label: 'Codestral', tierHint: 'Technical' },
+      {
+        id: 'gemini-3.1-flash-lite',
+        label: 'Gemini 3.1 Flash Lite',
+        tierHint: 'Fast Tasks',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: true,
+        contextWindow: 1000000,
+      },
     ],
   },
   {
@@ -197,18 +147,439 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
     envVar: 'OPENROUTER_API_KEY',
     protocol: 'openai-compatible',
     baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
-    description: 'Unified routing across 100+ frontier & open-weight models.',
+    description:
+      'Live-discovered `:free` models and multi-provider routing via OpenRouter catalogue.',
+    docsUrl: 'https://openrouter.ai/docs/quickstart',
+    freeTierPolicyUrl: 'https://openrouter.ai/models?max_price=0',
+    dataUseNotice: 'Free-tier OpenRouter routes may log prompts with upstream free providers per route policy.',
+    freeTierSummary: 'verified_free',
+    isLocal: false,
+    supportsStreaming: true,
     supportsTools: true,
     supportsVoiceLive: false,
     supportsFiles: 'vision',
     models: [
-      { id: 'google/gemini-2.5-pro', label: 'Gemini 2.5 Pro (OR)', tierHint: 'Frontier' },
-      { id: 'anthropic/claude-sonnet-4', label: 'Claude Sonnet 4 (OR)', tierHint: 'Agentic' },
-      { id: 'qwen/qwen-2.5-72b-instruct', label: 'Qwen 2.5 72B (OR)', tierHint: 'Open' },
       {
-        id: 'nvidia/llama-3.1-nemotron-70b-instruct',
-        label: 'Nemotron 70B (OR)',
-        tierHint: 'NVIDIA',
+        id: 'meta-llama/llama-3.3-70b-instruct:free',
+        label: 'Llama 3.3 70B Instruct (:free)',
+        tierHint: 'Verified Free',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+        contextWindow: 131072,
+      },
+      {
+        id: 'google/gemma-3-27b-it:free',
+        label: 'Gemma 3 27B IT (:free)',
+        tierHint: 'Verified Free · Vision',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: false,
+        supportsVision: true,
+        contextWindow: 96000,
+      },
+      {
+        id: 'qwen/qwen3-coder:free',
+        label: 'Qwen3 Coder (:free)',
+        tierHint: 'Verified Free · Coding',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+        contextWindow: 131072,
+      },
+    ],
+  },
+  {
+    id: 'groq',
+    name: 'Groq Cloud',
+    envVar: 'GROQ_API_KEY',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://api.groq.com/openai/v1/chat/completions',
+    description:
+      'Ultra-low-latency LPU inference with documented free developer rate limits and live model discovery.',
+    docsUrl: 'https://console.groq.com/docs/quickstart',
+    freeTierPolicyUrl: 'https://console.groq.com/docs/rate-limits',
+    dataUseNotice: 'Groq free plan enforces strict RPM/RPD/TPM rate limits returned via x-ratelimit headers.',
+    freeTierSummary: 'verified_free',
+    isLocal: false,
+    supportsStreaming: true,
+    supportsTools: true,
+    supportsVoiceLive: false,
+    supportsFiles: 'text',
+    models: [
+      {
+        id: 'llama-3.3-70b-versatile',
+        label: 'Llama 3.3 70B Versatile',
+        tierHint: 'Free Tier · Tool Agent',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+        contextWindow: 131072,
+      },
+      {
+        id: 'llama-3.1-8b-instant',
+        label: 'Llama 3.1 8B Instant',
+        tierHint: 'Free Tier · Instant',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+        contextWindow: 131072,
+      },
+      {
+        id: 'qwen/qwen3-32b',
+        label: 'Qwen 3 32B',
+        tierHint: 'Free Tier · Reasoning',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+        contextWindow: 131072,
+      },
+    ],
+  },
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare Workers AI',
+    envVar: 'CLOUDFLARE_API_TOKEN',
+    secondaryEnvVar: 'CLOUDFLARE_ACCOUNT_ID',
+    protocol: 'cloudflare',
+    description:
+      'Serverless edge inference on Cloudflare with 10,000 free daily neurons allocation.',
+    docsUrl: 'https://developers.cloudflare.com/workers-ai/',
+    freeTierPolicyUrl: 'https://developers.cloudflare.com/workers-ai/platform/pricing/',
+    dataUseNotice: 'Workers AI Free Allocation grants 10,000 Neurons/day; subject to Cloudflare Privacy Policy.',
+    freeTierSummary: 'verified_free',
+    isLocal: false,
+    supportsStreaming: true,
+    supportsTools: false,
+    supportsVoiceLive: false,
+    supportsFiles: 'text',
+    models: [
+      {
+        id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+        label: 'Llama 3.3 70B FP8 Fast (CF)',
+        tierHint: 'Free 10k Neurons/Day',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: false,
+        supportsVision: false,
+        contextWindow: 24000,
+      },
+      {
+        id: '@cf/meta/llama-3.1-8b-instruct',
+        label: 'Llama 3.1 8B Instruct (CF)',
+        tierHint: 'Free 10k Neurons/Day',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: false,
+        supportsVision: false,
+        contextWindow: 128000,
+      },
+    ],
+  },
+  {
+    id: 'cerebras',
+    name: 'Cerebras Inference',
+    envVar: 'CEREBRAS_API_KEY',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://api.cerebras.ai/v1/chat/completions',
+    description:
+      'Wafer-scale high-speed inference with free API developer tier and /v1/models discovery.',
+    docsUrl: 'https://inference-docs.cerebras.ai/quickstart',
+    freeTierPolicyUrl: 'https://www.cerebras.ai/pricing',
+    dataUseNotice: 'Cerebras Free Tier enforces daily token/request ceilings reported via response headers.',
+    freeTierSummary: 'verified_free',
+    isLocal: false,
+    supportsStreaming: true,
+    supportsTools: true,
+    supportsVoiceLive: false,
+    supportsFiles: 'text',
+    models: [
+      {
+        id: 'llama-3.3-70b',
+        label: 'Llama 3.3 70B (Cerebras)',
+        tierHint: 'Free Tier · High Speed',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+        contextWindow: 128000,
+      },
+      {
+        id: 'llama3.1-8b',
+        label: 'Llama 3.1 8B (Cerebras)',
+        tierHint: 'Free Tier · Ultra Fast',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+        contextWindow: 128000,
+      },
+    ],
+  },
+  {
+    id: 'huggingface',
+    name: 'Hugging Face Inference',
+    envVar: 'HUGGINGFACE_API_KEY',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://router.huggingface.co/v1/chat/completions',
+    description:
+      'Open-weight models through the official Hugging Face Inference Providers router.',
+    docsUrl: 'https://huggingface.co/docs/inference-providers/index',
+    freeTierPolicyUrl: 'https://huggingface.co/docs/inference-providers/pricing',
+    dataUseNotice: 'Free accounts receive small monthly inference credits; exceeding monthly credits returns 402/429.',
+    freeTierSummary: 'free_limited',
+    isLocal: false,
+    supportsStreaming: true,
+    supportsTools: false,
+    supportsVoiceLive: false,
+    supportsFiles: 'text',
+    models: [
+      {
+        id: 'Qwen/Qwen2.5-72B-Instruct',
+        label: 'Qwen 2.5 72B Instruct (HF)',
+        tierHint: 'Monthly Free Credit',
+        freeTierStatus: 'free_limited',
+        supportsStreaming: true,
+        supportsTools: false,
+        supportsVision: false,
+        contextWindow: 32768,
+      },
+      {
+        id: 'meta-llama/Llama-3.1-8B-Instruct',
+        label: 'Llama 3.1 8B Instruct (HF)',
+        tierHint: 'Monthly Free Credit',
+        freeTierStatus: 'free_limited',
+        supportsStreaming: true,
+        supportsTools: false,
+        supportsVision: false,
+        contextWindow: 128000,
+      },
+    ],
+  },
+  {
+    id: 'ollama',
+    name: 'Ollama (Local / Private Tunnel)',
+    envVar: 'OLLAMA_BASE_URL',
+    protocol: 'ollama',
+    description:
+      'Private local or tunnelled Ollama server with /api/tags model discovery and zero cloud API cost.',
+    docsUrl: 'https://github.com/ollama/ollama/blob/main/docs/api.md',
+    freeTierPolicyUrl: 'https://ollama.com/',
+    dataUseNotice: 'Runs locally on your configured host or private tunnel. Never expose Ollama publicly without auth.',
+    freeTierSummary: 'verified_free',
+    isLocal: true,
+    supportsStreaming: true,
+    supportsTools: true,
+    supportsVoiceLive: false,
+    supportsFiles: 'vision',
+    models: [
+      {
+        id: 'llama3.1:latest',
+        label: 'Llama 3.1 (Local Ollama)',
+        tierHint: 'Local $0',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+      },
+      {
+        id: 'qwen2.5:14b',
+        label: 'Qwen 2.5 14B (Local Ollama)',
+        tierHint: 'Local $0',
+        freeTierStatus: 'verified_free',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+      },
+    ],
+  },
+  {
+    id: 'nvidia',
+    name: 'NVIDIA NIM',
+    envVar: 'NVIDIA_API_KEY',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://integrate.api.nvidia.com/v1/chat/completions',
+    description: 'NVIDIA NIM endpoints (optional; free trial credits only unless funded).',
+    docsUrl: 'https://build.nvidia.com/',
+    freeTierPolicyUrl: 'https://docs.api.nvidia.com/nim/reference/llm-apis',
+    dataUseNotice: 'Trial credit limited on free developer accounts; excluded from Auto Free once trial is unknown.',
+    freeTierSummary: 'free_limited',
+    isLocal: false,
+    supportsStreaming: true,
+    supportsTools: true,
+    supportsVoiceLive: false,
+    supportsFiles: 'text',
+    models: [
+      {
+        id: 'meta/llama-3.3-70b-instruct',
+        label: 'Llama 3.3 70B Instruct (NIM)',
+        tierHint: 'Trial Credits',
+        freeTierStatus: 'free_limited',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+      },
+      {
+        id: 'deepseek-ai/deepseek-r1',
+        label: 'DeepSeek R1 (NIM)',
+        tierHint: 'Reasoning',
+        freeTierStatus: 'free_limited',
+        supportsStreaming: true,
+        supportsTools: false,
+        supportsVision: false,
+      },
+    ],
+  },
+  {
+    id: 'qwen',
+    name: 'Alibaba Qwen (DashScope)',
+    envVar: 'QWEN_API_KEY',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions',
+    description: 'Optional DashScope integration (paid beyond starter quotas).',
+    docsUrl: 'https://www.alibabacloud.com/help/en/model-studio/',
+    freeTierPolicyUrl: 'https://www.alibabacloud.com/help/en/model-studio/billing-overview',
+    dataUseNotice: 'Standard API calls are billed per token after starter quota.',
+    freeTierSummary: 'paid',
+    isLocal: false,
+    supportsStreaming: true,
+    supportsTools: true,
+    supportsVoiceLive: false,
+    supportsFiles: 'vision',
+    models: [
+      {
+        id: 'qwen-plus',
+        label: 'Qwen Plus',
+        tierHint: 'Paid API',
+        freeTierStatus: 'paid',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: true,
+      },
+      {
+        id: 'qwen-turbo',
+        label: 'Qwen Turbo',
+        tierHint: 'Paid API',
+        freeTierStatus: 'paid',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+      },
+    ],
+  },
+  {
+    id: 'anthropic',
+    name: 'Anthropic Claude API',
+    envVar: 'ANTHROPIC_API_KEY',
+    protocol: 'anthropic',
+    baseUrl: 'https://api.anthropic.com/v1/messages',
+    description: 'Optional paid Anthropic Claude API integration with native tool use.',
+    docsUrl: 'https://docs.anthropic.com/',
+    freeTierPolicyUrl: 'https://www.anthropic.com/pricing#anthropic-api',
+    dataUseNotice: 'Anthropic API requires paid credits; excluded from Auto Free.',
+    freeTierSummary: 'paid',
+    isLocal: false,
+    supportsStreaming: true,
+    supportsTools: true,
+    supportsVoiceLive: false,
+    supportsFiles: 'vision',
+    models: [
+      {
+        id: 'claude-sonnet-4-20250514',
+        label: 'Claude Sonnet 4',
+        tierHint: 'Paid API',
+        freeTierStatus: 'paid',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: true,
+      },
+      {
+        id: 'claude-3-5-haiku-latest',
+        label: 'Claude 3.5 Haiku',
+        tierHint: 'Paid API · Fast',
+        freeTierStatus: 'paid',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: true,
+      },
+    ],
+  },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek API',
+    envVar: 'DEEPSEEK_API_KEY',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://api.deepseek.com/v1/chat/completions',
+    description: 'Optional paid DeepSeek V3 and R1 endpoints.',
+    docsUrl: 'https://api-docs.deepseek.com/',
+    freeTierPolicyUrl: 'https://api-docs.deepseek.com/quick_start/pricing',
+    dataUseNotice: 'Requires DeepSeek API balance; excluded from Auto Free.',
+    freeTierSummary: 'paid',
+    isLocal: false,
+    supportsStreaming: true,
+    supportsTools: true,
+    supportsVoiceLive: false,
+    supportsFiles: 'text',
+    models: [
+      {
+        id: 'deepseek-chat',
+        label: 'DeepSeek Chat (V3)',
+        tierHint: 'Paid API',
+        freeTierStatus: 'paid',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+      },
+      {
+        id: 'deepseek-reasoner',
+        label: 'DeepSeek Reasoner (R1)',
+        tierHint: 'Paid API · Reasoning',
+        freeTierStatus: 'paid',
+        supportsStreaming: true,
+        supportsTools: false,
+        supportsVision: false,
+      },
+    ],
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral AI',
+    envVar: 'MISTRAL_API_KEY',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://api.mistral.ai/v1/chat/completions',
+    description: 'Mistral La Plateforme API (Experiment free tier requires verification; marked free_limited).',
+    docsUrl: 'https://docs.mistral.ai/',
+    freeTierPolicyUrl: 'https://mistral.ai/pricing#api-pricing',
+    dataUseNotice: 'Mistral Experiment plan permits rate-limited free evaluation with data training opted in unless upgraded.',
+    freeTierSummary: 'free_limited',
+    isLocal: false,
+    supportsStreaming: true,
+    supportsTools: true,
+    supportsVoiceLive: false,
+    supportsFiles: 'text',
+    models: [
+      {
+        id: 'mistral-small-latest',
+        label: 'Mistral Small',
+        tierHint: 'Experiment / Paid',
+        freeTierStatus: 'free_limited',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+      },
+      {
+        id: 'codestral-latest',
+        label: 'Codestral',
+        tierHint: 'Coding',
+        freeTierStatus: 'unknown',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
       },
     ],
   },
@@ -218,18 +589,26 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
     envVar: 'TOGETHER_API_KEY',
     protocol: 'openai-compatible',
     baseUrl: 'https://api.together.xyz/v1/chat/completions',
-    description: 'High-speed serverless open-weight inference for Qwen, Llama & DeepSeek.',
+    description: 'Optional serverless open-weight inference (paid per token after trial credit).',
+    docsUrl: 'https://docs.together.ai/',
+    freeTierPolicyUrl: 'https://www.together.ai/pricing',
+    dataUseNotice: 'Paid serverless API; excluded from Auto Free.',
+    freeTierSummary: 'paid',
+    isLocal: false,
+    supportsStreaming: true,
     supportsTools: true,
     supportsVoiceLive: false,
     supportsFiles: 'text',
     models: [
-      { id: 'Qwen/Qwen2.5-72B-Instruct-Turbo', label: 'Qwen 2.5 72B Turbo', tierHint: 'Fast' },
       {
         id: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
         label: 'Llama 3.3 70B Turbo',
-        tierHint: 'General',
+        tierHint: 'Paid API',
+        freeTierStatus: 'paid',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
       },
-      { id: 'deepseek-ai/DeepSeek-V3', label: 'DeepSeek V3', tierHint: 'Reasoning' },
     ],
   },
   {
@@ -238,13 +617,26 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
     envVar: 'XAI_API_KEY',
     protocol: 'openai-compatible',
     baseUrl: 'https://api.x.ai/v1/chat/completions',
-    description: 'xAI Grok 3 and Grok 3 Mini with function calling.',
+    description: 'Optional paid xAI Grok API.',
+    docsUrl: 'https://docs.x.ai/',
+    freeTierPolicyUrl: 'https://docs.x.ai/docs/models',
+    dataUseNotice: 'Paid API; excluded from Auto Free.',
+    freeTierSummary: 'paid',
+    isLocal: false,
+    supportsStreaming: true,
     supportsTools: true,
     supportsVoiceLive: false,
     supportsFiles: 'text',
     models: [
-      { id: 'grok-3', label: 'Grok 3', tierHint: 'Flagship' },
-      { id: 'grok-3-mini', label: 'Grok 3 Mini', tierHint: 'Fast' },
+      {
+        id: 'grok-3-mini',
+        label: 'Grok 3 Mini',
+        tierHint: 'Paid API',
+        freeTierStatus: 'paid',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+      },
     ],
   },
   {
@@ -253,7 +645,13 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
     envVar: 'FIREWORKS_API_KEY',
     protocol: 'openai-compatible',
     baseUrl: 'https://api.fireworks.ai/inference/v1/chat/completions',
-    description: 'Low-latency production inference for Llama and Qwen models.',
+    description: 'Optional Fireworks serverless inference.',
+    docsUrl: 'https://docs.fireworks.ai/',
+    freeTierPolicyUrl: 'https://fireworks.ai/pricing',
+    dataUseNotice: 'Paid API beyond initial trial credit; excluded from Auto Free.',
+    freeTierSummary: 'paid',
+    isLocal: false,
+    supportsStreaming: true,
     supportsTools: true,
     supportsVoiceLive: false,
     supportsFiles: 'text',
@@ -261,35 +659,49 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
       {
         id: 'accounts/fireworks/models/llama-v3p3-70b-instruct',
         label: 'Llama 3.3 70B (FW)',
-        tierHint: 'General',
-      },
-      {
-        id: 'accounts/fireworks/models/qwen2p5-72b-instruct',
-        label: 'Qwen 2.5 72B (FW)',
-        tierHint: 'Structured',
+        tierHint: 'Paid API',
+        freeTierStatus: 'paid',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
       },
     ],
   },
   {
     id: 'custom',
-    name: 'Custom / Ollama Endpoint',
+    name: 'Custom OpenAI-Compatible Endpoint',
     envVar: 'CUSTOM_AI_BASE_URL',
     protocol: 'openai-compatible',
-    description: 'User-configured OpenAI-compatible or local Ollama server (CUSTOM_AI_BASE_URL / OLLAMA_BASE_URL).',
+    description: 'User-configured OpenAI-compatible HTTP endpoint (CUSTOM_AI_BASE_URL).',
+    docsUrl: 'https://platform.openai.com/docs/api-reference/chat',
+    freeTierPolicyUrl: 'https://github.com/ollama/ollama',
+    dataUseNotice: 'Pricing and privacy depend on the operator of your custom endpoint; classified Unknown by default.',
+    freeTierSummary: 'unknown',
+    isLocal: false,
+    supportsStreaming: true,
     supportsTools: true,
     supportsVoiceLive: false,
     supportsFiles: 'text',
     models: [
-      { id: 'llama3.1', label: 'Llama 3.1 (Custom / Ollama)', tierHint: 'Local / Custom' },
-      { id: 'qwen2.5:14b', label: 'Qwen 2.5 14B (Ollama)', tierHint: 'Local / Custom' },
-      { id: 'mistral', label: 'Mistral (Ollama)', tierHint: 'Local / Custom' },
+      {
+        id: 'custom-model',
+        label: 'Custom Model',
+        tierHint: 'Pricing Unknown',
+        freeTierStatus: 'unknown',
+        supportsStreaming: true,
+        supportsTools: true,
+        supportsVision: false,
+      },
     ],
   },
 ];
 
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
-  provider: 'nvidia',
-  model: 'meta/llama-3.3-70b-instruct',
+  provider: 'gemini',
+  model: 'gemini-4-hydrogen',
+  routingMode: 'auto_free',
+  taskProfile: 'general',
+  allowPaidFallback: false,
   agentName: 'Heimdal Operator',
   customContext: '',
   standingInstructions:
@@ -299,7 +711,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   apiBaseUrl: '',
 };
 
-export function getProviderDefinition(id: AgentProviderId): AgentProviderDefinition {
+export function getProviderDefinition(id: AgentProviderId | string): AgentProviderDefinition {
   return AGENT_PROVIDERS.find((p) => p.id === id) ?? AGENT_PROVIDERS[0];
 }
 

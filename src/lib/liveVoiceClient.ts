@@ -239,6 +239,7 @@ export function createLiveVoiceController(
 }
 
 import { resolveAgentWsUrl, type AgentSettings } from './agentProviders';
+import { requestLiveVoiceTicket } from './ai/aiApiClient';
 
 export interface GeminiLiveVoiceOptions {
   apiBaseUrl?: string;
@@ -266,7 +267,25 @@ export class GeminiLiveVoiceClient {
     const controller = createLiveVoiceController();
     this.controller = controller;
 
-    const wsUrl = resolveAgentWsUrl('/api/agent/live', this.opts.apiBaseUrl ?? agentConfig.apiBaseUrl);
+    const baseApi = this.opts.apiBaseUrl ?? agentConfig.apiBaseUrl;
+    let ticket = '';
+    try {
+      const issued = await requestLiveVoiceTicket(baseApi);
+      ticket = issued.ticket;
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Sign in with a verified HEIMDAL account to start Gemini Live Voice.';
+      this.opts.onStatusChange?.('error');
+      this.opts.onError?.(msg);
+      return;
+    }
+
+    const wsUrl = resolveAgentWsUrl(
+      `/api/agent/live?ticket=${encodeURIComponent(ticket)}`,
+      baseApi
+    );
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
 

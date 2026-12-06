@@ -39,6 +39,8 @@ import {
   type AgentReasoningDepth,
   type AgentSettings,
   type AgentVoiceName,
+  type RoutingMode,
+  type TaskProfile,
 } from './agentProviders';
 
 const VALID_ROUTES: readonly DomainRoute[] = [
@@ -172,15 +174,30 @@ export function safeHttpUrl(val: unknown, maxLen = 512): string {
   }
 }
 
-function sanitizeAgentSettings(raw: unknown): AgentSettings {
+const VALID_ROUTING_MODES: readonly RoutingMode[] = ['manual', 'auto_free', 'auto_best'];
+const VALID_TASK_PROFILES: readonly TaskProfile[] = [
+  'general',
+  'reasoning',
+  'coding',
+  'vision',
+  'long_context',
+  'fast',
+];
+const MODEL_ID_REGEX = /^[a-zA-Z0-9._:/@-]{1,160}$/;
+
+export function sanitizeAgentSettings(raw: unknown): AgentSettings {
   const base = DEFAULT_AGENT_SETTINGS;
   const src = isPlainRecord(raw) ? raw : {};
-  const provider = asEnum(src.provider, VALID_AGENT_PROVIDERS, base.provider);
+  const legacyOpenAi = src.provider === 'openai';
+  const provider = legacyOpenAi
+    ? base.provider
+    : asEnum(src.provider, VALID_AGENT_PROVIDERS, base.provider);
   const providerDef = AGENT_PROVIDERS.find((p) => p.id === provider) ?? AGENT_PROVIDERS[0];
   const rawModel = clampStr(src.model, providerDef.models[0].id, 160).trim();
-  const model = providerDef.models.some((m) => m.id === rawModel)
-    ? rawModel
-    : providerDef.models[0].id;
+  const model =
+    !legacyOpenAi && MODEL_ID_REGEX.test(rawModel)
+      ? rawModel
+      : providerDef.models[0].id;
   const rawBaseUrl = clampStr(src.apiBaseUrl, '', 240).trim().replace(/\/+$/, '');
   let safeApiBaseUrl = '';
   if (rawBaseUrl) {
@@ -196,6 +213,9 @@ function sanitizeAgentSettings(raw: unknown): AgentSettings {
   return {
     provider,
     model,
+    routingMode: asEnum(src.routingMode, VALID_ROUTING_MODES, base.routingMode ?? 'auto_free'),
+    taskProfile: asEnum(src.taskProfile, VALID_TASK_PROFILES, base.taskProfile ?? 'general'),
+    allowPaidFallback: Boolean(src.allowPaidFallback),
     agentName: clampStr(src.agentName, base.agentName, 80) || base.agentName,
     customContext: clampStr(src.customContext, base.customContext, 4000),
     standingInstructions: clampStr(src.standingInstructions, base.standingInstructions, 4000),

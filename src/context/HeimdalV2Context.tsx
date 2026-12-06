@@ -9,6 +9,7 @@ import React, {
 import { useAuth } from './AuthContext';
 import { createId } from '../lib/id';
 import { supabase } from '../lib/supabase';
+import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
 import {
   classifyCaptureHeuristic,
   computeSm2NextReview,
@@ -1761,9 +1762,8 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         if (wf.actionType === 'trigger_n8n') {
           try {
-            const resp = await fetch('/api/integrations/n8n/trigger', {
+            const resp = await authorizedAgentFetch('/api/integrations/n8n/trigger', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 workflowId: wf.id,
                 webhookUrl: wf.n8nWebhookUrl,

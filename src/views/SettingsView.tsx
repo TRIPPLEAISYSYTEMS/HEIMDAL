@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Check,
   Code2,
@@ -16,12 +16,22 @@ import {
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
+import { DEFAULT_AGENT_SETTINGS, type AgentProviderId } from '../lib/agentProviders';
+import {
+  configureOllamaEndpoint,
+  fetchAiCatalog,
+  refreshAiCatalog,
+  testAiProvider,
+  toggleAiProvider,
+} from '../lib/ai/aiApiClient';
+import type { ProviderCatalogEntry } from '../lib/ai/aiTypes';
 import {
   AI_PERMISSION_LEVELS,
   AIPermissionLevel,
   AgentId,
   CurrencyCode,
 } from '../types/neuralTrack';
+import { ProviderConnectionsPanel } from '../components/intelligence/ProviderConnectionsPanel';
 import { ConfirmDialogModal } from '../components/ui/UiPrimitives';
 
 const COMMON_TIMEZONES = [
@@ -55,10 +65,30 @@ export const SettingsView: React.FC = () => {
     exportAllV2Json,
   } = useHeimdalV2();
   const { state, pushToast, resetWorkspace, setSettingsOpen } = useWorkspace();
-  const { user, signOutUser } = useAuth();
+  const { user, guestMode, signOutUser } = useAuth();
+  const apiBaseUrl = state.settings.agent?.apiBaseUrl ?? DEFAULT_AGENT_SETTINGS.apiBaseUrl;
 
   const [activeTab, setActiveTab] = useState<'general' | 'ai' | 'weights' | 'sync' | 'audit'>('general');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [catalogProviders, setCatalogProviders] = useState<ProviderCatalogEntry[]>([]);
+  const [testingProviderId, setTestingProviderId] = useState<AgentProviderId | null>(null);
+  const [refreshingProviderId, setRefreshingProviderId] = useState<AgentProviderId | 'all' | null>(null);
+
+  const loadAiCatalog = useCallback(async () => {
+    if (guestMode || !user) return;
+    try {
+      const res = await fetchAiCatalog(apiBaseUrl);
+      setCatalogProviders(res.providers);
+    } catch {
+      // Catalog unavailable in offline/guest mode
+    }
+  }, [apiBaseUrl, guestMode, user]);
+
+  useEffect(() => {
+    if (activeTab === 'ai') {
+      void loadAiCatalog();
+    }
+  }, [activeTab, loadAiCatalog]);
 
   const prefs = data.preferences;
   const unresolvedConflicts = data.syncConflicts.filter((c) => !c.resolved);
@@ -115,7 +145,7 @@ export const SettingsView: React.FC = () => {
         {(
           [
             { id: 'general', label: 'Preferences & Theme' },
-            { id: 'ai', label: 'AI Permissions (L1–L4)' },
+            { id: 'ai', label: 'AI Permissions & Providers' },
             { id: 'weights', label: 'Priority & Idea Weights' },
             { id: 'sync', label: `Sync & Conflicts (${unresolvedConflicts.length + pendingOps.length})` },
             { id: 'audit', label: `Audit Log (${data.auditLogs.length})` },
@@ -319,59 +349,105 @@ export const SettingsView: React.FC = () => {
       )}
 
       {activeTab === 'ai' && (
-        <section className="glass-panel rounded-xl p-4 flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-primary" />
-              <h2 className="font-title text-title-sm text-on-surface">
-                AI Execution Permission Level
-              </h2>
-            </div>
-            <label className="flex items-center gap-2 text-body-sm">
-              <span className="text-on-surface-variant">Default Agent:</span>
-              <select
-                value={prefs.defaultAgentId}
-                onChange={(e) => updatePreferences({ defaultAgentId: e.target.value as AgentId })}
-                className="glass-input rounded-lg px-2.5 py-1.5 text-body-sm text-on-surface"
-              >
-                {AGENT_OPTIONS.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {([1, 2, 3, 4] as AIPermissionLevel[]).map((level) => {
-              const info = AI_PERMISSION_LEVELS[level];
-              const active = prefs.aiPermissionLevel === level;
-              return (
-                <button
-                  key={level}
-                  type="button"
-                  onClick={() => {
-                    setAIPermissionLevel(level);
-                    pushToast(`AI Permission set to ${info.label}`, 'primary');
-                  }}
-                  className={`p-3.5 rounded-xl text-left flex flex-col gap-1 cursor-pointer transition-colors ${
-                    active ? 'glass-tint-cyan border border-primary/50' : 'glass-panel hover:border-outline'
-                  }`}
+        <div className="flex flex-col gap-4">
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-primary" />
+                <h2 className="font-title text-title-sm text-on-surface">
+                  AI Execution Permission Level
+                </h2>
+              </div>
+              <label className="flex items-center gap-2 text-body-sm">
+                <span className="text-on-surface-variant">Default Agent:</span>
+                <select
+                  value={prefs.defaultAgentId}
+                  onChange={(e) => updatePreferences({ defaultAgentId: e.target.value as AgentId })}
+                  className="glass-input rounded-lg px-2.5 py-1.5 text-body-sm text-on-surface"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-title text-title-sm text-on-surface">{info.label}</span>
-                    {active && <Check className="w-4 h-4 text-primary" />}
-                  </div>
-                  <p className="text-body-sm text-on-surface-variant">{info.description}</p>
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-xs text-on-surface-variant">
-            Consequential operations (financial advice outputs, deleting records, external webhooks/emails) always require explicit user confirmation regardless of permission tier.
-          </p>
-        </section>
+                  {AGENT_OPTIONS.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {([1, 2, 3, 4] as AIPermissionLevel[]).map((level) => {
+                const info = AI_PERMISSION_LEVELS[level];
+                const active = prefs.aiPermissionLevel === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => {
+                      setAIPermissionLevel(level);
+                      pushToast(`AI Permission set to ${info.label}`, 'primary');
+                    }}
+                    className={`p-3.5 rounded-xl text-left flex flex-col gap-1 cursor-pointer transition-colors ${
+                      active ? 'glass-tint-cyan border border-primary/50' : 'glass-panel hover:border-outline'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-title text-title-sm text-on-surface">{info.label}</span>
+                      {active && <Check className="w-4 h-4 text-primary" />}
+                    </div>
+                    <p className="text-body-sm text-on-surface-variant">{info.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-on-surface-variant">
+              Consequential operations (financial advice outputs, deleting records, external webhooks/emails) always require explicit user confirmation regardless of permission tier.
+            </p>
+          </section>
+
+          {catalogProviders.length > 0 && (
+            <ProviderConnectionsPanel
+              providers={catalogProviders}
+              testingProviderId={testingProviderId}
+              refreshingProviderId={refreshingProviderId}
+              onTestProvider={async (pid, mid) => {
+                setTestingProviderId(pid);
+                try {
+                  const res = await testAiProvider(pid, mid, apiBaseUrl);
+                  pushToast(res.message, res.ok ? 'success' : 'warning');
+                  await loadAiCatalog();
+                } catch (err) {
+                  pushToast(
+                    err instanceof Error ? err.message : 'Unable to test provider.',
+                    'warning'
+                  );
+                } finally {
+                  setTestingProviderId(null);
+                }
+              }}
+              onToggleProvider={async (pid, enabled) => {
+                const res = await toggleAiProvider(pid, enabled, apiBaseUrl);
+                setCatalogProviders(res.catalog.providers);
+              }}
+              onRefreshCatalog={async (pid) => {
+                setRefreshingProviderId(pid ?? 'all');
+                try {
+                  const res = await refreshAiCatalog(pid, apiBaseUrl);
+                  setCatalogProviders(res.catalog.providers);
+                } finally {
+                  setRefreshingProviderId(null);
+                }
+              }}
+              onConfigureOllama={async (baseUrl) => {
+                const res = await configureOllamaEndpoint(baseUrl, apiBaseUrl);
+                setCatalogProviders(res.catalog.providers);
+                pushToast(
+                  res.testResult?.message || 'Updated Ollama endpoint.',
+                  res.testResult?.ok ? 'success' : 'warning'
+                );
+              }}
+            />
+          )}
+        </div>
       )}
 
       {activeTab === 'weights' && (

@@ -35,7 +35,8 @@ import { createId } from '../lib/id';
 import { ClientProjectCard } from '../components/clients/ClientProjectCard';
 import { BarChart } from '../components/ui/SimpleCharts';
 import { convertToKes, formatMoney } from '../lib/heimdalV2Helpers';
-import { resolveAgentApiUrl } from '../lib/agentProviders';
+import { DEFAULT_AGENT_SETTINGS } from '../lib/agentProviders';
+import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
 
 export const ClientPipelineView: React.FC = () => {
   const {
@@ -294,23 +295,24 @@ export const ClientPipelineView: React.FC = () => {
       outreach: `Draft a crisp, respectful follow-up email for ${selectedContact.name} at ${selectedContact.organization} (Stage: ${selectedContact.stage}). Keep subject + body clear and concise. Do not fabricate metrics.`,
     };
     try {
-      const resp = await fetch(resolveAgentApiUrl('/api/agent/chat'), {
+      const resp = await authorizedAgentFetch('/api/agent/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          providerId: 'gemini',
-          modelId: 'gemini-4-hydrogen',
+          provider: 'gemini',
+          model: 'gemini-4-hydrogen',
+          routingMode: 'auto_free',
+          taskProfile: 'general',
           agentId: 'crm-client',
-          messages: [{ role: 'user', content: promptByMode[mode] }],
-          workspaceSnapshot: {
+          agentConfig: { ...DEFAULT_AGENT_SETTINGS, provider: 'gemini', model: 'gemini-4-hydrogen' },
+          messages: [{ id: `crm_${Date.now()}`, role: 'user', text: promptByMode[mode] }],
+          workspaceContext: {
             crmSummary: `Total contacts: ${data.crmContacts.length}, Stale (>14d): ${staleContacts.length}`,
           },
-          permissionLevel: 2,
         }),
       });
-      const json = await resp.json();
-      if (resp.ok && json.reply) {
-        setCopilotOutput(json.reply);
+      const json = (await resp.json().catch(() => ({}))) as { replyText?: string };
+      if (resp.ok && json.replyText) {
+        setCopilotOutput(json.replyText);
       } else {
         setCopilotOutput(
           `[Offline Fallback Draft — Configure AI Provider for LLM synthesis]\n\nSubject: Next steps — ${selectedContact.organization}\n\nHi ${selectedContact.name},\n\nFollowing up on our work around ${selectedContact.organization} (Stage: ${selectedContact.stage}). Would you be open to a quick 15-minute alignment call this week?\n\nBest regards,`
