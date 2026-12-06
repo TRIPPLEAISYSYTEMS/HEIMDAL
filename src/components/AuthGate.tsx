@@ -55,9 +55,9 @@ export const AuthGate: React.FC = () => {
       <div className="w-full max-w-md glass-panel glass-tint-cyan rounded-2xl p-6 sm:p-8 flex flex-col gap-5">
         <div className="flex items-center gap-3">
           <img
-            src={`${import.meta.env.BASE_URL}assets/aistudio/image_c2112653.png`}
+            src={`${import.meta.env.BASE_URL}assets/aistudio/Electric_Blue_Cosmic_God_1c2c57f0.png`}
             alt="Brand logo"
-            className="w-12 h-12 rounded-xl object-cover border border-primary/50 shadow-[0_0_20px_rgba(0,229,255,0.28)] shrink-0"
+            className="w-12 h-12 rounded-xl object-cover object-top border border-primary/50 shadow-[0_0_20px_rgba(0,229,255,0.28)] shrink-0"
           />
           <div>
             <h1 className="font-headline text-headline-lg text-on-surface tracking-tight">

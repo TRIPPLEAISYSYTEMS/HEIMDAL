@@ -21,7 +21,7 @@ $$;
 
 create table if not exists public.user_preferences (
   user_id uuid primary key references public.profiles(id) on delete cascade,
-  theme text not null default 'dark' check (theme in ('dark', 'light')),
+  theme text not null default 'god' check (theme in ('dark', 'light', 'god')),
   timezone text not null default 'Africa/Nairobi',
   primary_currency text not null default 'KES' check (char_length(primary_currency) between 3 and 8),
   working_hours_start text not null default '08:00',

@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import {
   Check,
+  Code2,
   Download,
+  ExternalLink,
+  GitBranch,
   RefreshCw,
   RotateCcw,
   Shield,
@@ -139,24 +142,36 @@ export const SettingsView: React.FC = () => {
               <h2 className="font-title text-title-sm text-on-surface">Appearance &amp; Localization</h2>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setTheme('dark')}
-                className={`py-2.5 px-3 rounded-lg font-label text-label-sm cursor-pointer ${
-                  prefs.theme === 'dark' ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
-                }`}
-              >
-                Dark Theme (Default)
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setTheme('light')}
-                className={`py-2.5 px-3 rounded-lg font-label text-label-sm cursor-pointer ${
+                className={`py-2.5 px-3 rounded-lg text-left flex flex-col gap-0.5 cursor-pointer ${
                   prefs.theme === 'light' ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
                 }`}
               >
-                Light Theme
+                <span className="font-label text-label-sm">Light Mode</span>
+                <span className="text-[11px] opacity-80">Clean daylight surface</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                className={`py-2.5 px-3 rounded-lg text-left flex flex-col gap-0.5 cursor-pointer ${
+                  prefs.theme === 'dark' ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
+                }`}
+              >
+                <span className="font-label text-label-sm">Dark Mode</span>
+                <span className="text-[11px] opacity-80">Calm low-glare dark UI</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('god')}
+                className={`py-2.5 px-3 rounded-lg text-left flex flex-col gap-0.5 cursor-pointer ${
+                  prefs.theme === 'god' ? 'glass-btn-amber text-warning' : 'glass-btn text-on-surface-variant'
+                }`}
+              >
+                <span className="font-label text-label-sm">God Mode</span>
+                <span className="text-[11px] opacity-80">Moving particles &amp; interactive cosmos</span>
               </button>
             </div>
 
@@ -254,6 +269,34 @@ export const SettingsView: React.FC = () => {
                 Revoke Local Session &amp; Sign Out
               </button>
             )}
+
+            <div className="pt-3 border-t border-outline-variant flex flex-col gap-2">
+              <span className="text-xs font-label uppercase text-on-surface-variant">
+                Repository &amp; Developer Environment
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href="https://github.com/TRIPPLEAISYSYTEMS/HEIMDAL"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-lg glass-btn-cyan font-label text-label-sm inline-flex items-center gap-2 text-primary"
+                >
+                  <GitBranch className="w-4 h-4 shrink-0" />
+                  <span>Open GitHub Repository</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                </a>
+                <a
+                  href="https://ai.studio/apps/e88856ed-cdd2-4ea4-a52f-7d6cd7572bcb"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-lg glass-btn-emerald font-label text-label-sm inline-flex items-center gap-2 text-success"
+                >
+                  <Code2 className="w-4 h-4 shrink-0" />
+                  <span>Open AI Studio Dev Environment</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                </a>
+              </div>
+            </div>
 
             <div className="mt-auto pt-3 border-t border-outline-variant flex items-center justify-between gap-3">
               <div>

@@ -1,4 +1,4 @@
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'light' | 'dark' | 'god';
 
 export type V2ModuleRoute =
   | 'command-center'
@@ -638,6 +638,62 @@ export interface SleepRecoveryLog {
   notes: string;
 }
 
+export interface LiftProgressEntry {
+  id: string;
+  liftId?: string;
+  exerciseName: string;
+  weightKg: number;
+  sets: number;
+  reps: number;
+  deltaKg: number;
+  isPr: boolean;
+  note?: string;
+  recordedAt: string;
+}
+
+export interface LapSplit {
+  index: number;
+  splitMs: number;
+  totalMs: number;
+}
+
+export interface LapTimerSession {
+  id: string;
+  label: string;
+  totalMs: number;
+  laps: LapSplit[];
+  performedAt: string;
+}
+
+export interface HydrationConfig {
+  dailyTargetMl: number;
+  reminderEnabled: boolean;
+  reminderIntervalMinutes: number;
+  targetBodyWeightKg?: number;
+  lastRemindedAt?: string;
+  snoozedUntil?: string;
+}
+
+export type AchievementPointCategory =
+  | 'lift'
+  | 'lap_timer'
+  | 'body_weight'
+  | 'hydration'
+  | 'workout'
+  | 'habit'
+  | 'sleep'
+  | 'trophy';
+
+export interface AchievementPointEntry {
+  id: string;
+  category: AchievementPointCategory;
+  title: string;
+  points: number;
+  detail?: string;
+  sourceKey?: string;
+  createdAt: string;
+}
+
 export interface GoalRecord {
   id: string;
   title: string;
@@ -803,6 +859,10 @@ export interface HeimdalV2Data {
   bodyMeasurements: BodyMeasurement[];
   nutritionEntries: NutritionEntry[];
   sleepLogs: SleepRecoveryLog[];
+  liftProgressHistory: LiftProgressEntry[];
+  lapTimerSessions: LapTimerSession[];
+  hydrationConfig: HydrationConfig;
+  achievementPointsLog: AchievementPointEntry[];
   goals: GoalRecord[];
   skills: SkillRecord[];
   periodicReviews: PeriodicReviewRecord[];

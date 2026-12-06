@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, X, RotateCcw, Check, AlertTriangle, Bot, KeyRound } from 'lucide-react';
+import { Settings, X, RotateCcw, Check, AlertTriangle, Bot, KeyRound, GitBranch, Code2, ExternalLink, Sun, Moon, Sparkles } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useHeimdalV2 } from '../context/HeimdalV2Context';
 
 import { PrimaryFocusCategory } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -24,6 +25,7 @@ export const SettingsModal: React.FC = () => {
     updateStreaks,
     resetWorkspace,
   } = useWorkspace();
+  const { data: v2Data, setTheme } = useHeimdalV2();
 
   const [lockedProjectTitle, setLockedProjectTitle] = useState(state.settings.lockedProjectTitle);
   const [primaryFocusCategory, setPrimaryFocusCategory] = useState<PrimaryFocusCategory>(
@@ -502,6 +504,78 @@ export const SettingsModal: React.FC = () => {
           </section>
 
           <PWAInstallButton variant="card" />
+
+          <section className="glass-tint-slate rounded-md p-3.5 flex flex-col gap-2.5">
+            <span className="font-label text-label-sm text-on-surface-variant uppercase">
+              Appearance Theme
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setTheme('light')}
+                className={`px-3 py-2 rounded-lg font-label text-label-sm inline-flex items-center gap-2 cursor-pointer ${
+                  v2Data.preferences.theme === 'light'
+                    ? 'glass-btn-cyan text-primary'
+                    : 'glass-btn text-on-surface-variant'
+                }`}
+              >
+                <Sun className="w-4 h-4 shrink-0" />
+                <span>Light Mode</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                className={`px-3 py-2 rounded-lg font-label text-label-sm inline-flex items-center gap-2 cursor-pointer ${
+                  v2Data.preferences.theme === 'dark'
+                    ? 'glass-btn-cyan text-primary'
+                    : 'glass-btn text-on-surface-variant'
+                }`}
+              >
+                <Moon className="w-4 h-4 shrink-0" />
+                <span>Dark Mode</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('god')}
+                className={`px-3 py-2 rounded-lg font-label text-label-sm inline-flex items-center gap-2 cursor-pointer ${
+                  v2Data.preferences.theme === 'god'
+                    ? 'glass-btn-amber text-warning'
+                    : 'glass-btn text-on-surface-variant'
+                }`}
+              >
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>God Mode</span>
+              </button>
+            </div>
+          </section>
+
+          <section className="glass-tint-slate rounded-md p-3.5 flex flex-col gap-2.5">
+            <span className="font-label text-label-sm text-on-surface-variant uppercase">
+              Repository &amp; Developer Environment
+            </span>
+            <div className="flex flex-wrap gap-2.5">
+              <a
+                href="https://github.com/TRIPPLEAISYSYTEMS/HEIMDAL"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-lg glass-btn-cyan font-label text-label-sm inline-flex items-center gap-2 text-primary"
+              >
+                <GitBranch className="w-4 h-4 shrink-0" />
+                <span>Open GitHub Repository</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
+              </a>
+              <a
+                href="https://ai.studio/apps/e88856ed-cdd2-4ea4-a52f-7d6cd7572bcb"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-lg glass-btn-emerald font-label text-label-sm inline-flex items-center gap-2 text-success"
+              >
+                <Code2 className="w-4 h-4 shrink-0" />
+                <span>Open AI Studio Dev Environment</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
+              </a>
+            </div>
+          </section>
 
           {/* Footer: Reset + Save */}
           <footer className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-outline-variant">

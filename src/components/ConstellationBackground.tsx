@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import type { ThemeMode } from '../types/neuralTrack';
 
 const CONSTELLATION_NODE_COUNT = 108;
 const DISTANT_STAR_COUNT = 220;
@@ -7,11 +8,32 @@ const YELLOW_PARTICLE_COUNT = 90;
 const MAX_NODE_CONNECTIONS = CONSTELLATION_NODE_COUNT * 14;
 const BG_IMAGE_URL = `${import.meta.env.BASE_URL}assets/aistudio/image_1cd938f3.png`;
 
+function readDocumentThemeMode(): ThemeMode {
+  if (typeof document === 'undefined') return 'god';
+  if (document.documentElement.classList.contains('god-mode')) return 'god';
+  if (document.documentElement.classList.contains('dark')) return 'dark';
+  return 'light';
+}
+
 export const ConstellationBackground: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const bgParallaxRef = useRef<HTMLDivElement>(null);
+  const [themeMode, setThemeMode] = React.useState<ThemeMode>(readDocumentThemeMode);
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const sync = () => setThemeMode(readDocumentThemeMode());
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'data-theme'],
+    });
+    return () => obs.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (themeMode !== 'god') return;
     const mount = containerRef.current;
     const bgEl = bgParallaxRef.current;
     if (!mount) return;
@@ -798,22 +820,9 @@ export const ConstellationBackground: React.FC = () => {
         mount.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [themeMode]);
 
-  const [isDark, setIsDark] = React.useState(() =>
-    typeof document === 'undefined' ? true : document.documentElement.classList.contains('dark')
-  );
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const sync = () => setIsDark(document.documentElement.classList.contains('dark'));
-    sync();
-    const obs = new MutationObserver(sync);
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => obs.disconnect();
-  }, []);
-
-  if (!isDark) {
+  if (themeMode === 'light') {
     return (
       <div
         aria-hidden="true"
@@ -828,6 +837,27 @@ export const ConstellationBackground: React.FC = () => {
           style={{
             backgroundImage:
               'radial-gradient(circle at 20% 20%, rgba(2, 132, 199, 0.08), transparent 42%), radial-gradient(circle at 84% 78%, rgba(5, 150, 105, 0.07), transparent 44%)',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (themeMode === 'dark') {
+    return (
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(ellipse at 18% 12%, #0B152C 0%, #050914 55%, #03060F 100%)',
+        }}
+      >
+        <div
+          className="absolute inset-0 opacity-55"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 18% 20%, rgba(34, 211, 238, 0.08), transparent 45%), radial-gradient(circle at 82% 80%, rgba(99, 102, 241, 0.08), transparent 48%)',
           }}
         />
       </div>

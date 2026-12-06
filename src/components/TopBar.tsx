@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   Sun,
   WifiOff,
 } from 'lucide-react';
@@ -136,9 +137,9 @@ export const TopBar: React.FC = () => {
           className="inline-flex lg:hidden items-center gap-1.5 font-headline text-title-sm text-on-surface shrink-0 cursor-pointer"
         >
           <img
-            src={`${import.meta.env.BASE_URL}assets/aistudio/image_c2112653.png`}
+            src={`${import.meta.env.BASE_URL}assets/aistudio/Electric_Blue_Cosmic_God_1c2c57f0.png`}
             alt="Heimdal"
-            className="w-7 h-7 rounded object-cover border border-primary/40"
+            className="w-7 h-7 rounded object-cover object-top border border-primary/40"
           />
         </button>
         <div className="min-w-0 flex items-center gap-2">
@@ -217,20 +218,56 @@ export const TopBar: React.FC = () => {
 
         <PWAInstallButton variant="compact" />
 
-        {/* Dual Theme Switcher */}
-        <button
-          type="button"
-          onClick={() => setTheme(data.preferences.theme === 'dark' ? 'light' : 'dark')}
-          aria-label={`Switch to ${data.preferences.theme === 'dark' ? 'light' : 'dark'} theme`}
-          title={`Switch to ${data.preferences.theme === 'dark' ? 'light' : 'dark'} theme`}
-          className="inline-flex items-center justify-center w-9 h-9 lg:w-8 lg:h-8 rounded-lg glass-btn text-on-surface-variant hover:text-primary cursor-pointer"
+        {/* 3-Mode Theme Switcher: Light / Dark / God Mode */}
+        <div
+          role="group"
+          aria-label="Theme mode"
+          className="inline-flex items-center rounded-lg glass-panel p-0.5 gap-0.5"
         >
-          {data.preferences.theme === 'dark' ? (
-            <Sun className="w-4 h-4" />
-          ) : (
-            <Moon className="w-4 h-4" />
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={() => setTheme('light')}
+            aria-label="Light Mode"
+            title="Light Mode"
+            aria-pressed={data.preferences.theme === 'light'}
+            className={`inline-flex items-center justify-center w-8 h-7 rounded-md cursor-pointer transition-colors ${
+              data.preferences.theme === 'light'
+                ? 'glass-btn-cyan text-primary'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <Sun className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTheme('dark')}
+            aria-label="Dark Mode"
+            title="Dark Mode"
+            aria-pressed={data.preferences.theme === 'dark'}
+            className={`inline-flex items-center justify-center w-8 h-7 rounded-md cursor-pointer transition-colors ${
+              data.preferences.theme === 'dark'
+                ? 'glass-btn-cyan text-primary'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <Moon className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTheme('god')}
+            aria-label="God Mode"
+            title="God Mode (Interactive Particles & Cosmic Backdrop)"
+            aria-pressed={data.preferences.theme === 'god'}
+            className={`inline-flex items-center justify-center gap-1 px-2 h-7 rounded-md font-label text-[11px] cursor-pointer transition-colors ${
+              data.preferences.theme === 'god'
+                ? 'glass-btn-amber text-warning'
+                : 'text-on-surface-variant hover:text-warning'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">God</span>
+          </button>
+        </div>
 
         <button
           type="button"

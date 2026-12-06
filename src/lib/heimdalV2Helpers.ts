@@ -1,4 +1,6 @@
 import type {
+  AchievementPointCategory,
+  AchievementPointEntry,
   CalendarEventItem,
   CaptureCategory,
   CaptureInputType,
@@ -6,13 +8,17 @@ import type {
   DomainRoute,
   FinanceTransaction,
   FlashcardItem,
+  HydrationConfig,
   IdeaEvaluationScores,
   IdeaEvaluationWeights,
+  LiftProgressEntry,
+  NutritionEntry,
   PriorityTier,
   PriorityWeights,
   TaskPriorityMeta,
   UserPreferences,
   V2ModuleRoute,
+  WorkoutSessionRecord,
 } from '../types/neuralTrack';
 
 export const DEFAULT_PRIORITY_WEIGHTS: PriorityWeights = {
@@ -42,7 +48,7 @@ export function getDefaultPreferences(): UserPreferences {
       ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Nairobi'
       : 'Africa/Nairobi';
   return {
-    theme: 'dark',
+    theme: 'god',
     timezone: tz,
     primaryCurrency: 'KES',
     workingHoursStart: '08:00',
@@ -471,4 +477,127 @@ export function formatTimezoneDateKey(timezone: string, date: Date = new Date())
   } catch {
     return date.toISOString().slice(0, 10);
   }
+}
+
+export function formatLapDuration(ms: number): string {
+  const safe = Math.max(0, Math.round(ms));
+  const hours = Math.floor(safe / 3600000);
+  const mins = Math.floor((safe % 3600000) / 60000);
+  const secs = Math.floor((safe % 60000) / 1000);
+  const centis = Math.floor((safe % 1000) / 10);
+  const mm = String(mins).padStart(2, '0');
+  const ss = String(secs).padStart(2, '0');
+  const cc = String(centis).padStart(2, '0');
+  return hours > 0 ? `${String(hours).padStart(2, '0')}:${mm}:${ss}.${cc}` : `${mm}:${ss}.${cc}`;
+}
+
+export function buildExerciseProgressTimeline(
+  liftHistory: LiftProgressEntry[],
+  workouts: WorkoutSessionRecord[],
+  exerciseName: string
+): LiftProgressEntry[] {
+  const target = exerciseName.trim().toLowerCase();
+  if (!target) return [];
+
+  const direct = liftHistory.filter((entry) => entry.exerciseName.trim().toLowerCase() === target);
+  const fromWorkouts: LiftProgressEntry[] = [];
+
+  for (const w of workouts) {
+    const matchingSets = w.sets.filter((s) => s.exerciseName.trim().toLowerCase() === target);
+    if (matchingSets.length === 0) continue;
+    const peakSet = matchingSets.reduce((best, s) => (s.weightKg > best.weightKg ? s : best), matchingSets[0]);
+    const alreadyRecorded = direct.some(
+      (d) =>
+        d.note?.includes(w.id) ||
+        (Math.abs(new Date(d.recordedAt).getTime() - new Date(w.performedAt).getTime()) < 5000 &&
+          d.weightKg === peakSet.weightKg)
+    );
+    if (!alreadyRecorded) {
+      fromWorkouts.push({
+        id: `wo-${w.id}-${peakSet.id}`,
+        exerciseName: peakSet.exerciseName,
+        weightKg: peakSet.weightKg,
+        sets: matchingSets.length,
+        reps: peakSet.reps,
+        deltaKg: 0,
+        isPr: Boolean(peakSet.isPr),
+        note: `Workout: ${w.title}`,
+        recordedAt: w.performedAt,
+      });
+    }
+  }
+
+  const combined = [...direct, ...fromWorkouts].sort(
+    (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
+  );
+
+  let runningMax = 0;
+  return combined.map((item, idx) => {
+    const prev = idx > 0 ? combined[idx - 1].weightKg : item.weightKg;
+    const computedDelta = idx === 0 ? item.deltaKg : Math.round((item.weightKg - prev) * 10) / 10;
+    const isPr = idx === 0 ? true : item.weightKg > runningMax;
+    runningMax = Math.max(runningMax, item.weightKg);
+    return {
+      ...item,
+      deltaKg: idx === 0 ? 0 : computedDelta,
+      isPr,
+    };
+  });
+}
+
+export function summarizeHydrationProgress(
+  nutritionEntries: NutritionEntry[],
+  dateKey: string,
+  config: HydrationConfig,
+  nowMs: number = Date.now()
+): {
+  consumedMl: number;
+  targetMl: number;
+  remainingMl: number;
+  pct: number;
+  goalReached: boolean;
+  shouldRemind: boolean;
+} {
+  const consumedMl = nutritionEntries
+    .filter((n) => n.date === dateKey)
+    .reduce((sum, n) => sum + Math.max(0, n.waterMl || 0), 0);
+  const targetMl = Math.max(500, config.dailyTargetMl || 3000);
+  const remainingMl = Math.max(0, targetMl - consumedMl);
+  const pct = Math.min(100, Math.round((consumedMl / targetMl) * 100));
+  const goalReached = consumedMl >= targetMl;
+
+  let shouldRemind = false;
+  if (config.reminderEnabled && !goalReached) {
+    const snoozedUntilMs = config.snoozedUntil ? new Date(config.snoozedUntil).getTime() : 0;
+    const lastRemindedMs = config.lastRemindedAt ? new Date(config.lastRemindedAt).getTime() : 0;
+    const intervalMs = Math.max(15, config.reminderIntervalMinutes || 120) * 60_000;
+    if (nowMs >= snoozedUntilMs && (lastRemindedMs === 0 || nowMs - lastRemindedMs >= intervalMs)) {
+      shouldRemind = true;
+    }
+  }
+
+  return { consumedMl, targetMl, remainingMl, pct, goalReached, shouldRemind };
+}
+
+export function computeAchievementPointsTotals(entries: AchievementPointEntry[]): {
+  totalPoints: number;
+  byCategory: Record<AchievementPointCategory, number>;
+} {
+  const byCategory: Record<AchievementPointCategory, number> = {
+    lift: 0,
+    lap_timer: 0,
+    body_weight: 0,
+    hydration: 0,
+    workout: 0,
+    habit: 0,
+    sleep: 0,
+    trophy: 0,
+  };
+  let totalPoints = 0;
+  for (const e of entries) {
+    const pts = Number(e.points) || 0;
+    totalPoints += pts;
+    byCategory[e.category] = (byCategory[e.category] ?? 0) + pts;
+  }
+  return { totalPoints, byCategory };
 }

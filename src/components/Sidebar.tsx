@@ -134,9 +134,9 @@ export const Sidebar: React.FC = () => {
             className="flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary rounded min-w-0 cursor-pointer"
           >
             <img
-              src={`${import.meta.env.BASE_URL}assets/aistudio/image_c2112653.png`}
+              src={`${import.meta.env.BASE_URL}assets/aistudio/Electric_Blue_Cosmic_God_1c2c57f0.png`}
               alt="Heimdal"
-              className="w-8 h-8 rounded object-cover border border-primary/40 shrink-0"
+              className="w-8 h-8 rounded object-cover object-top border border-primary/40 shrink-0"
             />
             {!collapsed && (
               <div className="min-w-0">

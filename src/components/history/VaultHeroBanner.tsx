@@ -6,6 +6,7 @@ import { TrophyPointsBreakdown } from '../../lib/achievements';
 interface VaultHeroBannerProps {
   state: WorkspaceState;
   trophyPoints: TrophyPointsBreakdown;
+  activityPointsTotal?: number;
   unlockedCount: number;
   totalAchievements: number;
   longestVentureDaysActive: number;
@@ -24,6 +25,7 @@ interface VaultHeroBannerProps {
 export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
   state,
   trophyPoints,
+  activityPointsTotal = 0,
   unlockedCount,
   totalAchievements,
   longestVentureDaysActive,
@@ -72,7 +74,7 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
                 </span>
                 <span className="text-outline" aria-hidden="true">·</span>
                 <span className="text-success tabular-nums">
-                  {trophyPoints.totalPoints} Trophy Points
+                  {trophyPoints.totalPoints + activityPointsTotal} Total Points
                 </span>
               </div>
               <h1 className="font-display text-display-sm text-on-surface text-balance">
@@ -162,14 +164,14 @@ export const VaultHeroBanner: React.FC<VaultHeroBannerProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <div className="glass-tint-amber rounded p-3.5 flex flex-col gap-1">
             <span className="font-label text-label-sm text-on-surface-variant uppercase">
-              Trophy Points (1 / Cross)
+              Total Earned Points
             </span>
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-mono text-mono-lg text-warning tabular-nums">
-                {trophyPoints.totalPoints} pts
+                {trophyPoints.totalPoints + activityPointsTotal} pts
               </span>
               <span className="font-mono text-[11px] text-success truncate">
-                {trophyPoints.ventureTaskPoints}v · {trophyPoints.schoolTaskPoints}s · {trophyPoints.clientTaskPoints}c · {trophyPoints.focusTaskPoints}f
+                {trophyPoints.totalPoints} tasks · {activityPointsTotal} wellness
               </span>
             </div>
           </div>

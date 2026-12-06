@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildExerciseProgressTimeline,
   classifyCaptureHeuristic,
+  computeAchievementPointsTotals,
   computePriorityScore,
   computeSm2NextReview,
   computeWeightedIdeaScore,
@@ -11,9 +13,11 @@ import {
   detectCalendarConflicts,
   extractNaturalLanguageFilter,
   findDuplicateTransactions,
+  formatLapDuration,
   formatTimezoneDateKey,
   getDefaultPreferences,
   parseFinanceCsv,
+  summarizeHydrationProgress,
 } from '../lib/heimdalV2Helpers';
 import { generateDailyBriefingSnapshot } from '../lib/briefingEngine';
 import { createInitialHeimdalV2Data } from '../context/HeimdalV2Context';
@@ -243,5 +247,71 @@ describe('Heimdal V2 Core Domain Helpers', () => {
     expect(briefing.contentMarkdown).toContain('Launch Heimdal V2');
     expect(briefing.contentMarkdown).toContain('Deploy Postgres migration');
     expect(getDefaultPreferences().primaryCurrency).toBe('KES');
+  });
+
+  it('builds chronological lift progress timelines, formats lap timers, checks hydration reminders, and aggregates achievement points', () => {
+    const timeline = buildExerciseProgressTimeline(
+      [
+        {
+          id: 'lp-1',
+          exerciseName: 'Barbell Bench Press',
+          weightKg: 60,
+          sets: 3,
+          reps: 8,
+          deltaKg: 0,
+          isPr: true,
+          recordedAt: '2026-12-01T10:00:00Z',
+        },
+        {
+          id: 'lp-2',
+          exerciseName: 'Barbell Bench Press',
+          weightKg: 67.5,
+          sets: 3,
+          reps: 8,
+          deltaKg: 7.5,
+          isPr: true,
+          recordedAt: '2026-12-05T10:00:00Z',
+        },
+      ],
+      [],
+      'barbell bench press'
+    );
+    expect(timeline).toHaveLength(2);
+    expect(timeline[1].deltaKg).toBe(7.5);
+    expect(timeline[1].isPr).toBe(true);
+
+    expect(formatLapDuration(65430)).toBe('01:05.43');
+    expect(formatLapDuration(3661000)).toBe('01:01:01.00');
+
+    const hydration = summarizeHydrationProgress(
+      [
+        {
+          id: 'h1',
+          date: '2026-12-06',
+          mealType: 'hydration',
+          foodName: 'Water',
+          calories: 0,
+          proteinG: 0,
+          carbsG: 0,
+          fatsG: 0,
+          waterMl: 1500,
+        },
+      ],
+      '2026-12-06',
+      { dailyTargetMl: 3000, reminderEnabled: true, reminderIntervalMinutes: 120 },
+      new Date('2026-12-06T12:00:00Z').getTime()
+    );
+    expect(hydration.pct).toBe(50);
+    expect(hydration.remainingMl).toBe(1500);
+    expect(hydration.shouldRemind).toBe(true);
+
+    const pts = computeAchievementPointsTotals([
+      { id: 'p1', category: 'lift', title: 'Bench PR', points: 35, createdAt: '2026-12-06T10:00:00Z' },
+      { id: 'p2', category: 'lap_timer', title: 'Track Laps', points: 25, createdAt: '2026-12-06T11:00:00Z' },
+      { id: 'p3', category: 'hydration', title: 'Water Goal', points: 40, createdAt: '2026-12-06T18:00:00Z' },
+    ]);
+    expect(pts.totalPoints).toBe(100);
+    expect(pts.byCategory.lift).toBe(35);
+    expect(pts.byCategory.lap_timer).toBe(25);
   });
 });

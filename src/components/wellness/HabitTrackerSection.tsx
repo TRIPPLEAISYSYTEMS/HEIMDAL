@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { useHeimdalV2 } from '../../context/HeimdalV2Context';
 import { getTodayDateInput } from '../../lib/id';
 import { HabitItem, HabitKind } from '../../types/neuralTrack';
 
@@ -33,6 +34,7 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
     logHabitCravingResisted,
     resetHabitStreak,
   } = useWorkspace();
+  const { awardAchievementPoints } = useHeimdalV2();
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [filterKind, setFilterKind] = useState<'all' | HabitKind>('all');
@@ -542,7 +544,15 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => logHabitWin(habit.id)}
+                    onClick={() => {
+                      logHabitWin(habit.id);
+                      awardAchievementPoints({
+                        category: 'habit',
+                        title: `Habit Win: ${habit.name}`,
+                        points: 15,
+                        detail: `${habit.streakDays + 1}-day streak`,
+                      });
+                    }}
                     className={`w-full py-2 px-3 rounded font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                       checkedToday ? 'glass-btn-emerald' : styles.btn
                     }`}
@@ -553,7 +563,15 @@ export const HabitTrackerSection: React.FC<HabitTrackerSectionProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => logHabitCravingResisted(habit.id)}
+                    onClick={() => {
+                      logHabitCravingResisted(habit.id);
+                      awardAchievementPoints({
+                        category: 'habit',
+                        title: `Craving Beaten: ${habit.name}`,
+                        points: 10,
+                        detail: `Total resisted: ${habit.cravingsResisted + 1}`,
+                      });
+                    }}
                     className="glass-btn w-full py-2 px-3 rounded font-label text-label-sm inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />

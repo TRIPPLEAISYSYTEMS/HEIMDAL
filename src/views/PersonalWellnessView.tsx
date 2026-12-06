@@ -18,6 +18,9 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { LiftEntry, NutritionEntry, TrainingDay, WorkoutSessionRecord } from '../types/neuralTrack';
 import { HabitTrackerSection } from '../components/wellness/HabitTrackerSection';
+import { LiftProgressSection } from '../components/wellness/LiftProgressSection';
+import { LapTimerCard } from '../components/wellness/LapTimerCard';
+import { HydrationBodyPointsStrip } from '../components/wellness/HydrationBodyPointsStrip';
 import { getTodayDateInput, createId } from '../lib/id';
 import { BarChart, LineTrendChart } from '../components/ui/SimpleCharts';
 
@@ -45,9 +48,14 @@ export const PersonalWellnessView: React.FC = () => {
     addNutritionEntry,
     deleteNutritionEntry,
     addSleepLog,
+    recordLiftProgress,
+    awardAchievementPoints,
   } = useHeimdalV2();
 
   const [tab, setTab] = useState<'habits' | 'workouts' | 'nutrition_sleep'>('habits');
+  const [selectedLiftExercise, setSelectedLiftExercise] = useState<string>(
+    state.lifts[0]?.name ?? data.liftProgressHistory[0]?.exerciseName ?? ''
+  );
 
   // V1 Streaks, Training Split, Lifts & Triggers (100% preserved)
   const [editingStreaks, setEditingStreaks] = useState(false);
@@ -195,17 +203,44 @@ export const PersonalWellnessView: React.FC = () => {
     if (draftSets.length === 0) return;
     const totalVolumeKg = draftSets.reduce((s, st) => s + st.weightKg * st.reps, 0);
     const prCount = draftSets.filter((s) => s.isPr).length;
-    addWorkoutSession({
-      title: workoutTitle.trim() || 'Training Session',
+    const titleTrimmed = workoutTitle.trim() || 'Training Session';
+    const session = addWorkoutSession({
+      title: titleTrimmed,
       durationMinutes: Math.max(5, Number(workoutDuration) || 45),
       sets: draftSets,
       totalVolumeKg,
       notes: prCount > 0 ? `${prCount} Personal Record(s) achieved!` : '',
       performedAt: new Date().toISOString(),
     });
+
+    const peakByExercise = new Map<string, WorkoutSessionRecord['sets'][number] & { count: number }>();
+    for (const s of draftSets) {
+      const existing = peakByExercise.get(s.exerciseName);
+      if (!existing) {
+        peakByExercise.set(s.exerciseName, { ...s, count: 1 });
+      } else {
+        peakByExercise.set(s.exerciseName, {
+          ...(s.weightKg >= existing.weightKg ? s : existing),
+          count: existing.count + 1,
+        });
+      }
+    }
+    peakByExercise.forEach((peak, exName) => {
+      recordLiftProgress({
+        exerciseName: exName,
+        weightKg: peak.weightKg,
+        sets: peak.count,
+        reps: peak.reps,
+        isPr: peak.isPr,
+        note: `Workout: ${titleTrimmed} (${session.id})`,
+        awardPoints: false,
+      });
+      setSelectedLiftExercise(exName);
+    });
+
     setDraftSets([]);
     pushToast(
-      `Workout saved (${totalVolumeKg.toLocaleString()} kg volume${prCount > 0 ? `, ${prCount} PR!` : ''}).`,
+      `Workout saved (${totalVolumeKg.toLocaleString()} kg volume${prCount > 0 ? `, ${prCount} PR!` : ''}) · +${25 + prCount * 25} pts!`,
       'success'
     );
   };
@@ -335,7 +370,15 @@ export const PersonalWellnessView: React.FC = () => {
                 {leadHabit ? (
                   <button
                     type="button"
-                    onClick={() => logHabitWin(leadHabit.id)}
+                    onClick={() => {
+                      logHabitWin(leadHabit.id);
+                      awardAchievementPoints({
+                        category: 'habit',
+                        title: `Habit Win: ${leadHabit.name}`,
+                        points: 15,
+                        detail: `${leadHabit.streakDays + 1}-day streak`,
+                      });
+                    }}
                     className="glass-btn-emerald w-full min-h-[44px] py-2 px-3 rounded font-label text-label-lg cursor-pointer truncate"
                   >
                     Log Win: {leadHabit.name}
@@ -412,6 +455,8 @@ export const PersonalWellnessView: React.FC = () => {
               </article>
             </div>
           </section>
+
+          <HydrationBodyPointsStrip />
 
           <HabitTrackerSection
             externalAddOpen={openAddHabitFromHero}
@@ -553,7 +598,17 @@ export const PersonalWellnessView: React.FC = () => {
                         distanceKm: day.distanceKm ?? 0,
                       });
                     } else {
+                      const willComplete = !day.completed;
                       toggleTrainingDay(day.id);
+                      if (willComplete) {
+                        awardAchievementPoints({
+                          category: 'workout',
+                          title: `Training Day Complete: ${day.title}`,
+                          points: 20,
+                          detail: day.day,
+                          sourceKey: `split-${day.id}-${today}`,
+                        });
+                      }
                     }
                   }}
                   className={`last:col-span-2 sm:last:col-span-1 text-left rounded p-3 flex flex-col gap-1 transition-all cursor-pointer hover:brightness-110 ${
@@ -618,13 +673,20 @@ export const PersonalWellnessView: React.FC = () => {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (!newLiftName.trim()) return;
-                    addLift(
-                      newLiftName,
-                      Math.max(0, Number(newLiftWeight) || 60),
-                      Math.max(1, Number(newLiftSets) || 3),
-                      Math.max(1, Number(newLiftReps) || 8)
-                    );
+                    const trimmed = newLiftName.trim();
+                    if (!trimmed) return;
+                    const weight = Math.max(0, Number(newLiftWeight) || 60);
+                    const sets = Math.max(1, Math.round(Number(newLiftSets) || 3));
+                    const reps = Math.max(1, Math.round(Number(newLiftReps) || 8));
+                    addLift(trimmed, weight, sets, reps);
+                    recordLiftProgress({
+                      exerciseName: trimmed,
+                      weightKg: weight,
+                      sets,
+                      reps,
+                      note: 'Initial lift baseline',
+                    });
+                    setSelectedLiftExercise(trimmed);
                     setNewLiftName('');
                     setShowAddLift(false);
                   }}
@@ -696,13 +758,35 @@ export const PersonalWellnessView: React.FC = () => {
                           key={lift.id}
                           onSubmit={(e) => {
                             e.preventDefault();
+                            const nextName = (editLiftForm.name ?? lift.name).trim() || lift.name;
+                            const nextWeight = Math.max(0, Number(editLiftForm.weightKg) || 0);
+                            const nextSets = Math.max(1, Math.round(Number(editLiftForm.sets) || 1));
+                            const nextReps = Math.max(1, Math.round(Number(editLiftForm.reps) || 1));
+                            const delta = Math.round((nextWeight - lift.weightKg) * 10) / 10;
                             updateLift(lift.id, {
                               ...editLiftForm,
-                              name: (editLiftForm.name ?? lift.name).trim() || lift.name,
-                              weightKg: Math.max(0, Number(editLiftForm.weightKg) || 0),
-                              sets: Math.max(1, Math.round(Number(editLiftForm.sets) || 1)),
-                              reps: Math.max(1, Math.round(Number(editLiftForm.reps) || 1)),
+                              name: nextName,
+                              weightKg: nextWeight,
+                              sets: nextSets,
+                              reps: nextReps,
+                              deltaKg: Math.round((lift.deltaKg + delta) * 10) / 10,
                             });
+                            recordLiftProgress({
+                              liftId: lift.id,
+                              exerciseName: nextName,
+                              weightKg: nextWeight,
+                              sets: nextSets,
+                              reps: nextReps,
+                              deltaKg: delta,
+                              note: delta > 0 ? 'Strength progression update' : 'Updated lift specs',
+                            });
+                            setSelectedLiftExercise(nextName);
+                            pushToast(
+                              delta > 0
+                                ? `Updated ${nextName} to ${nextWeight} kg (+${delta} kg)! Points logged.`
+                                : `Updated ${nextName} (${nextWeight} kg).`,
+                              'success'
+                            );
                             setEditingLiftId(null);
                           }}
                           className="glass-panel rounded p-2.5 flex flex-wrap items-center gap-2"
@@ -725,7 +809,27 @@ export const PersonalWellnessView: React.FC = () => {
                               setEditLiftForm((f) => ({ ...f, weightKg: Number(e.target.value) }))
                             }
                             aria-label="Weight in kg"
-                            className="glass-input w-16 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
+                            className="glass-input w-20 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            value={editLiftForm.sets ?? 3}
+                            onChange={(e) =>
+                              setEditLiftForm((f) => ({ ...f, sets: Number(e.target.value) }))
+                            }
+                            aria-label="Sets"
+                            className="glass-input w-14 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            value={editLiftForm.reps ?? 8}
+                            onChange={(e) =>
+                              setEditLiftForm((f) => ({ ...f, reps: Number(e.target.value) }))
+                            }
+                            aria-label="Reps"
+                            className="glass-input w-14 rounded px-2 py-1 font-mono text-mono-sm text-on-surface"
                           />
                           <button
                             type="submit"
@@ -746,19 +850,62 @@ export const PersonalWellnessView: React.FC = () => {
                       );
                     }
 
+                    const isSelectedLift =
+                      selectedLiftExercise.toLowerCase() === lift.name.toLowerCase();
+
                     return (
                       <div
                         key={lift.id}
-                        className="group glass-tint-slate rounded p-3 flex flex-wrap items-center justify-between gap-2"
+                        className={`group glass-tint-slate rounded p-3 flex flex-wrap items-center justify-between gap-2 ${
+                          isSelectedLift ? 'ring-1 ring-primary/60' : ''
+                        }`}
                       >
-                        <span className="text-body-md text-on-surface truncate">{lift.name}</span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-mono text-mono-sm tabular-nums text-primary">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedLiftExercise(lift.name)}
+                          className="text-body-md text-on-surface truncate text-left hover:text-primary cursor-pointer"
+                        >
+                          {lift.name}
+                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="font-mono text-mono-sm tabular-nums text-primary mr-1">
                             {lift.weightKg} kg · {lift.sets}×{lift.reps}
                           </span>
                           <button
                             type="button"
-                            onClick={() => incrementLiftWeight(lift.id, -2.5)}
+                            onClick={() => {
+                              setEditingLiftId(lift.id);
+                              setEditLiftForm({
+                                name: lift.name,
+                                weightKg: lift.weightKg,
+                                sets: lift.sets,
+                                reps: lift.reps,
+                              });
+                            }}
+                            aria-label={`Edit ${lift.name}`}
+                            className="glass-btn w-7 h-7 rounded-sm inline-flex items-center justify-center cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextWeight = Math.max(
+                                0,
+                                Math.round((lift.weightKg - 2.5) * 10) / 10
+                              );
+                              incrementLiftWeight(lift.id, -2.5);
+                              recordLiftProgress({
+                                liftId: lift.id,
+                                exerciseName: lift.name,
+                                weightKg: nextWeight,
+                                sets: lift.sets,
+                                reps: lift.reps,
+                                deltaKg: -2.5,
+                                note: 'Deload / reduction',
+                              });
+                              setSelectedLiftExercise(lift.name);
+                            }}
                             aria-label={`Decrease ${lift.name}`}
                             className="glass-btn w-7 h-7 rounded-sm inline-flex items-center justify-center cursor-pointer"
                           >
@@ -766,7 +913,20 @@ export const PersonalWellnessView: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => incrementLiftWeight(lift.id, 2.5)}
+                            onClick={() => {
+                              const nextWeight = Math.round((lift.weightKg + 2.5) * 10) / 10;
+                              incrementLiftWeight(lift.id, 2.5);
+                              recordLiftProgress({
+                                liftId: lift.id,
+                                exerciseName: lift.name,
+                                weightKg: nextWeight,
+                                sets: lift.sets,
+                                reps: lift.reps,
+                                deltaKg: 2.5,
+                                note: 'Progressive overload (+2.5 kg)',
+                              });
+                              setSelectedLiftExercise(lift.name);
+                            }}
                             aria-label={`Increase ${lift.name}`}
                             className="glass-btn-emerald w-7 h-7 rounded-sm inline-flex items-center justify-center cursor-pointer"
                           >
@@ -787,6 +947,16 @@ export const PersonalWellnessView: React.FC = () => {
                 )}
               </div>
             </article>
+
+            <LiftProgressSection
+              lifts={state.lifts}
+              selectedExercise={selectedLiftExercise}
+              onSelectExercise={setSelectedLiftExercise}
+            />
+          </section>
+
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
+            <LapTimerCard />
 
             <article className="glass-tint-violet rounded-md p-4 sm:p-gutter-lg flex flex-col gap-3">
               <header className="flex flex-wrap items-center justify-between gap-2">
@@ -1079,6 +1249,8 @@ export const PersonalWellnessView: React.FC = () => {
                 </button>
               </form>
             </section>
+
+            <LapTimerCard />
           </div>
         </div>
       )}

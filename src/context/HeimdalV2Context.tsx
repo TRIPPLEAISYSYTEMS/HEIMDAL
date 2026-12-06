@@ -24,6 +24,7 @@ import {
   AIPermissionLevel,
   AIScheduleProposal,
   AIUsageRecord,
+  AchievementPointEntry,
   AgentId,
   AppNotification,
   AuditLogEntry,
@@ -47,9 +48,12 @@ import {
   FocusSessionRecord,
   GoalRecord,
   HeimdalV2Data,
+  HydrationConfig,
   KnowledgeEdge,
   KnowledgeNode,
+  LapTimerSession,
   LearningResourceRecord,
+  LiftProgressEntry,
   NoteRecord,
   NutritionEntry,
   OpportunityRecord,
@@ -141,6 +145,14 @@ export function createInitialHeimdalV2Data(): HeimdalV2Data {
     bodyMeasurements: [],
     nutritionEntries: [],
     sleepLogs: [],
+    liftProgressHistory: [],
+    lapTimerSessions: [],
+    hydrationConfig: {
+      dailyTargetMl: 3000,
+      reminderEnabled: true,
+      reminderIntervalMinutes: 120,
+    },
+    achievementPointsLog: [],
     goals: [],
     skills: [],
     periodicReviews: [],
@@ -160,12 +172,18 @@ function readLocalV2(uid: string | null): HeimdalV2Data {
     const raw = localStorage.getItem(`${STORAGE_PREFIX}${uid ?? 'local'}`);
     if (!raw) return base;
     const parsed = JSON.parse(raw) as Partial<HeimdalV2Data>;
+    const parsedTheme = parsed.preferences?.theme;
+    const safeTheme: ThemeMode =
+      parsedTheme === 'light' || parsedTheme === 'dark' || parsedTheme === 'god'
+        ? parsedTheme
+        : base.preferences.theme;
     return {
       ...base,
       ...parsed,
       preferences: {
         ...base.preferences,
         ...(parsed.preferences ?? {}),
+        theme: safeTheme,
         priorityWeights: {
           ...base.preferences.priorityWeights,
           ...(parsed.preferences?.priorityWeights ?? {}),
@@ -175,6 +193,13 @@ function readLocalV2(uid: string | null): HeimdalV2Data {
           ...(parsed.preferences?.ideaEvaluationWeights ?? {}),
         },
       },
+      hydrationConfig: {
+        ...base.hydrationConfig,
+        ...(parsed.hydrationConfig ?? {}),
+      },
+      liftProgressHistory: Array.isArray(parsed.liftProgressHistory) ? parsed.liftProgressHistory : [],
+      lapTimerSessions: Array.isArray(parsed.lapTimerSessions) ? parsed.lapTimerSessions : [],
+      achievementPointsLog: Array.isArray(parsed.achievementPointsLog) ? parsed.achievementPointsLog : [],
       crmStages:
         Array.isArray(parsed.crmStages) && parsed.crmStages.length > 0
           ? parsed.crmStages
@@ -288,6 +313,22 @@ interface HeimdalV2ContextValue {
   addNutritionEntry: (n: Omit<NutritionEntry, 'id'>) => void;
   deleteNutritionEntry: (id: string) => void;
   addSleepLog: (s: Omit<SleepRecoveryLog, 'id'>) => void;
+  recordLiftProgress: (
+    entry: Omit<LiftProgressEntry, 'id' | 'recordedAt' | 'deltaKg' | 'isPr'> & {
+      recordedAt?: string;
+      deltaKg?: number;
+      isPr?: boolean;
+      awardPoints?: boolean;
+    }
+  ) => LiftProgressEntry;
+  saveLapTimerSession: (
+    session: Omit<LapTimerSession, 'id' | 'performedAt'> & { performedAt?: string }
+  ) => LapTimerSession;
+  deleteLapTimerSession: (id: string) => void;
+  updateHydrationConfig: (patch: Partial<HydrationConfig>) => void;
+  awardAchievementPoints: (
+    entry: Omit<AchievementPointEntry, 'id' | 'createdAt'>
+  ) => AchievementPointEntry | null;
   // Growth
   addGoal: (g: Omit<GoalRecord, 'id' | 'createdAt'>) => GoalRecord;
   updateGoal: (id: string, patch: Partial<GoalRecord>) => void;
@@ -318,14 +359,20 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
     setData(readLocalV2(uid));
   }, [uid]);
 
-  // Apply theme class to document root + persist locally
+  // Apply theme classes (light, dark, god) to document root + persist locally
   useEffect(() => {
     const theme = data.preferences.theme;
     if (typeof document !== 'undefined') {
-      document.documentElement.classList.toggle('dark', theme === 'dark');
+      const isDarkLike = theme === 'dark' || theme === 'god';
+      document.documentElement.classList.toggle('dark', isDarkLike);
+      document.documentElement.classList.toggle('god-mode', theme === 'god');
+      document.documentElement.dataset.theme = theme;
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
-        meta.setAttribute('content', theme === 'dark' ? '#050914' : '#F4F7FB');
+        meta.setAttribute(
+          'content',
+          theme === 'god' ? '#040B1C' : theme === 'dark' ? '#050914' : '#F4F7FB'
+        );
       }
     }
     try {
@@ -1302,6 +1349,166 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   // Wellness
+  const awardAchievementPoints = useCallback(
+    (entry: Omit<AchievementPointEntry, 'id' | 'createdAt'>): AchievementPointEntry | null => {
+      if (entry.points <= 0) return null;
+      const created: AchievementPointEntry = {
+        ...entry,
+        id: createId('achpts'),
+        createdAt: new Date().toISOString(),
+      };
+      setData((prev) => {
+        if (
+          entry.sourceKey &&
+          prev.achievementPointsLog.some((existing) => existing.sourceKey === entry.sourceKey)
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          achievementPointsLog: [created, ...prev.achievementPointsLog].slice(0, 500),
+        };
+      });
+      return created;
+    },
+    []
+  );
+
+  const recordLiftProgress = useCallback(
+    (
+      entry: Omit<LiftProgressEntry, 'id' | 'recordedAt' | 'deltaKg' | 'isPr'> & {
+        recordedAt?: string;
+        deltaKg?: number;
+        isPr?: boolean;
+        awardPoints?: boolean;
+      }
+    ): LiftProgressEntry => {
+      const createdAt = entry.recordedAt ?? new Date().toISOString();
+      const targetName = entry.exerciseName.trim();
+      let createdEntry: LiftProgressEntry = {
+        id: createId('liftp'),
+        liftId: entry.liftId,
+        exerciseName: targetName,
+        weightKg: entry.weightKg,
+        sets: entry.sets,
+        reps: entry.reps,
+        deltaKg: entry.deltaKg ?? 0,
+        isPr: entry.isPr ?? false,
+        note: entry.note,
+        recordedAt: createdAt,
+      };
+
+      setData((prev) => {
+        const matching = prev.liftProgressHistory.filter(
+          (item) => item.exerciseName.trim().toLowerCase() === targetName.toLowerCase()
+        );
+        const latest = matching[matching.length - 1];
+        const prevMax = matching.reduce((m, item) => Math.max(m, item.weightKg), 0);
+        const deltaKg =
+          entry.deltaKg !== undefined
+            ? entry.deltaKg
+            : latest
+            ? Math.round((entry.weightKg - latest.weightKg) * 10) / 10
+            : 0;
+        const isPr =
+          entry.isPr !== undefined
+            ? entry.isPr
+            : matching.length > 0 && entry.weightKg > prevMax;
+
+        createdEntry = {
+          ...createdEntry,
+          deltaKg,
+          isPr,
+        };
+
+        let nextPoints = prev.achievementPointsLog;
+        if (entry.awardPoints !== false) {
+          let pts = 0;
+          let title = '';
+          if (matching.length === 0) {
+            pts = 15;
+            title = `Started Strength Tracking: ${targetName} (${entry.weightKg} kg)`;
+          } else if (isPr) {
+            pts = 35;
+            title = `New Lift PR: ${targetName} (${entry.weightKg} kg)`;
+          } else if (deltaKg > 0) {
+            pts = 20;
+            title = `Strength Gain: ${targetName} (+${deltaKg} kg to ${entry.weightKg} kg)`;
+          }
+          if (pts > 0) {
+            nextPoints = [
+              {
+                id: createId('achpts'),
+                category: 'lift' as const,
+                title,
+                points: pts,
+                detail: `${entry.sets}×${entry.reps} logged`,
+                createdAt,
+              },
+              ...prev.achievementPointsLog,
+            ].slice(0, 500);
+          }
+        }
+
+        return {
+          ...prev,
+          liftProgressHistory: [...prev.liftProgressHistory, createdEntry].slice(-500),
+          achievementPointsLog: nextPoints,
+        };
+      });
+
+      return createdEntry;
+    },
+    []
+  );
+
+  const saveLapTimerSession = useCallback(
+    (
+      session: Omit<LapTimerSession, 'id' | 'performedAt'> & { performedAt?: string }
+    ): LapTimerSession => {
+      const performedAt = session.performedAt ?? new Date().toISOString();
+      const entry: LapTimerSession = {
+        ...session,
+        id: createId('lapsess'),
+        performedAt,
+      };
+      setData((prev) => ({
+        ...prev,
+        lapTimerSessions: [entry, ...prev.lapTimerSessions].slice(0, 200),
+        achievementPointsLog: [
+          {
+            id: createId('achpts'),
+            category: 'lap_timer' as const,
+            title: `Completed Lap Session: ${entry.label}`,
+            points: 25,
+            detail: `${entry.laps.length} lap${entry.laps.length === 1 ? '' : 's'} recorded`,
+            createdAt: performedAt,
+          },
+          ...prev.achievementPointsLog,
+        ].slice(0, 500),
+      }));
+      return entry;
+    },
+    []
+  );
+
+  const deleteLapTimerSession = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      lapTimerSessions: prev.lapTimerSessions.filter((s) => s.id !== id),
+    }));
+  }, []);
+
+  const updateHydrationConfig = useCallback((patch: Partial<HydrationConfig>) => {
+    setData((prev) => ({
+      ...prev,
+      hydrationConfig: {
+        ...prev.hydrationConfig,
+        ...patch,
+      },
+    }));
+  }, []);
+
   const addExercise = useCallback((ex: Omit<ExerciseDefinition, 'id'>) => {
     setData((prev) => ({
       ...prev,
@@ -1319,7 +1526,23 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
   const addWorkoutSession = useCallback(
     (session: Omit<WorkoutSessionRecord, 'id'>): WorkoutSessionRecord => {
       const entry: WorkoutSessionRecord = { ...session, id: createId('wo') };
-      setData((prev) => ({ ...prev, workouts: [entry, ...prev.workouts] }));
+      const prCount = entry.sets.filter((s) => s.isPr).length;
+      const pts = 25 + prCount * 25;
+      setData((prev) => ({
+        ...prev,
+        workouts: [entry, ...prev.workouts],
+        achievementPointsLog: [
+          {
+            id: createId('achpts'),
+            category: 'workout' as const,
+            title: `Workout Logged: ${entry.title}`,
+            points: pts,
+            detail: `${entry.totalVolumeKg.toLocaleString()} kg volume${prCount > 0 ? ` · ${prCount} PR bonus` : ''}`,
+            createdAt: entry.performedAt,
+          },
+          ...prev.achievementPointsLog,
+        ].slice(0, 500),
+      }));
       queueSyncOp('workout', entry.id, 'create');
       return entry;
     },
@@ -1327,17 +1550,74 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const addBodyMeasurement = useCallback((m: Omit<BodyMeasurement, 'id'>) => {
+    const nowIso = new Date().toISOString();
     setData((prev) => ({
       ...prev,
       bodyMeasurements: [{ ...m, id: createId('body') }, ...prev.bodyMeasurements],
+      achievementPointsLog: [
+        {
+          id: createId('achpts'),
+          category: 'body_weight' as const,
+          title: `Body Weight Logged: ${m.weightKg.toFixed(1)} kg`,
+          points: 15,
+          detail: m.bodyFatPct ? `${m.bodyFatPct}% body fat` : m.date,
+          createdAt: nowIso,
+        },
+        ...prev.achievementPointsLog,
+      ].slice(0, 500),
     }));
   }, []);
 
   const addNutritionEntry = useCallback((n: Omit<NutritionEntry, 'id'>) => {
-    setData((prev) => ({
-      ...prev,
-      nutritionEntries: [{ ...n, id: createId('nutr') }, ...prev.nutritionEntries],
-    }));
+    const nowIso = new Date().toISOString();
+    setData((prev) => {
+      const entry: NutritionEntry = { ...n, id: createId('nutr') };
+      const nextEntries = [entry, ...prev.nutritionEntries];
+      let nextPoints = prev.achievementPointsLog;
+
+      if (n.waterMl > 0) {
+        nextPoints = [
+          {
+            id: createId('achpts'),
+            category: 'hydration',
+            title: `Hydration Logged: +${n.waterMl} ml`,
+            points: 10,
+            detail: n.foodName,
+            createdAt: nowIso,
+          },
+          ...nextPoints,
+        ];
+
+        const dailyTotalWater = nextEntries
+          .filter((item) => item.date === n.date)
+          .reduce((sum, item) => sum + Math.max(0, item.waterMl || 0), 0);
+        const target = Math.max(500, prev.hydrationConfig.dailyTargetMl || 3000);
+        const goalSourceKey = `hydration-goal-${n.date}`;
+        if (
+          dailyTotalWater >= target &&
+          !nextPoints.some((p) => p.sourceKey === goalSourceKey)
+        ) {
+          nextPoints = [
+            {
+              id: createId('achpts'),
+              category: 'hydration',
+              title: `Daily Water Goal Completed (${target} ml)`,
+              points: 40,
+              detail: `${dailyTotalWater} ml hydrated on ${n.date}`,
+              sourceKey: goalSourceKey,
+              createdAt: nowIso,
+            },
+            ...nextPoints,
+          ];
+        }
+      }
+
+      return {
+        ...prev,
+        nutritionEntries: nextEntries,
+        achievementPointsLog: nextPoints.slice(0, 500),
+      };
+    });
   }, []);
 
   const deleteNutritionEntry = useCallback((id: string) => {
@@ -1348,9 +1628,21 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const addSleepLog = useCallback((s: Omit<SleepRecoveryLog, 'id'>) => {
+    const nowIso = new Date().toISOString();
     setData((prev) => ({
       ...prev,
       sleepLogs: [{ ...s, id: createId('sleep') }, ...prev.sleepLogs],
+      achievementPointsLog: [
+        {
+          id: createId('achpts'),
+          category: 'sleep' as const,
+          title: `Recovery Logged: ${s.hoursSlept}h (${s.qualityScore}/10)`,
+          points: 10,
+          detail: s.date,
+          createdAt: nowIso,
+        },
+        ...prev.achievementPointsLog,
+      ].slice(0, 500),
     }));
   }, []);
 
@@ -1622,6 +1914,11 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       addNutritionEntry,
       deleteNutritionEntry,
       addSleepLog,
+      recordLiftProgress,
+      saveLapTimerSession,
+      deleteLapTimerSession,
+      updateHydrationConfig,
+      awardAchievementPoints,
       addGoal,
       updateGoal,
       deleteGoal,
@@ -1711,6 +2008,11 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       addNutritionEntry,
       deleteNutritionEntry,
       addSleepLog,
+      recordLiftProgress,
+      saveLapTimerSession,
+      deleteLapTimerSession,
+      updateHydrationConfig,
+      awardAchievementPoints,
       addGoal,
       updateGoal,
       deleteGoal,
