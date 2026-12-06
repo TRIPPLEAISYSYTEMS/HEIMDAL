@@ -800,6 +800,40 @@ export const ConstellationBackground: React.FC = () => {
     };
   }, []);
 
+  const [isDark, setIsDark] = React.useState(() =>
+    typeof document === 'undefined' ? true : document.documentElement.classList.contains('dark')
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const sync = () => setIsDark(document.documentElement.classList.contains('dark'));
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
+
+  if (!isDark) {
+    return (
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(ellipse at 12% 8%, #E6EFFD 0%, #F4F7FB 48%, #EEF2F8 100%)',
+        }}
+      >
+        <div
+          className="absolute inset-0 opacity-60"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 20% 20%, rgba(2, 132, 199, 0.08), transparent 42%), radial-gradient(circle at 84% 78%, rgba(5, 150, 105, 0.07), transparent 44%)',
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       aria-hidden="true"

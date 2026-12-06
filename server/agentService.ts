@@ -20,8 +20,16 @@ import {
   getOpenAIToolsSchema,
 } from './agentTools.ts';
 import type { AgentToolCall } from './agentTools.ts';
+import {
+  selectOrchestratedAgent,
+  SPECIALIZED_AGENTS,
+  validateExternalHttpUrl,
+} from './orchestrator.ts';
+import type { AgentId } from '../src/types/heimdalV2.ts';
 
 export const GEMINI_LIVE_MODEL = 'gemini-4-live';
+export const GEMINI_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
+export const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 
 const VALID_PROVIDER_IDS = new Set<AgentProviderId>(AGENT_PROVIDERS.map((p) => p.id));
 const VALID_VOICE_NAMES = new Set<AgentVoiceName>(AGENT_VOICE_OPTIONS.map((v) => v.id));
@@ -50,6 +58,7 @@ export interface AgentChatMessageInput {
 export interface AgentChatRequest {
   provider: AgentProviderId;
   model: string;
+  agentId?: AgentId;
   agentConfig: AgentSettings;
   workspaceContext: unknown;
   messages: AgentChatMessageInput[];
@@ -61,6 +70,14 @@ export interface AgentChatResponse {
   geminiModelContent?: unknown;
   providerUsed: AgentProviderId;
   modelUsed: string;
+  agentUsed: AgentId;
+  handoffReason?: string;
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    estimatedCostUsd: number;
+    latencyMs: number;
+  };
 }
 
 let cachedStandardKey = '';
@@ -106,10 +123,16 @@ export function createGeminiLiveClient(): GoogleGenAI | null {
 }
 
 export function getProvidersWithStatus(): AgentProviderStatus[] {
-  return AGENT_PROVIDERS.map((provider) => ({
-    ...provider,
-    configured: Boolean(process.env[provider.envVar]?.trim()),
-  }));
+  return AGENT_PROVIDERS.map((provider) => {
+    const configured =
+      provider.id === 'custom'
+        ? Boolean(process.env.CUSTOM_AI_BASE_URL?.trim() || process.env.OLLAMA_BASE_URL?.trim())
+        : Boolean(process.env[provider.envVar]?.trim());
+    return {
+      ...provider,
+      configured,
+    };
+  });
 }
 
 export function validateChatRequest(
@@ -216,11 +239,24 @@ export function validateChatRequest(
     return { ok: false, error: 'Invalid request body: no valid chat messages provided.' };
   }
 
+  const validAgentIds = new Set<AgentId>([
+    'executive',
+    'business-intelligence',
+    'research',
+    'academic',
+    'finance',
+    'wellness',
+    'crm-client',
+  ]);
+  const rawAgent = typeof body.agentId === 'string' ? (body.agentId as AgentId) : 'executive';
+  const agentId: AgentId = validAgentIds.has(rawAgent) ? rawAgent : 'executive';
+
   return {
     ok: true,
     data: {
       provider: providerId,
       model,
+      agentId,
       agentConfig,
       workspaceContext: body.workspaceContext,
       messages,
@@ -383,7 +419,13 @@ function buildGeminiContents(messages: AgentChatMessageInput[]): Content[] {
   return contents;
 }
 
-async function runGeminiTurn(req: AgentChatRequest): Promise<AgentChatResponse> {
+async function runGeminiTurn(
+  req: AgentChatRequest,
+  agentUsed: AgentId,
+  specializationNote: string,
+  handoffReason?: string
+): Promise<AgentChatResponse> {
+  const startedAt = Date.now();
   const ai = createGeminiClient();
   if (!ai) {
     throw new Error(
@@ -401,7 +443,8 @@ async function runGeminiTurn(req: AgentChatRequest): Promise<AgentChatResponse> 
   const systemInstruction = buildAgentSystemInstruction(
     req.agentConfig,
     req.workspaceContext,
-    false
+    false,
+    specializationNote
   );
   const contents = buildGeminiContents(req.messages);
 
@@ -440,31 +483,71 @@ async function runGeminiTurn(req: AgentChatRequest): Promise<AgentChatResponse> 
     args: (fc.args && typeof fc.args === 'object' ? fc.args : {}) as Record<string, unknown>,
   }));
 
+  const usageMeta = (response as { usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } }).usageMetadata;
+  const inputTokens = usageMeta?.promptTokenCount ?? Math.ceil(systemInstruction.length / 4);
+  const outputTokens = usageMeta?.candidatesTokenCount ?? Math.ceil((response.text ?? '').length / 4);
+
   return {
     replyText: response.text ?? '',
     toolCalls,
     geminiModelContent: modelContent,
     providerUsed: 'gemini',
     modelUsed: model,
+    agentUsed,
+    handoffReason,
+    usage: {
+      inputTokens,
+      outputTokens,
+      estimatedCostUsd: Number(((inputTokens * 0.00000125) + (outputTokens * 0.000005)).toFixed(6)),
+      latencyMs: Date.now() - startedAt,
+    },
   };
 }
 
-async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChatResponse> {
+async function runOpenAICompatibleTurn(
+  req: AgentChatRequest,
+  agentUsed: AgentId,
+  specializationNote: string,
+  handoffReason?: string
+): Promise<AgentChatResponse> {
+  const startedAt = Date.now();
   const provider = getProviderDefinition(req.provider);
-  const apiKey = process.env[provider.envVar]?.trim();
-  if (!apiKey) {
-    throw new Error(
-      `${provider.envVar} is not configured on the server. Add it in Settings > Secrets to use ${provider.name}.`
-    );
-  }
-  if (!provider.baseUrl || !provider.baseUrl.startsWith('https://')) {
-    throw new Error(`Provider ${provider.name} does not have a valid HTTPS endpoint configured.`);
+  let targetUrl = provider.baseUrl ?? '';
+  let apiKey = process.env[provider.envVar]?.trim() ?? '';
+
+  if (provider.id === 'custom') {
+    const rawBase =
+      process.env.CUSTOM_AI_BASE_URL?.trim() || process.env.OLLAMA_BASE_URL?.trim() || '';
+    if (!rawBase) {
+      throw new Error(
+        'CUSTOM_AI_BASE_URL or OLLAMA_BASE_URL is not configured on the server.'
+      );
+    }
+    const allowLocal = process.env.ALLOW_LOCAL_AI === 'true' || Boolean(process.env.OLLAMA_BASE_URL?.trim());
+    const urlCheck = validateExternalHttpUrl(rawBase, allowLocal);
+    if (!urlCheck.ok || !urlCheck.url) {
+      throw new Error(urlCheck.error || 'Custom AI base URL failed security validation.');
+    }
+    targetUrl = urlCheck.url.endsWith('/chat/completions')
+      ? urlCheck.url
+      : `${urlCheck.url.replace(/\/+$/, '')}/v1/chat/completions`;
+    apiKey = process.env.CUSTOM_AI_API_KEY?.trim() || 'ollama';
+  } else {
+    if (!apiKey) {
+      throw new Error(
+        `${provider.envVar} is not configured on the server. Add it in Settings > Secrets to use ${provider.name}.`
+      );
+    }
+    if (!targetUrl || !targetUrl.startsWith('https://')) {
+      throw new Error(`Provider ${provider.name} does not have a valid HTTPS endpoint configured.`);
+    }
   }
 
   const systemInstruction = buildAgentSystemInstruction(
     req.agentConfig,
     req.workspaceContext,
-    false
+    false,
+    specializationNote
   );
 
   const openAiMessages: Record<string, unknown>[] = [
@@ -545,7 +628,7 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
     max_tokens: 4096,
   };
 
-  let res = await fetchWithRetry(provider.baseUrl, {
+  let res = await fetchWithRetry(targetUrl, {
     method: 'POST',
     headers,
     body: JSON.stringify(bodyWithTools),
@@ -555,7 +638,7 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
   if (!res.ok && res.status === 400) {
     const errText = await res.text().catch(() => '');
     if (/tool|function/i.test(errText)) {
-      res = await fetchWithRetry(provider.baseUrl, {
+      res = await fetchWithRetry(targetUrl, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -578,6 +661,7 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
   }
 
   const json = (await res.json()) as {
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
     choices?: {
       message?: {
         content?: string | null;
@@ -613,11 +697,23 @@ async function runOpenAICompatibleTurn(req: AgentChatRequest): Promise<AgentChat
     };
   });
 
+  const replyText = typeof choiceMsg?.content === 'string' ? choiceMsg.content : '';
+  const inputTokens = json.usage?.prompt_tokens ?? Math.ceil(systemInstruction.length / 4);
+  const outputTokens = json.usage?.completion_tokens ?? Math.ceil(replyText.length / 4);
+
   return {
-    replyText: typeof choiceMsg?.content === 'string' ? choiceMsg.content : '',
+    replyText,
     toolCalls,
     providerUsed: provider.id,
     modelUsed: resolvedModel,
+    agentUsed,
+    handoffReason,
+    usage: {
+      inputTokens,
+      outputTokens,
+      estimatedCostUsd: Number(((inputTokens * 0.000001) + (outputTokens * 0.000003)).toFixed(6)),
+      latencyMs: Date.now() - startedAt,
+    },
   };
 }
 
@@ -640,7 +736,13 @@ function pushMergedAnthropicMessage(
   }
 }
 
-async function runAnthropicTurn(req: AgentChatRequest): Promise<AgentChatResponse> {
+async function runAnthropicTurn(
+  req: AgentChatRequest,
+  agentUsed: AgentId,
+  specializationNote: string,
+  handoffReason?: string
+): Promise<AgentChatResponse> {
+  const startedAt = Date.now();
   const provider = getProviderDefinition('anthropic');
   const apiKey = process.env[provider.envVar]?.trim();
   if (!apiKey) {
@@ -655,7 +757,8 @@ async function runAnthropicTurn(req: AgentChatRequest): Promise<AgentChatRespons
   const systemInstruction = buildAgentSystemInstruction(
     req.agentConfig,
     req.workspaceContext,
-    false
+    false,
+    specializationNote
   );
 
   const anthropicMessages: AnthropicMessage[] = [];
@@ -705,7 +808,6 @@ async function runAnthropicTurn(req: AgentChatRequest): Promise<AgentChatRespons
     }
   }
 
-  // Anthropic requires the conversation to begin with a 'user' message
   while (anthropicMessages.length > 0 && anthropicMessages[0].role !== 'user') {
     anthropicMessages.shift();
   }
@@ -747,6 +849,7 @@ async function runAnthropicTurn(req: AgentChatRequest): Promise<AgentChatRespons
   }
 
   const json = (await res.json()) as {
+    usage?: { input_tokens?: number; output_tokens?: number };
     content?: {
       type: string;
       text?: string;
@@ -769,21 +872,131 @@ async function runAnthropicTurn(req: AgentChatRequest): Promise<AgentChatRespons
     }
   }
 
+  const replyText = textParts.join('\n');
+  const inputTokens = json.usage?.input_tokens ?? Math.ceil(systemInstruction.length / 4);
+  const outputTokens = json.usage?.output_tokens ?? Math.ceil(replyText.length / 4);
+
   return {
-    replyText: textParts.join('\n'),
+    replyText,
     toolCalls,
     providerUsed: 'anthropic',
     modelUsed: model,
+    agentUsed,
+    handoffReason,
+    usage: {
+      inputTokens,
+      outputTokens,
+      estimatedCostUsd: Number(((inputTokens * 0.000003) + (outputTokens * 0.000015)).toFixed(6)),
+      latencyMs: Date.now() - startedAt,
+    },
   };
 }
 
 export async function runAgentTurn(req: AgentChatRequest): Promise<AgentChatResponse> {
+  const lastUserMsg = [...req.messages].reverse().find((m) => m.role === 'user')?.text ?? '';
+  const requestedAgent: AgentId = req.agentId ?? 'executive';
+  const { routedAgentId, handoffReason } = selectOrchestratedAgent(requestedAgent, lastUserMsg);
+  const spec = SPECIALIZED_AGENTS[routedAgentId];
+  const specializationNote = `${spec.name}: ${spec.instructions}`;
+
   const provider = getProviderDefinition(req.provider);
   if (provider.protocol === 'gemini') {
-    return runGeminiTurn(req);
+    return runGeminiTurn(req, routedAgentId, specializationNote, handoffReason);
   }
   if (provider.protocol === 'anthropic') {
-    return runAnthropicTurn(req);
+    return runAnthropicTurn(req, routedAgentId, specializationNote, handoffReason);
   }
-  return runOpenAICompatibleTurn(req);
+  return runOpenAICompatibleTurn(req, routedAgentId, specializationNote, handoffReason);
+}
+
+export async function testProviderConnection(
+  providerId: AgentProviderId,
+  model?: string
+): Promise<{ ok: boolean; latencyMs: number; message: string }> {
+  const start = Date.now();
+  const status = getProvidersWithStatus().find((p) => p.id === providerId);
+  if (!status?.configured) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - start,
+      message: `${status?.envVar ?? 'API key'} is not configured on the server.`,
+    };
+  }
+  try {
+    const res = await runAgentTurn({
+      provider: providerId,
+      model: model || status.models[0].id,
+      agentId: 'executive',
+      agentConfig: { ...DEFAULT_AGENT_SETTINGS, provider: providerId, reasoningDepth: 'fast' },
+      workspaceContext: { probe: true },
+      messages: [{ id: 'probe', role: 'user', text: 'Reply strictly with OK.' }],
+    });
+    return {
+      ok: true,
+      latencyMs: res.usage.latencyMs,
+      message: `${status.name} (${res.modelUsed}) responded cleanly in ${res.usage.latencyMs}ms.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - start,
+      message: err instanceof Error ? err.message : 'Connection verification failed.',
+    };
+  }
+}
+
+export async function transcribeAudioWithGemini(
+  base64Data: string,
+  mimeType: string
+): Promise<{ text: string }> {
+  const ai = createGeminiClient();
+  if (!ai) {
+    throw new Error('GEMINI_API_KEY is not configured for transcription.');
+  }
+  const response = await ai.models.generateContent({
+    model: GEMINI_TRANSCRIBE_MODEL,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { inlineData: { data: base64Data, mimeType } },
+          { text: 'Transcribe this audio accurately. Return only the spoken text.' },
+        ],
+      },
+    ],
+  });
+  return { text: (response.text ?? '').trim() };
+}
+
+export async function synthesizeSpeechWithGemini(
+  text: string,
+  voiceName: AgentVoiceName = 'Zephyr'
+): Promise<{ audioBase64: string; mimeType: string }> {
+  const ai = createGeminiLiveClient();
+  if (!ai) {
+    throw new Error('GEMINI_API_KEY is not configured for speech synthesis.');
+  }
+  const response = await ai.models.generateContent({
+    model: GEMINI_TTS_MODEL,
+    contents: text.slice(0, 1800),
+    config: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName },
+        },
+      },
+    },
+  });
+  const part = response.candidates?.[0]?.content?.parts?.[0] as
+    | { inlineData?: { data?: string; mimeType?: string } }
+    | undefined;
+  const audioBase64 = part?.inlineData?.data ?? '';
+  if (!audioBase64) {
+    throw new Error('TTS model returned no audio data.');
+  }
+  return {
+    audioBase64,
+    mimeType: part?.inlineData?.mimeType || 'audio/pcm;rate=24000',
+  };
 }

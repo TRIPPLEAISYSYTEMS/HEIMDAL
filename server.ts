@@ -11,15 +11,21 @@ import {
   GEMINI_LIVE_MODEL,
   getProvidersWithStatus,
   runAgentTurn,
+  synthesizeSpeechWithGemini,
+  testProviderConnection,
+  transcribeAudioWithGemini,
   validateChatRequest,
 } from './server/agentService.ts';
 import {
   AGENT_FUNCTION_DECLARATIONS,
   buildAgentSystemInstruction,
 } from './server/agentTools.ts';
+import { createIntegrationsRouter } from './server/integrationsRouter.ts';
 import {
+  AGENT_PROVIDERS,
   AGENT_VOICE_OPTIONS,
   DEFAULT_AGENT_SETTINGS,
+  type AgentProviderId,
   type AgentSettings,
   type AgentVoiceName,
 } from './src/lib/agentProviders.ts';
@@ -182,7 +188,7 @@ async function startServer() {
       }
       res.setHeader('Access-Control-Allow-Origin', originHeader);
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Webhook-Secret');
     }
 
     if (req.method === 'OPTIONS') {
@@ -231,6 +237,124 @@ async function startServer() {
       const message = err instanceof Error ? err.message : 'Agent request failed.';
       res.status(500).json({ error: message });
     }
+  });
+
+  app.post('/api/agent/stream', async (req, res) => {
+    const rate = chatLimiter(getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({
+        error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.`,
+      });
+      return;
+    }
+
+    const validated = validateChatRequest(req.body);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+
+    const sendEvent = (event: string, data: unknown) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      sendEvent('step', {
+        agentId: validated.data.agentId ?? 'executive',
+        action: 'Analyzing context & selecting agent',
+        status: 'running',
+      });
+      const result = await runAgentTurn(validated.data);
+      if (result.handoffReason) {
+        sendEvent('step', {
+          agentId: result.agentUsed,
+          action: result.handoffReason,
+          status: 'completed',
+        });
+      }
+      const chunks = result.replyText ? result.replyText.match(/.{1,48}(\s|$)/g) ?? [result.replyText] : [];
+      for (const chunk of chunks) {
+        sendEvent('delta', { text: chunk });
+      }
+      sendEvent('result', result);
+      sendEvent('done', { ok: true });
+      res.end();
+    } catch (err) {
+      sendEvent('error', {
+        error: err instanceof Error ? err.message : 'Agent stream failed.',
+      });
+      res.end();
+    }
+  });
+
+  app.post('/api/agent/test-connection', async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const providerRaw = typeof body.provider === 'string' ? body.provider.trim() : '';
+    const valid = new Set<string>(AGENT_PROVIDERS.map((p) => p.id));
+    if (!valid.has(providerRaw)) {
+      res.status(400).json({ ok: false, message: 'Invalid provider ID.' });
+      return;
+    }
+    const model = typeof body.model === 'string' ? body.model.trim() : undefined;
+    const outcome = await testProviderConnection(providerRaw as AgentProviderId, model);
+    res.json(outcome);
+  });
+
+  app.post('/api/ai/transcribe', async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const data = typeof body.base64Data === 'string' ? body.base64Data : '';
+    const mimeType = typeof body.mimeType === 'string' ? body.mimeType : 'audio/webm';
+    if (!data || data.length > 12_000_000) {
+      res.status(400).json({ error: 'Audio base64Data is required (<= 12MB).' });
+      return;
+    }
+    try {
+      const out = await transcribeAudioWithGemini(data, mimeType);
+      res.json(out);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Transcription failed.' });
+    }
+  });
+
+  app.post('/api/ai/tts', async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    const voiceRaw = typeof body.voiceName === 'string' ? (body.voiceName as AgentVoiceName) : 'Zephyr';
+    const voiceName = VALID_VOICE_NAMES.has(voiceRaw) ? voiceRaw : 'Zephyr';
+    if (!text) {
+      res.status(400).json({ error: 'text is required.' });
+      return;
+    }
+    try {
+      const out = await synthesizeSpeechWithGemini(text, voiceName);
+      res.json(out);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'TTS synthesis failed.' });
+    }
+  });
+
+  app.use('/api/integrations', createIntegrationsRouter());
+
+  app.post('/api/webhooks/n8n/:workflowId', (req, res) => {
+    const expectedSecret = process.env.N8N_WEBHOOK_SECRET?.trim();
+    const provided =
+      typeof req.headers['x-webhook-secret'] === 'string'
+        ? req.headers['x-webhook-secret'].trim()
+        : '';
+    if (expectedSecret && provided !== expectedSecret) {
+      res.status(401).json({ ok: false, error: 'Invalid webhook secret.' });
+      return;
+    }
+    res.json({
+      ok: true,
+      workflowId: String(req.params.workflowId).slice(0, 80),
+      receivedAt: new Date().toISOString(),
+    });
   });
 
   // Never fall through unknown /api/* requests to HTML SPA fallback

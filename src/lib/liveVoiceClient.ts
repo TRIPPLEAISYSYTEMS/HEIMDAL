@@ -237,3 +237,116 @@ export function createLiveVoiceController(
     dispose,
   };
 }
+
+import { resolveAgentWsUrl, type AgentSettings } from './agentProviders';
+
+export interface GeminiLiveVoiceOptions {
+  apiBaseUrl?: string;
+  onStatusChange?: (status: 'idle' | 'connecting' | 'connected' | 'error') => void;
+  onTranscript?: (role: 'user' | 'assistant', text: string) => void;
+  onError?: (message: string) => void;
+  onToolCalls?: (
+    calls: { id: string; name: string; args: Record<string, unknown> }[]
+  ) => Promise<{ id: string; name: string; result: unknown }[]>;
+}
+
+export class GeminiLiveVoiceClient {
+  private readonly opts: GeminiLiveVoiceOptions;
+  private ws: WebSocket | null = null;
+  private controller: LiveVoiceController | null = null;
+
+  constructor(options: GeminiLiveVoiceOptions) {
+    this.opts = options;
+  }
+
+  async connect(agentConfig: AgentSettings, workspaceContext: unknown): Promise<void> {
+    this.disconnect();
+    this.opts.onStatusChange?.('connecting');
+
+    const controller = createLiveVoiceController();
+    this.controller = controller;
+
+    const wsUrl = resolveAgentWsUrl('/api/agent/live', this.opts.apiBaseUrl ?? agentConfig.apiBaseUrl);
+    const ws = new WebSocket(wsUrl);
+    this.ws = ws;
+
+    ws.onopen = async () => {
+      ws.send(
+        JSON.stringify({
+          type: 'init',
+          agentConfig,
+          workspaceContext,
+        })
+      );
+      try {
+        await controller.startMic((b64) => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'audio', data: b64 }));
+          }
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to start microphone';
+        this.opts.onError?.(msg);
+      }
+    };
+
+    ws.onmessage = async (event) => {
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(String(event.data)) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+
+      if (msg.type === 'ready') {
+        this.opts.onStatusChange?.('connected');
+      } else if (msg.type === 'audio' && typeof msg.data === 'string') {
+        controller.enqueuePcm24kBase64(msg.data);
+      } else if (msg.type === 'interrupted') {
+        controller.interruptPlayback();
+      } else if (msg.type === 'inputTranscript' && typeof msg.text === 'string') {
+        this.opts.onTranscript?.('user', msg.text);
+      } else if (msg.type === 'outputTranscript' && typeof msg.text === 'string') {
+        this.opts.onTranscript?.('assistant', msg.text);
+      } else if (msg.type === 'toolCalls' && Array.isArray(msg.calls) && this.opts.onToolCalls) {
+        const responses = await this.opts.onToolCalls(
+          msg.calls as { id: string; name: string; args: Record<string, unknown> }[]
+        );
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'toolResponses', responses }));
+        }
+      } else if (msg.type === 'error' && typeof msg.message === 'string') {
+        this.opts.onError?.(msg.message);
+        this.opts.onStatusChange?.('error');
+      } else if (msg.type === 'closed') {
+        this.disconnect();
+      }
+    };
+
+    ws.onerror = () => {
+      this.opts.onError?.('Live voice connection error');
+      this.opts.onStatusChange?.('error');
+    };
+
+    ws.onclose = () => {
+      controller.dispose();
+      this.opts.onStatusChange?.('idle');
+    };
+  }
+
+  disconnect(): void {
+    if (this.ws) {
+      try {
+        this.ws.close();
+      } catch {
+        // Ignore close errors
+      }
+      this.ws = null;
+    }
+    if (this.controller) {
+      this.controller.dispose();
+      this.controller = null;
+    }
+    this.opts.onStatusChange?.('idle');
+  }
+}

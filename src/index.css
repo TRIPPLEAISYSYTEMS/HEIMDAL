@@ -1,41 +1,43 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-surface: #040816;
-  --color-on-surface: #F7FAFF;
-  --color-on-surface-variant: #D0E4FF;
-  --color-surface-container-low: rgba(8, 18, 46, 0.22);
-  --color-surface-container: rgba(12, 26, 66, 0.26);
-  --color-surface-container-high: rgba(20, 42, 94, 0.32);
-  --color-surface-container-highest: rgba(30, 62, 130, 0.38);
-  --color-outline: #92B8F4;
-  --color-outline-variant: rgba(164, 212, 255, 0.34);
+  --color-surface: var(--heimdal-surface);
+  --color-on-surface: var(--heimdal-on-surface);
+  --color-on-surface-variant: var(--heimdal-on-surface-variant);
+  --color-surface-container-low: var(--heimdal-surface-low);
+  --color-surface-container: var(--heimdal-surface-card);
+  --color-surface-container-high: var(--heimdal-surface-high);
+  --color-surface-container-highest: var(--heimdal-surface-highest);
+  --color-outline: var(--heimdal-outline);
+  --color-outline-variant: var(--heimdal-outline-variant);
 
-  --color-primary: #3CEEFF;
-  --color-on-primary: #001E29;
-  --color-primary-container: rgba(0, 165, 210, 0.24);
-  --color-on-primary-container: #DCFCFF;
+  --color-primary: var(--heimdal-primary);
+  --color-on-primary: var(--heimdal-on-primary);
+  --color-primary-container: var(--heimdal-primary-container);
+  --color-on-primary-container: var(--heimdal-on-primary-container);
 
-  --color-warning: #FFC247;
-  --color-on-warning: #2A1700;
-  --color-warning-container: rgba(180, 108, 0, 0.26);
-  --color-on-warning-container: #FFF0CC;
+  --color-accent: var(--heimdal-accent);
+  --color-warning: var(--heimdal-warning);
+  --color-on-warning: var(--heimdal-on-warning);
+  --color-warning-container: var(--heimdal-warning-container);
+  --color-on-warning-container: var(--heimdal-on-warning-container);
 
-  --color-success: #2EE89E;
-  --color-on-success: #002113;
-  --color-success-container: rgba(8, 148, 102, 0.26);
-  --color-on-success-container: #C6FFE6;
+  --color-success: var(--heimdal-success);
+  --color-on-success: var(--heimdal-on-success);
+  --color-success-container: var(--heimdal-success-container);
+  --color-on-success-container: var(--heimdal-on-success-container);
 
-  --color-error: #FF6B63;
-  --color-on-error: #410002;
-  --color-error-container: rgba(190, 30, 48, 0.28);
-  --color-on-error-container: #FFE4E2;
+  --color-error: var(--heimdal-error);
+  --color-on-error: var(--heimdal-on-error);
+  --color-error-container: var(--heimdal-error-container);
+  --color-on-error-container: var(--heimdal-on-error-container);
 
-  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
-  --font-headline: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
-  --font-title: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
-  --font-body: "Inter", "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-label: "Inter", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+  --font-headline: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+  --font-title: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+  --font-body: "DM Sans", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-label: "DM Sans", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   --radius-sm: 6px;
@@ -52,481 +54,289 @@
   --spacing-page-margin: 24px;
 }
 
+/* Light theme defaults */
+:root {
+  --heimdal-surface: #F4F7FB;
+  --heimdal-on-surface: #0F172A;
+  --heimdal-on-surface-variant: #475569;
+  --heimdal-surface-low: #FFFFFF;
+  --heimdal-surface-card: #FFFFFF;
+  --heimdal-surface-high: #F1F5F9;
+  --heimdal-surface-highest: #E2E8F0;
+  --heimdal-outline: #64748B;
+  --heimdal-outline-variant: rgba(15, 23, 42, 0.11);
+
+  --heimdal-primary: #0284C7;
+  --heimdal-on-primary: #FFFFFF;
+  --heimdal-primary-container: rgba(2, 132, 199, 0.12);
+  --heimdal-on-primary-container: #075985;
+  --heimdal-accent: #6366F1;
+
+  --heimdal-warning: #D97706;
+  --heimdal-on-warning: #FFFFFF;
+  --heimdal-warning-container: rgba(217, 119, 6, 0.12);
+  --heimdal-on-warning-container: #92400E;
+
+  --heimdal-success: #059669;
+  --heimdal-on-success: #FFFFFF;
+  --heimdal-success-container: rgba(5, 150, 105, 0.12);
+  --heimdal-on-success-container: #065F46;
+
+  --heimdal-error: #DC2626;
+  --heimdal-on-error: #FFFFFF;
+  --heimdal-error-container: rgba(220, 38, 38, 0.12);
+  --heimdal-on-error-container: #991B1B;
+
+  --heimdal-chrome-bg: rgba(255, 255, 255, 0.90);
+  --heimdal-panel-bg: rgba(255, 255, 255, 0.94);
+  --heimdal-panel-border: rgba(15, 23, 42, 0.10);
+  --heimdal-panel-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px -16px rgba(15, 23, 42, 0.10);
+}
+
+/* Dark-first default tokens */
+html.dark {
+  --heimdal-surface: #050914;
+  --heimdal-on-surface: #F1F5F9;
+  --heimdal-on-surface-variant: #94A3B8;
+  --heimdal-surface-low: rgba(11, 17, 32, 0.72);
+  --heimdal-surface-card: rgba(15, 23, 42, 0.78);
+  --heimdal-surface-high: rgba(22, 33, 62, 0.82);
+  --heimdal-surface-highest: rgba(30, 41, 59, 0.92);
+  --heimdal-outline: #64748B;
+  --heimdal-outline-variant: rgba(148, 163, 184, 0.18);
+
+  --heimdal-primary: #22D3EE;
+  --heimdal-on-primary: #041621;
+  --heimdal-primary-container: rgba(34, 211, 238, 0.14);
+  --heimdal-on-primary-container: #A5F3FC;
+  --heimdal-accent: #818CF8;
+
+  --heimdal-warning: #F59E0B;
+  --heimdal-on-warning: #1C1102;
+  --heimdal-warning-container: rgba(245, 158, 11, 0.15);
+  --heimdal-on-warning-container: #FDE68A;
+
+  --heimdal-success: #10B981;
+  --heimdal-on-success: #021C12;
+  --heimdal-success-container: rgba(16, 185, 129, 0.15);
+  --heimdal-on-success-container: #A7F3D0;
+
+  --heimdal-error: #F87171;
+  --heimdal-on-error: #2B0606;
+  --heimdal-error-container: rgba(248, 113, 113, 0.16);
+  --heimdal-on-error-container: #FECACA;
+
+  --heimdal-chrome-bg: rgba(9, 14, 28, 0.84);
+  --heimdal-panel-bg: rgba(13, 20, 40, 0.76);
+  --heimdal-panel-border: rgba(148, 163, 184, 0.20);
+  --heimdal-panel-shadow: 0 10px 28px -14px rgba(2, 6, 23, 0.55);
+}
+
 @layer base {
   html,
   body {
-    background-color: #040816;
-    color: #F7FAFF;
+    background-color: var(--heimdal-surface);
+    color: var(--heimdal-on-surface);
     overflow-x: hidden;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
 
   select option {
-    background-color: #09132E;
-    color: #F7FAFF;
+    background-color: #FFFFFF;
+    color: #0F172A;
+  }
+
+  html.dark select option {
+    background-color: #0F172A;
+    color: #F1F5F9;
   }
 }
 
 @layer utilities {
   .focus-glow {
-    box-shadow: 0 0 18px rgba(0, 229, 255, 0.36);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--heimdal-primary) 35%, transparent);
   }
   .focus-card-glow {
-    box-shadow:
-      0 12px 32px -12px rgba(2, 6, 23, 0.48),
-      0 0 28px rgba(0, 229, 255, 0.18),
-      inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    box-shadow: var(--heimdal-panel-shadow);
   }
 
-  /* Distinct Tinted Glass Wording Helpers */
   .glass-text-ice {
-    color: #E2F1FF;
-    text-shadow: 0 1px 2px rgba(2, 6, 22, 0.94), 0 0 8px rgba(2, 8, 26, 0.72);
+    color: var(--heimdal-on-surface);
   }
   .glass-text-cyan {
-    color: #A8F4FF;
-    text-shadow: 0 1px 2px rgba(0, 14, 28, 0.95), 0 0 8px rgba(0, 14, 28, 0.72);
+    color: var(--heimdal-primary);
   }
   .glass-text-emerald {
-    color: #AEFFD9;
-    text-shadow: 0 1px 2px rgba(0, 20, 14, 0.95), 0 0 8px rgba(0, 20, 14, 0.72);
+    color: var(--heimdal-success);
   }
   .glass-text-amber {
-    color: #FFE4A3;
-    text-shadow: 0 1px 2px rgba(22, 12, 2, 0.95), 0 0 8px rgba(22, 12, 2, 0.72);
+    color: var(--heimdal-warning);
   }
   .glass-text-violet {
-    color: #E5D4FF;
-    text-shadow: 0 1px 2px rgba(14, 6, 30, 0.95), 0 0 8px rgba(14, 6, 30, 0.72);
+    color: var(--heimdal-accent);
   }
   .glass-text-rose {
-    color: #FFC9D6;
-    text-shadow: 0 1px 2px rgba(24, 4, 12, 0.95), 0 0 8px rgba(24, 4, 12, 0.72);
+    color: var(--heimdal-error);
   }
 
-  /* Crystal-Clear Multi-Tint Glossy Glass Panels with Per-Tint Luminous Wordings */
+  /* Restrained Dual-Theme Modular Surfaces */
   .glass-chrome {
-    --color-on-surface: #F7FAFF;
-    --color-on-surface-variant: #D2E5FF;
-    --color-outline: #9AC0FA;
-    background: linear-gradient(
-      155deg,
-      rgba(130, 185, 255, 0.16) 0%,
-      rgba(12, 26, 66, 0.30) 52%,
-      rgba(6, 14, 38, 0.38) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(16px) saturate(175%);
-    -webkit-backdrop-filter: blur(16px) saturate(175%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30);
-    text-shadow: 0 1px 2px rgba(2, 6, 22, 0.94), 0 0 8px rgba(2, 8, 26, 0.72);
+    background-color: var(--heimdal-chrome-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
 
   .glass-panel {
-    --color-on-surface: #F7FAFF;
-    --color-on-surface-variant: #D2E5FF;
-    --color-outline: #9AC0FA;
-    background: linear-gradient(
-      138deg,
-      rgba(255, 255, 255, 0.19) 0%,
-      rgba(96, 162, 255, 0.15) 26%,
-      rgba(14, 32, 80, 0.22) 62%,
-      rgba(8, 20, 56, 0.30) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(12px) saturate(165%);
-    -webkit-backdrop-filter: blur(12px) saturate(165%);
-    border: 1px solid rgba(186, 224, 255, 0.44);
-    box-shadow:
-      0 12px 30px -14px rgba(2, 6, 23, 0.56),
-      inset 0 1px 0 rgba(255, 255, 255, 0.48),
-      inset 0 -1px 0 rgba(148, 200, 255, 0.20);
-    text-shadow: 0 1px 2px rgba(2, 6, 22, 0.94), 0 0 8px rgba(2, 8, 26, 0.72);
+    background-color: var(--heimdal-panel-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--heimdal-panel-border);
+    box-shadow: var(--heimdal-panel-shadow);
   }
 
   .glass-tint-cyan {
-    --color-on-surface: #F2FDFF;
-    --color-on-surface-variant: #ACEFFF;
-    --color-outline: #7CE8FF;
-    background: linear-gradient(
-      138deg,
-      rgba(218, 253, 255, 0.21) 0%,
-      rgba(0, 229, 255, 0.17) 28%,
-      rgba(6, 48, 90, 0.22) 64%,
-      rgba(5, 26, 58, 0.30) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(12px) saturate(170%);
-    -webkit-backdrop-filter: blur(12px) saturate(170%);
-    border: 1px solid rgba(108, 242, 255, 0.54);
-    box-shadow:
-      0 12px 30px -14px rgba(0, 32, 54, 0.55),
-      inset 0 1px 0 rgba(225, 253, 255, 0.54),
-      inset 0 -1px 0 rgba(0, 229, 255, 0.22);
-    text-shadow: 0 1px 2px rgba(1, 10, 24, 0.95), 0 0 8px rgba(1, 10, 24, 0.75);
+    background-color: color-mix(in srgb, var(--heimdal-primary) 7%, var(--heimdal-panel-bg));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid color-mix(in srgb, var(--heimdal-primary) 28%, var(--heimdal-panel-border));
+    box-shadow: var(--heimdal-panel-shadow);
   }
 
   .glass-tint-emerald {
-    --color-on-surface: #F2FFF8;
-    --color-on-surface-variant: #A8FFD6;
-    --color-outline: #6CECB2;
-    background: linear-gradient(
-      138deg,
-      rgba(214, 255, 238, 0.20) 0%,
-      rgba(16, 185, 129, 0.18) 28%,
-      rgba(6, 56, 46, 0.22) 64%,
-      rgba(4, 30, 28, 0.30) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(12px) saturate(170%);
-    -webkit-backdrop-filter: blur(12px) saturate(170%);
-    border: 1px solid rgba(94, 236, 184, 0.54);
-    box-shadow:
-      0 12px 30px -14px rgba(2, 36, 24, 0.55),
-      inset 0 1px 0 rgba(214, 252, 234, 0.50),
-      inset 0 -1px 0 rgba(16, 185, 129, 0.22);
-    text-shadow: 0 1px 2px rgba(1, 16, 12, 0.95), 0 0 8px rgba(1, 16, 12, 0.75);
+    background-color: color-mix(in srgb, var(--heimdal-success) 7%, var(--heimdal-panel-bg));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid color-mix(in srgb, var(--heimdal-success) 28%, var(--heimdal-panel-border));
+    box-shadow: var(--heimdal-panel-shadow);
   }
 
   .glass-tint-amber {
-    --color-on-surface: #FFFBF0;
-    --color-on-surface-variant: #FFE2A3;
-    --color-outline: #FFD066;
-    background: linear-gradient(
-      138deg,
-      rgba(255, 246, 214, 0.20) 0%,
-      rgba(245, 158, 11, 0.18) 28%,
-      rgba(62, 38, 8, 0.22) 64%,
-      rgba(34, 20, 6, 0.30) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(12px) saturate(170%);
-    -webkit-backdrop-filter: blur(12px) saturate(170%);
-    border: 1px solid rgba(252, 210, 92, 0.54);
-    box-shadow:
-      0 12px 30px -14px rgba(38, 22, 4, 0.55),
-      inset 0 1px 0 rgba(254, 244, 204, 0.50),
-      inset 0 -1px 0 rgba(245, 158, 11, 0.22);
-    text-shadow: 0 1px 2px rgba(20, 10, 2, 0.95), 0 0 8px rgba(20, 10, 2, 0.75);
+    background-color: color-mix(in srgb, var(--heimdal-warning) 8%, var(--heimdal-panel-bg));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid color-mix(in srgb, var(--heimdal-warning) 30%, var(--heimdal-panel-border));
+    box-shadow: var(--heimdal-panel-shadow);
   }
 
   .glass-tint-violet {
-    --color-on-surface: #FAF6FF;
-    --color-on-surface-variant: #E2CFFF;
-    --color-outline: #C2A4FF;
-    background: linear-gradient(
-      138deg,
-      rgba(238, 228, 255, 0.21) 0%,
-      rgba(139, 92, 246, 0.19) 28%,
-      rgba(42, 22, 86, 0.23) 64%,
-      rgba(24, 12, 54, 0.31) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(12px) saturate(170%);
-    -webkit-backdrop-filter: blur(12px) saturate(170%);
-    border: 1px solid rgba(196, 174, 255, 0.54);
-    box-shadow:
-      0 12px 30px -14px rgba(24, 12, 52, 0.55),
-      inset 0 1px 0 rgba(240, 236, 255, 0.50),
-      inset 0 -1px 0 rgba(139, 92, 246, 0.22);
-    text-shadow: 0 1px 2px rgba(12, 6, 28, 0.95), 0 0 8px rgba(12, 6, 28, 0.75);
+    background-color: color-mix(in srgb, var(--heimdal-accent) 8%, var(--heimdal-panel-bg));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid color-mix(in srgb, var(--heimdal-accent) 28%, var(--heimdal-panel-border));
+    box-shadow: var(--heimdal-panel-shadow);
   }
 
   .glass-tint-rose {
-    --color-on-surface: #FFF5F7;
-    --color-on-surface-variant: #FFC4D2;
-    --color-outline: #FF94AC;
-    background: linear-gradient(
-      138deg,
-      rgba(255, 226, 234, 0.20) 0%,
-      rgba(244, 63, 94, 0.18) 28%,
-      rgba(68, 18, 38, 0.23) 64%,
-      rgba(40, 8, 24, 0.31) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(12px) saturate(170%);
-    -webkit-backdrop-filter: blur(12px) saturate(170%);
-    border: 1px solid rgba(253, 146, 164, 0.54);
-    box-shadow:
-      0 12px 30px -14px rgba(42, 8, 22, 0.55),
-      inset 0 1px 0 rgba(255, 232, 236, 0.48),
-      inset 0 -1px 0 rgba(244, 63, 94, 0.22);
-    text-shadow: 0 1px 2px rgba(22, 4, 12, 0.95), 0 0 8px rgba(22, 4, 12, 0.75);
+    background-color: color-mix(in srgb, var(--heimdal-error) 7%, var(--heimdal-panel-bg));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid color-mix(in srgb, var(--heimdal-error) 28%, var(--heimdal-panel-border));
+    box-shadow: var(--heimdal-panel-shadow);
   }
 
   .glass-tint-slate {
-    --color-on-surface: #F7FAFF;
-    --color-on-surface-variant: #D2E4FF;
-    --color-outline: #98BCF5;
-    background: linear-gradient(
-      138deg,
-      rgba(235, 245, 255, 0.18) 0%,
-      rgba(148, 175, 215, 0.13) 28%,
-      rgba(14, 30, 62, 0.22) 64%,
-      rgba(8, 18, 42, 0.29) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(10px) saturate(160%);
-    -webkit-backdrop-filter: blur(10px) saturate(160%);
-    border: 1px solid rgba(206, 226, 255, 0.40);
-    box-shadow:
-      0 10px 26px -14px rgba(2, 6, 23, 0.52),
-      inset 0 1px 0 rgba(255, 255, 255, 0.40);
-    text-shadow: 0 1px 2px rgba(2, 6, 22, 0.94), 0 0 8px rgba(2, 8, 26, 0.72);
+    background-color: var(--heimdal-surface-low);
+    border: 1px solid var(--heimdal-outline-variant);
   }
 
   .glass-modal {
-    --color-on-surface: #F7FAFF;
-    --color-on-surface-variant: #D4E6FF;
-    --color-outline: #9CC2F8;
-    background: linear-gradient(
-      142deg,
-      rgba(155, 205, 255, 0.22) 0%,
-      rgba(14, 30, 76, 0.44) 45%,
-      rgba(6, 14, 38, 0.56) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(18px) saturate(175%);
-    -webkit-backdrop-filter: blur(18px) saturate(175%);
-    border: 1px solid rgba(176, 222, 255, 0.52);
-    box-shadow:
-      0 24px 64px -16px rgba(2, 6, 23, 0.75),
-      0 0 42px rgba(0, 229, 255, 0.22),
-      inset 0 1px 0 rgba(255, 255, 255, 0.48);
-    text-shadow: 0 1px 2px rgba(2, 6, 22, 0.94), 0 0 8px rgba(2, 8, 26, 0.72);
+    background-color: var(--heimdal-surface-low);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--heimdal-panel-border);
+    box-shadow: 0 24px 64px -16px rgba(2, 6, 23, 0.45);
+  }
+  html.dark .glass-modal {
+    background-color: rgba(11, 17, 34, 0.94);
   }
 
   .glass-input {
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.11) 0%,
-      rgba(8, 20, 52, 0.28) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(10px) saturate(150%);
-    -webkit-backdrop-filter: blur(10px) saturate(150%);
-    border: 1px solid rgba(172, 218, 255, 0.42);
-    color: #F7FAFF;
-    text-shadow: 0 1px 2px rgba(2, 6, 22, 0.9);
-    box-shadow:
-      inset 0 1px 2px rgba(0, 0, 0, 0.3),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.18);
+    background-color: var(--heimdal-surface-high);
+    border: 1px solid var(--heimdal-outline-variant);
+    color: var(--heimdal-on-surface);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .glass-input:focus {
+    border-color: var(--heimdal-primary);
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--heimdal-primary) 22%, transparent);
   }
   .glass-input::placeholder {
-    color: #C7DEFF;
-    opacity: 0.9;
+    color: var(--heimdal-on-surface-variant);
+    opacity: 0.75;
   }
 
-  /* Crystal-Clear Glossy Multi-Tint Buttons with Crisp High-Contrast Wordings */
+  /* Consistent Button Hierarchy */
   .glass-btn {
-    background: linear-gradient(
-      175deg,
-      rgba(225, 240, 255, 0.24) 0%,
-      rgba(120, 175, 255, 0.15) 48%,
-      rgba(18, 44, 108, 0.28) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(10px) saturate(160%);
-    -webkit-backdrop-filter: blur(10px) saturate(160%);
-    border: 1px solid rgba(196, 230, 255, 0.48);
-    color: #F4F9FF;
-    text-shadow: 0 1px 2px rgba(2, 8, 24, 0.95), 0 0 6px rgba(2, 8, 24, 0.78);
-    box-shadow:
-      0 4px 12px -4px rgba(2, 6, 23, 0.38),
-      inset 0 1px 0 rgba(255, 255, 255, 0.54),
-      inset 0 -1px 0 rgba(148, 200, 255, 0.20);
-    transition: all 150ms ease;
+    background-color: var(--heimdal-surface-high);
+    border: 1px solid var(--heimdal-outline-variant);
+    color: var(--heimdal-on-surface);
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
   }
   .glass-btn:hover:not(:disabled) {
-    background: linear-gradient(
-      175deg,
-      rgba(235, 246, 255, 0.30) 0%,
-      rgba(148, 197, 255, 0.20) 48%,
-      rgba(28, 64, 138, 0.34) 100%
-    );
-    border-color: rgba(182, 234, 255, 0.72);
-    color: #FFFFFF;
-    box-shadow:
-      0 6px 16px -4px rgba(0, 195, 255, 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    background-color: var(--heimdal-surface-highest);
+    border-color: color-mix(in srgb, var(--heimdal-primary) 45%, var(--heimdal-outline-variant));
   }
 
   .glass-btn-primary {
-    background: linear-gradient(
-      172deg,
-      rgba(165, 252, 255, 0.40) 0%,
-      rgba(0, 212, 245, 0.28) 48%,
-      rgba(0, 150, 200, 0.42) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(10px) saturate(175%);
-    -webkit-backdrop-filter: blur(10px) saturate(175%);
-    border: 1px solid rgba(168, 250, 255, 0.80);
-    color: #F7FFFF !important;
-    text-shadow: 0 1px 2px rgba(0, 18, 34, 0.95), 0 0 8px rgba(0, 18, 34, 0.78);
-    box-shadow:
-      0 6px 20px -4px rgba(0, 229, 255, 0.38),
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.76),
-      inset 0 -1px 0 rgba(0, 195, 235, 0.30);
-    transition: all 150ms ease;
+    background-color: var(--heimdal-primary);
+    border: 1px solid var(--heimdal-primary);
+    color: var(--heimdal-on-primary) !important;
+    transition: filter 150ms ease, box-shadow 150ms ease;
   }
   .glass-btn-primary:hover:not(:disabled) {
-    background: linear-gradient(
-      172deg,
-      rgba(195, 254, 255, 0.50) 0%,
-      rgba(24, 228, 255, 0.36) 50%,
-      rgba(0, 174, 222, 0.48) 100%
-    );
-    border-color: rgba(215, 254, 255, 0.92);
-    box-shadow:
-      0 8px 24px -3px rgba(0, 229, 255, 0.52),
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.85);
+    filter: brightness(1.07);
   }
 
   .glass-btn-cyan {
-    background: linear-gradient(
-      175deg,
-      rgba(185, 250, 255, 0.24) 0%,
-      rgba(0, 229, 255, 0.17) 48%,
-      rgba(0, 122, 170, 0.28) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(10px) saturate(165%);
-    -webkit-backdrop-filter: blur(10px) saturate(165%);
-    border: 1px solid rgba(108, 244, 255, 0.64);
-    color: #C8F9FF !important;
-    text-shadow: 0 1px 2px rgba(0, 14, 28, 0.95), 0 0 6px rgba(0, 14, 28, 0.78);
-    box-shadow:
-      0 4px 14px -4px rgba(0, 195, 245, 0.28),
-      inset 0 1px 0 rgba(225, 253, 255, 0.58);
-    transition: all 150ms ease;
+    background-color: var(--heimdal-primary-container);
+    border: 1px solid color-mix(in srgb, var(--heimdal-primary) 36%, transparent);
+    color: var(--heimdal-on-primary-container) !important;
+    transition: background-color 150ms ease, border-color 150ms ease;
   }
   .glass-btn-cyan:hover:not(:disabled) {
-    background: linear-gradient(
-      175deg,
-      rgba(210, 253, 255, 0.32) 0%,
-      rgba(0, 229, 255, 0.24) 48%,
-      rgba(0, 148, 200, 0.36) 100%
-    );
-    border-color: rgba(145, 248, 255, 0.85);
-    color: #ECFDFF !important;
+    background-color: color-mix(in srgb, var(--heimdal-primary) 22%, transparent);
   }
 
   .glass-btn-emerald {
-    background: linear-gradient(
-      175deg,
-      rgba(195, 255, 230, 0.24) 0%,
-      rgba(16, 185, 129, 0.18) 48%,
-      rgba(6, 118, 86, 0.30) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(10px) saturate(165%);
-    -webkit-backdrop-filter: blur(10px) saturate(165%);
-    border: 1px solid rgba(92, 236, 184, 0.64);
-    color: #C2FFE3 !important;
-    text-shadow: 0 1px 2px rgba(0, 20, 14, 0.95), 0 0 6px rgba(0, 20, 14, 0.78);
-    box-shadow:
-      0 4px 14px -4px rgba(16, 185, 129, 0.28),
-      inset 0 1px 0 rgba(220, 253, 238, 0.58);
-    transition: all 150ms ease;
+    background-color: var(--heimdal-success-container);
+    border: 1px solid color-mix(in srgb, var(--heimdal-success) 36%, transparent);
+    color: var(--heimdal-on-success-container) !important;
+    transition: background-color 150ms ease, border-color 150ms ease;
   }
   .glass-btn-emerald:hover:not(:disabled) {
-    background: linear-gradient(
-      175deg,
-      rgba(215, 255, 238, 0.32) 0%,
-      rgba(16, 185, 129, 0.25) 48%,
-      rgba(8, 140, 102, 0.38) 100%
-    );
-    border-color: rgba(130, 242, 200, 0.85);
-    color: #EBFFF5 !important;
+    background-color: color-mix(in srgb, var(--heimdal-success) 22%, transparent);
   }
 
   .glass-btn-amber {
-    background: linear-gradient(
-      175deg,
-      rgba(255, 242, 200, 0.24) 0%,
-      rgba(245, 158, 11, 0.18) 48%,
-      rgba(154, 82, 6, 0.30) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(10px) saturate(165%);
-    -webkit-backdrop-filter: blur(10px) saturate(165%);
-    border: 1px solid rgba(252, 210, 88, 0.64);
-    color: #FFEBB8 !important;
-    text-shadow: 0 1px 2px rgba(24, 12, 2, 0.95), 0 0 6px rgba(24, 12, 2, 0.78);
-    box-shadow:
-      0 4px 14px -4px rgba(245, 158, 11, 0.28),
-      inset 0 1px 0 rgba(254, 246, 212, 0.58);
-    transition: all 150ms ease;
+    background-color: var(--heimdal-warning-container);
+    border: 1px solid color-mix(in srgb, var(--heimdal-warning) 36%, transparent);
+    color: var(--heimdal-on-warning-container) !important;
+    transition: background-color 150ms ease, border-color 150ms ease;
   }
   .glass-btn-amber:hover:not(:disabled) {
-    background: linear-gradient(
-      175deg,
-      rgba(255, 246, 218, 0.32) 0%,
-      rgba(245, 158, 11, 0.25) 48%,
-      rgba(182, 100, 8, 0.38) 100%
-    );
-    border-color: rgba(253, 222, 122, 0.85);
-    color: #FFF7E0 !important;
+    background-color: color-mix(in srgb, var(--heimdal-warning) 22%, transparent);
   }
 
   .glass-btn-violet {
-    background: linear-gradient(
-      175deg,
-      rgba(232, 220, 255, 0.24) 0%,
-      rgba(139, 92, 246, 0.19) 48%,
-      rgba(86, 38, 184, 0.30) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(10px) saturate(165%);
-    -webkit-backdrop-filter: blur(10px) saturate(165%);
-    border: 1px solid rgba(196, 174, 255, 0.64);
-    color: #EADFFF !important;
-    text-shadow: 0 1px 2px rgba(14, 6, 32, 0.95), 0 0 6px rgba(14, 6, 32, 0.78);
-    box-shadow:
-      0 4px 14px -4px rgba(139, 92, 246, 0.30),
-      inset 0 1px 0 rgba(242, 238, 255, 0.58);
-    transition: all 150ms ease;
+    background-color: color-mix(in srgb, var(--heimdal-accent) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--heimdal-accent) 36%, transparent);
+    color: var(--heimdal-accent) !important;
+    transition: background-color 150ms ease;
   }
   .glass-btn-violet:hover:not(:disabled) {
-    background: linear-gradient(
-      175deg,
-      rgba(242, 234, 255, 0.32) 0%,
-      rgba(139, 92, 246, 0.26) 48%,
-      rgba(108, 54, 210, 0.38) 100%
-    );
-    border-color: rgba(212, 196, 255, 0.85);
-    color: #F7F2FF !important;
+    background-color: color-mix(in srgb, var(--heimdal-accent) 24%, transparent);
   }
 
   .glass-btn-rose {
-    background: linear-gradient(
-      175deg,
-      rgba(255, 220, 228, 0.24) 0%,
-      rgba(244, 63, 94, 0.18) 48%,
-      rgba(166, 20, 60, 0.30) 100%
-    );
-    background-clip: padding-box;
-    backdrop-filter: blur(10px) saturate(165%);
-    -webkit-backdrop-filter: blur(10px) saturate(165%);
-    border: 1px solid rgba(253, 144, 162, 0.64);
-    color: #FFD6E0 !important;
-    text-shadow: 0 1px 2px rgba(26, 4, 12, 0.95), 0 0 6px rgba(26, 4, 12, 0.78);
-    box-shadow:
-      0 4px 14px -4px rgba(244, 63, 94, 0.28),
-      inset 0 1px 0 rgba(255, 232, 236, 0.56);
-    transition: all 150ms ease;
+    background-color: var(--heimdal-error-container);
+    border: 1px solid color-mix(in srgb, var(--heimdal-error) 36%, transparent);
+    color: var(--heimdal-on-error-container) !important;
+    transition: background-color 150ms ease;
   }
   .glass-btn-rose:hover:not(:disabled) {
-    background: linear-gradient(
-      175deg,
-      rgba(255, 232, 238, 0.32) 0%,
-      rgba(244, 63, 94, 0.25) 48%,
-      rgba(192, 28, 72, 0.38) 100%
-    );
-    border-color: rgba(254, 174, 188, 0.85);
-    color: #FFF0F4 !important;
+    background-color: color-mix(in srgb, var(--heimdal-error) 24%, transparent);
   }
 
   .pb-safe {
@@ -540,13 +350,13 @@
     scrollbar-width: none;
   }
   .text-display-sm {
-    font-size: clamp(22px, 5vw, 28px);
+    font-size: clamp(22px, 4.5vw, 28px);
     line-height: 1.22;
     letter-spacing: -0.5px;
     font-weight: 700;
   }
   .text-headline-lg {
-    font-size: clamp(19px, 4vw, 22px);
+    font-size: clamp(19px, 3.8vw, 22px);
     line-height: 1.28;
     letter-spacing: -0.3px;
     font-weight: 600;
@@ -588,7 +398,7 @@
     font-weight: 600;
   }
   .text-mono-lg {
-    font-size: clamp(20px, 4.5vw, 24px);
+    font-size: clamp(20px, 4vw, 24px);
     line-height: 28px;
     letter-spacing: -0.5px;
     font-weight: 600;
@@ -607,18 +417,38 @@
   }
 }
 
-/* Custom scrollbar for midnight command center */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(4, 8, 22, 0.45);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(110, 155, 240, 0.35);
+  background: rgba(100, 116, 139, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 229, 255, 0.55);
+  background: rgba(34, 211, 238, 0.55);
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+  aside, nav, header, .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+  .glass-panel, .glass-tint-cyan, .glass-tint-emerald, .glass-tint-amber, .glass-tint-violet, .glass-tint-slate {
+    background: #FFFFFF !important;
+    border: 1px solid #CBD5E1 !important;
+    box-shadow: none !important;
+    color: #0F172A !important;
+  }
 }

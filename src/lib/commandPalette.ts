@@ -1,7 +1,8 @@
 import { PlatformAlarm } from '../context/GoogleWorkspaceContext';
 import { GoogleCalendarEvent, GoogleTaskItem } from './googleWorkspaceApi';
-import { DomainRoute, WorkspaceState } from '../types/neuralTrack';
+import { DomainRoute, HeimdalV2Data, WorkspaceState } from '../types/neuralTrack';
 import { computeVentureDaysActive, computeVentureTaskStats } from './ventures';
+import { formatMoney } from './heimdalV2Helpers';
 
 export type PaletteItemKind = 'route' | 'action' | 'task' | 'entity' | 'google';
 
@@ -9,6 +10,7 @@ export type PaletteActionId =
   | 'open-weekly-review'
   | 'open-tunnel-vision'
   | 'open-settings'
+  | 'open-quick-capture'
   | 'toggle-focus-lock';
 
 export interface PaletteCommandItem {
@@ -29,93 +31,139 @@ export function buildPaletteItems(
     tasks: GoogleTaskItem[];
     events: GoogleCalendarEvent[];
     alarms: PlatformAlarm[];
-  }
+  },
+  v2Data?: HeimdalV2Data
 ): PaletteCommandItem[] {
   const routes: PaletteCommandItem[] = [
     {
       id: 'route-command-center',
       kind: 'route',
       title: 'Command Center',
-      subtitle: 'Active Focus Lock, Top Priorities, Domain Snapshots',
-      badge: 'View',
+      subtitle: 'Briefings, Priority Matrix, Active Focus Lock & Domain Snapshots',
+      badge: 'Module',
       route: 'command-center',
-      keywords: 'home focus dashboard lock priorities',
+      keywords: 'home focus dashboard briefing priority matrix',
     },
     {
-      id: 'route-school',
+      id: 'route-intelligence',
       kind: 'route',
-      title: 'Academic Units',
-      subtitle: `${state.academicUnits.length} courses · ${state.studyBlocks.length} study blocks`,
-      badge: 'View',
-      route: 'school',
-      keywords: 'school university degree credits study courses',
+      title: 'AI Intelligence & Multi-Agent',
+      subtitle: '7 specialized agents, streaming workspace, memory & tool approvals',
+      badge: 'Module',
+      route: 'intelligence',
+      keywords: 'ai intelligence agent voice memory orchestrator',
+    },
+    {
+      id: 'route-productivity',
+      kind: 'route',
+      title: 'Productivity & Intelligent Calendar',
+      subtitle: 'Day/Week/Month/Agenda calendar, AI schedule, Google Sync & alarms',
+      badge: 'Module',
+      route: 'productivity',
+      keywords: 'calendar tasks schedule alarms google sync productivity',
     },
     {
       id: 'route-ventures',
       kind: 'route',
-      title: 'Ventures',
-      subtitle: `${state.ventures.length} active ventures · ${state.shippedReleases.length} milestones`,
-      badge: 'View',
+      title: 'Ventures & Opportunity Intelligence',
+      subtitle: `${state.ventures.length} ventures · ${v2Data?.opportunities.length ?? 0} scored opportunities`,
+      badge: 'Module',
       route: 'ventures',
-      keywords: 'ventures business checklist vision timeline days active',
+      keywords: 'ventures business portfolio incubator ideas opportunities',
     },
     {
       id: 'route-clients',
       kind: 'route',
-      title: 'Client Pipeline & Scope',
-      subtitle: `${state.clientProjects.length} projects · ${state.scopeCreepItems.filter((s) => s.status === 'pending').length} pending scope alerts`,
-      badge: 'View',
+      title: 'Clients & 11-Stage CRM',
+      subtitle: `${state.clientProjects.length} projects · ${v2Data?.crmContacts.length ?? 0} CRM contacts`,
+      badge: 'Module',
       route: 'clients',
-      keywords: 'clients sprint scope creep pipeline',
+      keywords: 'clients crm pipeline deals contacts scope creep',
+    },
+    {
+      id: 'route-finance',
+      kind: 'route',
+      title: 'Personal Finance (KES)',
+      subtitle: `${v2Data?.transactions.length ?? 0} transactions · ${v2Data?.budgets.length ?? 0} budgets`,
+      badge: 'Module',
+      route: 'finance',
+      keywords: 'finance money kes mpesa budget transactions savings goals',
+    },
+    {
+      id: 'route-learning',
+      kind: 'route',
+      title: 'Learning & Academic Units',
+      subtitle: `${state.academicUnits.length} units · ${v2Data?.flashcards.length ?? 0} flashcards`,
+      badge: 'Module',
+      route: 'learning',
+      keywords: 'school university academic learning flashcards quizzes exams',
     },
     {
       id: 'route-wellness',
       kind: 'route',
-      title: 'Personal Wellness & Habits',
-      subtitle: `${state.habits.length} habits · ${state.lifts.length} tracked lifts`,
-      badge: 'View',
+      title: 'Personal Wellness & Fitness',
+      subtitle: `${state.habits.length} habits · ${state.lifts.length} lifts · ${v2Data?.workouts.length ?? 0} workouts`,
+      badge: 'Module',
       route: 'wellness',
-      keywords: 'gym training wellness lifts streaks habits cravings wins',
+      keywords: 'wellness gym workout nutrition sleep habits lifts kg',
     },
     {
-      id: 'route-waitlist',
+      id: 'route-knowledge',
       kind: 'route',
-      title: 'Idea/Project Waitlist & Incubator',
-      subtitle: `${state.parkedIdeaCount} parked ideas & projects ranked by Effort & ROI`,
-      badge: 'View',
-      route: 'waitlist',
-      keywords: 'ideas projects waitlist incubator backlog',
+      title: 'Knowledge Graph, Notes & Capture',
+      subtitle: `${v2Data?.notes.length ?? 0} notes · ${v2Data?.captureItems.length ?? 0} captures`,
+      badge: 'Module',
+      route: 'knowledge',
+      keywords: 'knowledge graph notes capture inbox documents',
     },
     {
-      id: 'route-history',
+      id: 'route-automations',
       kind: 'route',
-      title: 'Achievements & Work History',
-      subtitle: `${state.workHistory.length} verified wins logged`,
-      badge: 'View',
-      route: 'history',
-      keywords: 'achievements trophies work history wins',
+      title: 'Automations & Integrations',
+      subtitle: `${v2Data?.automationWorkflows.length ?? 0} workflows · n8n, GitHub, Telegram, Google`,
+      badge: 'Module',
+      route: 'automations',
+      keywords: 'automations integrations n8n webhooks workflows github telegram',
     },
     {
-      id: 'route-calendar',
+      id: 'route-analytics',
       kind: 'route',
-      title: 'Google Calendar, Tasks & Alarms',
-      subtitle: `${googleData.tasks.length} tasks · ${googleData.events.length} events · ${googleData.alarms.length} alarms`,
-      badge: 'View',
-      route: 'calendar-tasks',
-      keywords: 'google calendar tasks alarms reminders sync',
+      title: 'Growth, Analytics & Work Vault',
+      subtitle: `${state.workHistory.length} trophies · ${v2Data?.goals.length ?? 0} goals · PDF/CSV reports`,
+      badge: 'Module',
+      route: 'analytics',
+      keywords: 'analytics reports goals skills trophies history vault',
     },
     {
-      id: 'route-agent',
+      id: 'route-settings',
       kind: 'route',
-      title: 'AI Agent & Live Voice',
-      subtitle: 'Autonomous platform agent, meeting-notes intake & voice commands',
-      badge: 'View',
-      route: 'agent',
-      keywords: 'ai agent voice gemini live nvidia qwen meeting notes automation',
+      title: 'Settings & Governance',
+      subtitle: 'Theme (Dark/Light), AI L1–L4 permissions, weights, sync & audit log',
+      badge: 'Module',
+      route: 'settings',
+      keywords: 'settings preferences theme security audit sync backup',
     },
   ];
 
   const actions: PaletteCommandItem[] = [
+    {
+      id: 'act-quick-capture',
+      kind: 'action',
+      title: 'Open Universal Quick Capture',
+      subtitle: 'Capture text, links, code, voice, or documents across modules',
+      badge: 'Capture',
+      actionId: 'open-quick-capture',
+      keywords: 'capture inbox voice note upload quick add',
+    },
+    {
+      id: 'act-tunnel-vision',
+      kind: 'action',
+      title: 'Enter Advanced Focus Mode (Timer & Log)',
+      subtitle: 'Pomodoro / Deep Work countdown, distraction tracker & AI session summary',
+      badge: 'Focus',
+      actionId: 'open-tunnel-vision',
+      keywords: 'tunnel vision focus pomodoro timer deep work',
+    },
     {
       id: 'act-weekly-review',
       kind: 'action',
@@ -124,15 +172,6 @@ export function buildPaletteItems(
       badge: 'Review',
       actionId: 'open-weekly-review',
       keywords: 'weekly review summary deadlines carry over audit',
-    },
-    {
-      id: 'act-tunnel-vision',
-      kind: 'action',
-      title: 'Enter Tunnel Vision Focus Mode',
-      subtitle: 'Mute distractions and focus on top-impact sprint work',
-      badge: 'Focus',
-      actionId: 'open-tunnel-vision',
-      keywords: 'tunnel vision focus deep work primary',
     },
     {
       id: 'act-focus-lock',
@@ -146,11 +185,11 @@ export function buildPaletteItems(
     {
       id: 'act-settings',
       kind: 'action',
-      title: 'Open Workspace Settings',
-      subtitle: 'Primary focus, degree credits, delivery benchmark & reset',
+      title: 'Open Workspace Targets Modal',
+      subtitle: 'Primary focus, degree credits, AI backend & streaks',
       badge: 'Prefs',
       actionId: 'open-settings',
-      keywords: 'settings preferences targets configuration',
+      keywords: 'settings targets modal',
     },
   ];
 
@@ -162,7 +201,7 @@ export function buildPaletteItems(
     badge: t.completed ? 'Done' : 'Task',
     route: 'command-center',
     taskId: t.id,
-    keywords: `priority task ${t.tag} ${t.title}`,
+    keywords: `priority task ${t.tag} ${t.title} ${t.completed ? 'done' : 'pending overdue'}`,
   }));
 
   const academicItems: PaletteCommandItem[] = [
@@ -172,26 +211,17 @@ export function buildPaletteItems(
       title: `${u.code} · ${u.title}`,
       subtitle: `Next: ${u.nextMilestone} (${u.dueLabel}) · ${u.gradePct}%`,
       badge: 'Course',
-      route: 'school' as const,
-      keywords: `school course ${u.code} ${u.title} ${u.nextMilestone}`,
+      route: 'learning' as const,
+      keywords: `school course learning ${u.code} ${u.title} ${u.nextMilestone}`,
     })),
     ...state.academicDeliverables.map((d) => ({
       id: `deliv-${d.id}`,
       kind: 'entity' as const,
       title: d.title,
       subtitle: `${d.type.toUpperCase()} · ${d.unitCode}${d.dueDate ? ` · Due ${d.dueDate}` : ''}`,
-      badge: d.type === 'cat' ? 'CAT' : d.type === 'report' ? 'Report' : 'Assign',
-      route: 'school' as const,
+      badge: d.type.toUpperCase(),
+      route: 'learning' as const,
       keywords: `school ${d.type} cat report assignment ${d.title} ${d.unitCode}`,
-    })),
-    ...state.studyBlocks.map((b) => ({
-      id: `sb-${b.id}`,
-      kind: 'entity' as const,
-      title: b.title,
-      subtitle: `Study Block · ${b.minutes}m · ${b.completed ? 'Done' : 'Queued'}`,
-      badge: 'Study',
-      route: 'school' as const,
-      keywords: `study block ${b.title}`,
     })),
   ];
 
@@ -201,18 +231,18 @@ export function buildPaletteItems(
       kind: 'entity' as const,
       title: `${c.title} (${c.client})`,
       subtitle: `${c.stage} · ${c.effortHours}h · ${c.statusLabel}`,
-      badge: 'Client',
+      badge: 'Project',
       route: 'clients' as const,
       keywords: `client project ${c.title} ${c.client} ${c.stage}`,
     })),
-    ...state.scopeCreepItems.map((s) => ({
-      id: `sc-${s.id}`,
+    ...(v2Data?.crmContacts ?? []).map((c) => ({
+      id: `crm-${c.id}`,
       kind: 'entity' as const,
-      title: s.title,
-      subtitle: `Scope Creep · ${s.client} (+${s.hours}h · ${s.status})`,
-      badge: 'Scope',
+      title: `${c.name}${c.organization ? ` (${c.organization})` : ''}`,
+      subtitle: `CRM ${c.stage} · ${formatMoney(c.opportunityValue, c.currency || 'KES')}`,
+      badge: 'CRM',
       route: 'clients' as const,
-      keywords: `scope creep ${s.title} ${s.client}`,
+      keywords: `crm contact lead deal pipeline ${c.name} ${c.organization} ${c.stage} ${c.email}`,
     })),
   ];
 
@@ -224,81 +254,80 @@ export function buildPaletteItems(
         id: `v-${v.id}`,
         kind: 'entity' as const,
         title: v.name,
-        subtitle: `${days}d active · ${stats.done}/${stats.total} tasks · ${v.estimatedTimeline || v.shortDescription || 'Active venture'}`,
+        subtitle: `${days}d active · ${stats.done}/${stats.total} tasks`,
         badge: 'Venture',
         route: 'ventures' as const,
-        keywords: `venture business ${v.name} ${v.shortDescription} ${v.vision}`,
+        keywords: `venture business ${v.name} ${v.shortDescription}`,
       };
     }),
-    ...state.shippedReleases.slice(0, 6).map((r) => ({
-      id: `rel-${r.id}`,
+    ...(v2Data?.opportunities ?? []).map((o) => ({
+      id: `opp-${o.id}`,
       kind: 'entity' as const,
-      title: r.release,
-      subtitle: `${r.venture} · ${r.impact} · ${r.date}`,
-      badge: 'Release',
+      title: o.name,
+      subtitle: `Opportunity · ${o.lifecycleStage} · ${formatMoney(o.estimatedCapitalKes, 'KES')}`,
+      badge: 'Idea',
       route: 'ventures' as const,
-      keywords: `release shipped ${r.release} ${r.venture}`,
+      keywords: `opportunity idea incubator ${o.name} ${o.targetMarket} ${o.lifecycleStage}`,
     })),
   ];
 
-  const wellnessItems: PaletteCommandItem[] = [
-    ...state.habits.map((h) => ({
-      id: `hab-${h.id}`,
+  const knowledgeItems: PaletteCommandItem[] = [
+    ...(v2Data?.notes ?? []).map((n) => ({
+      id: `note-${n.id}`,
       kind: 'entity' as const,
-      title: h.name,
-      subtitle: `${h.kind === 'quit' ? 'Break' : 'Build'} Habit · ${h.streakDays}d streak · ${h.winsCount} wins · ${h.cravingsResisted} cravings`,
-      badge: 'Habit',
-      route: 'wellness' as const,
-      keywords: `habit streak win craving wellness ${h.name} ${h.kind}`,
+      title: n.title,
+      subtitle: `Markdown Note · ${n.tags.join(', ') || 'untagged'}`,
+      badge: 'Note',
+      route: 'knowledge' as const,
+      keywords: `note knowledge ${n.title} ${n.tags.join(' ')}`,
     })),
-    ...state.lifts.map((l) => ({
-      id: `lift-${l.id}`,
+    ...(v2Data?.captureItems ?? []).slice(0, 12).map((c) => ({
+      id: `cap-${c.id}`,
       kind: 'entity' as const,
-      title: l.name,
-      subtitle: `${l.weightKg} kg · ${l.sets} sets × ${l.reps} reps`,
-      badge: 'Lift',
-      route: 'wellness' as const,
-      keywords: `lift gym wellness ${l.name}`,
+      title: c.title,
+      subtitle: `Capture (${c.aiCategory}) · ${c.status}`,
+      badge: 'Capture',
+      route: 'knowledge' as const,
+      keywords: `capture inbox ${c.title} ${c.aiCategory}`,
     })),
   ];
 
-  const waitlistItems: PaletteCommandItem[] = state.waitlistIdeas.map((idea) => ({
-    id: `idea-${idea.id}`,
+  const financeItems: PaletteCommandItem[] = (v2Data?.financialAccounts ?? []).map((a) => ({
+    id: `acc-${a.id}`,
     kind: 'entity' as const,
-    title: idea.title,
-    subtitle: `${idea.domain} · ${idea.impact} · ${idea.effort} (ROI ${idea.roiScore})`,
-    badge: idea.promoted ? 'Promoted' : 'Idea',
-    route: 'waitlist' as const,
-    keywords: `idea waitlist ${idea.title} ${idea.domain}`,
+    title: a.name,
+    subtitle: `${a.type} · ${formatMoney(a.balance, a.currency)}`,
+    badge: a.currency,
+    route: 'finance' as const,
+    keywords: `finance account balance ${a.name} ${a.currency} ${a.institution}`,
   }));
 
-  const historyItems: PaletteCommandItem[] = state.workHistory.slice(0, 8).map((w) => ({
-    id: `wh-${w.id}`,
-    kind: 'entity' as const,
-    title: w.title,
-    subtitle: `${w.domain} · ${w.impact} · ${w.date}`,
-    badge: 'Win',
-    route: 'history' as const,
-    keywords: `history achievement win ${w.title} ${w.domain}`,
-  }));
-
-  const googleItems: PaletteCommandItem[] = [
-    ...googleData.tasks.slice(0, 8).map((gt) => ({
+  const calendarItems: PaletteCommandItem[] = [
+    ...(v2Data?.calendarEvents ?? []).slice(0, 15).map((ev) => ({
+      id: `cal-${ev.id}`,
+      kind: 'entity' as const,
+      title: ev.title,
+      subtitle: `Calendar · ${ev.startIso.slice(0, 16).replace('T', ' ')}`,
+      badge: 'Event',
+      route: 'productivity' as const,
+      keywords: `calendar event schedule ${ev.title} ${ev.category || ev.source}`,
+    })),
+    ...googleData.tasks.slice(0, 6).map((gt) => ({
       id: `gt-${gt.id}`,
       kind: 'google' as const,
       title: gt.title,
       subtitle: `Google Task${gt.due ? ` · Due ${gt.due.slice(0, 10)}` : ''}`,
       badge: 'G-Task',
-      route: 'calendar-tasks' as const,
+      route: 'productivity' as const,
       keywords: `google task ${gt.title}`,
     })),
-    ...googleData.events.slice(0, 8).map((ev) => ({
+    ...googleData.events.slice(0, 6).map((ev) => ({
       id: `ev-${ev.id}`,
       kind: 'google' as const,
       title: ev.summary || '(Untitled event)',
-      subtitle: `Calendar Event · ${ev.start.dateTime?.slice(0, 10) ?? ev.start.date ?? ''}`,
-      badge: 'Event',
-      route: 'calendar-tasks' as const,
+      subtitle: `Google Calendar · ${ev.start.dateTime?.slice(0, 10) ?? ev.start.date ?? ''}`,
+      badge: 'G-Event',
+      route: 'productivity' as const,
       keywords: `google calendar event ${ev.summary ?? ''}`,
     })),
   ];
@@ -307,13 +336,12 @@ export function buildPaletteItems(
     ...actions,
     ...routes,
     ...priorityTasks,
-    ...academicItems,
     ...clientItems,
     ...ventureItems,
-    ...wellnessItems,
-    ...waitlistItems,
-    ...historyItems,
-    ...googleItems,
+    ...knowledgeItems,
+    ...financeItems,
+    ...academicItems,
+    ...calendarItems,
   ];
 }
 
@@ -323,7 +351,7 @@ export function filterPaletteItems(
 ): PaletteCommandItem[] {
   const q = query.trim().toLowerCase();
   if (!q) {
-    return items.slice(0, 14);
+    return items.slice(0, 16);
   }
   const tokens = q.split(/\s+/).filter(Boolean);
   const scored: { item: PaletteCommandItem; score: number }[] = [];
@@ -345,5 +373,5 @@ export function filterPaletteItems(
   }
 
   scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, 18).map((s) => s.item);
+  return scored.slice(0, 22).map((s) => s.item);
 }

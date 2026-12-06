@@ -1,0 +1,1739 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import { useAuth } from './AuthContext';
+import { createId } from '../lib/id';
+import { supabase } from '../lib/supabase';
+import {
+  classifyCaptureHeuristic,
+  computeSm2NextReview,
+  convertToKes,
+  detectCalendarConflicts,
+  formatTimezoneDateKey,
+  getDefaultPreferences,
+} from '../lib/heimdalV2Helpers';
+import {
+  AIChatMessage,
+  AIConversation,
+  AIMemoryItem,
+  AIPermissionLevel,
+  AIScheduleProposal,
+  AIUsageRecord,
+  AgentId,
+  AppNotification,
+  AuditLogEntry,
+  AutomationExecutionRecord,
+  AutomationWorkflow,
+  BodyMeasurement,
+  CRMActivity,
+  CRMCommunication,
+  CRMContact,
+  CalendarEventItem,
+  CaptureInputType,
+  CaptureItem,
+  DEFAULT_CRM_STAGES,
+  DailyBriefing,
+  ExerciseDefinition,
+  FinanceBudget,
+  FinanceGoal,
+  FinanceTransaction,
+  FinancialAccount,
+  FlashcardItem,
+  FocusSessionRecord,
+  GoalRecord,
+  HeimdalV2Data,
+  KnowledgeEdge,
+  KnowledgeNode,
+  LearningResourceRecord,
+  NoteRecord,
+  NutritionEntry,
+  OpportunityRecord,
+  PeriodicReviewRecord,
+  QuizRecord,
+  RecurringTransaction,
+  SkillRecord,
+  SleepRecoveryLog,
+  SyncOperationRecord,
+  TaskPriorityMeta,
+  ThemeMode,
+  UserPreferences,
+  VentureExtendedProfile,
+  WorkoutProgram,
+  WorkoutSessionRecord,
+} from '../types/neuralTrack';
+
+const STORAGE_PREFIX = 'heimdal_v2_data_';
+
+const DEFAULT_EXERCISES: ExerciseDefinition[] = [
+  { id: 'ex-bench', name: 'Barbell Bench Press', muscleGroup: 'Chest', equipment: 'Barbell' },
+  { id: 'ex-squat', name: 'Back Squat', muscleGroup: 'Legs', equipment: 'Barbell' },
+  { id: 'ex-deadlift', name: 'Deadlift', muscleGroup: 'Posterior Chain', equipment: 'Barbell' },
+  { id: 'ex-ohp', name: 'Overhead Press', muscleGroup: 'Shoulders', equipment: 'Barbell' },
+  { id: 'ex-pullup', name: 'Pull-Ups', muscleGroup: 'Back', equipment: 'Bodyweight' },
+  { id: 'ex-row', name: 'Pendlay Row', muscleGroup: 'Back', equipment: 'Barbell' },
+  { id: 'ex-run', name: 'Tempo Run', muscleGroup: 'Cardio', equipment: 'Running' },
+];
+
+export function createInitialHeimdalV2Data(): HeimdalV2Data {
+  const nowIso = new Date().toISOString();
+  const defaultConvId = 'conv-default';
+  return {
+    preferences: getDefaultPreferences(),
+    taskPriorityMeta: {},
+    focusSessions: [],
+    dailyBriefings: [],
+    dismissedRecommendations: {},
+    conversations: [
+      {
+        id: defaultConvId,
+        title: 'Executive Briefing & Operations',
+        agentId: 'executive',
+        providerId: 'gemini',
+        modelId: 'gemini-4-hydrogen',
+        attachedContext: [],
+        excludedContextIds: [],
+        messages: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+    ],
+    activeConversationId: defaultConvId,
+    memories: [],
+    usageRecords: [],
+    captureItems: [],
+    notes: [],
+    knowledgeNodes: [],
+    knowledgeEdges: [],
+    calendarEvents: [],
+    scheduleProposals: [],
+    ventureProfiles: {},
+    crmContacts: [],
+    crmStages: [...DEFAULT_CRM_STAGES],
+    crmActivities: [],
+    crmCommunications: [],
+    financialAccounts: [
+      {
+        id: 'acc-mpesa',
+        name: 'Primary M-Pesa / Cash',
+        type: 'mobile_money',
+        currency: 'KES',
+        balance: 0,
+        institution: 'M-Pesa',
+        notes: 'Default mobile money & cash ledger',
+      },
+    ],
+    transactions: [],
+    budgets: [],
+    financialGoals: [],
+    recurringTransactions: [],
+    opportunities: [],
+    learningResources: [],
+    flashcards: [],
+    quizzes: [],
+    exercises: DEFAULT_EXERCISES,
+    workoutPrograms: [],
+    workouts: [],
+    bodyMeasurements: [],
+    nutritionEntries: [],
+    sleepLogs: [],
+    goals: [],
+    skills: [],
+    periodicReviews: [],
+    automationWorkflows: [],
+    automationExecutions: [],
+    auditLogs: [],
+    notifications: [],
+    recentSearches: [],
+    syncQueue: [],
+    syncConflicts: [],
+  };
+}
+
+function readLocalV2(uid: string | null): HeimdalV2Data {
+  const base = createInitialHeimdalV2Data();
+  try {
+    const raw = localStorage.getItem(`${STORAGE_PREFIX}${uid ?? 'local'}`);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Partial<HeimdalV2Data>;
+    return {
+      ...base,
+      ...parsed,
+      preferences: {
+        ...base.preferences,
+        ...(parsed.preferences ?? {}),
+        priorityWeights: {
+          ...base.preferences.priorityWeights,
+          ...(parsed.preferences?.priorityWeights ?? {}),
+        },
+        ideaEvaluationWeights: {
+          ...base.preferences.ideaEvaluationWeights,
+          ...(parsed.preferences?.ideaEvaluationWeights ?? {}),
+        },
+      },
+      crmStages:
+        Array.isArray(parsed.crmStages) && parsed.crmStages.length > 0
+          ? parsed.crmStages
+          : base.crmStages,
+      conversations:
+        Array.isArray(parsed.conversations) && parsed.conversations.length > 0
+          ? parsed.conversations
+          : base.conversations,
+      exercises:
+        Array.isArray(parsed.exercises) && parsed.exercises.length > 0
+          ? parsed.exercises
+          : base.exercises,
+    };
+  } catch {
+    return base;
+  }
+}
+
+interface HeimdalV2ContextValue {
+  data: HeimdalV2Data;
+  quickCaptureOpen: boolean;
+  setQuickCaptureOpen: (open: boolean) => void;
+  updatePreferences: (patch: Partial<UserPreferences>) => void;
+  setTheme: (theme: ThemeMode) => void;
+  setAIPermissionLevel: (level: AIPermissionLevel) => void;
+  recordAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'createdAt'>) => void;
+  pushNotification: (notif: Omit<AppNotification, 'id' | 'read' | 'createdAt'>) => void;
+  markAllNotificationsRead: () => void;
+  dismissNotification: (id: string) => void;
+  recordRecentSearch: (query: string) => void;
+  clearRecentSearches: () => void;
+  // Priority & Focus & Briefings
+  setTaskPriorityMeta: (taskId: string, patch: Partial<TaskPriorityMeta>) => void;
+  addFocusSession: (session: Omit<FocusSessionRecord, 'id'>) => FocusSessionRecord;
+  saveBriefing: (briefing: Omit<DailyBriefing, 'id'>) => DailyBriefing;
+  setRecommendationState: (id: string, status: 'dismissed' | 'deferred' | 'converted') => void;
+  // AI Conversations, Memory & Usage
+  createConversation: (agentId?: AgentId, title?: string) => AIConversation;
+  setActiveConversation: (id: string) => void;
+  renameConversation: (id: string, title: string) => void;
+  deleteConversation: (id: string) => void;
+  updateConversationMeta: (id: string, patch: Partial<AIConversation>) => void;
+  appendMessageToConversation: (convId: string, msg: Omit<AIChatMessage, 'id' | 'createdAt'> & { id?: string }) => string;
+  updateMessageInConversation: (convId: string, msgId: string, patch: Partial<AIChatMessage>) => void;
+  addMemoryItem: (item: Omit<AIMemoryItem, 'id' | 'createdAt' | 'updatedAt'>) => AIMemoryItem;
+  updateMemoryItem: (id: string, patch: Partial<AIMemoryItem>) => void;
+  deleteMemoryItem: (id: string) => void;
+  logAIUsage: (rec: Omit<AIUsageRecord, 'id' | 'createdAt'>) => void;
+  // Universal Capture, Notes & Knowledge Graph
+  addCaptureItem: (input: {
+    inputType: CaptureInputType;
+    title?: string;
+    rawContent: string;
+    extractedText?: string;
+    sourceUrl?: string;
+    fileName?: string;
+    mimeType?: string;
+    sizeBytes?: number;
+  }) => CaptureItem;
+  updateCaptureItem: (id: string, patch: Partial<CaptureItem>) => void;
+  deleteCaptureItem: (id: string) => void;
+  addNote: (note: Omit<NoteRecord, 'id' | 'createdAt' | 'updatedAt'>) => NoteRecord;
+  updateNote: (id: string, patch: Partial<NoteRecord>) => void;
+  deleteNote: (id: string) => void;
+  addKnowledgeNode: (node: Omit<KnowledgeNode, 'id'>) => KnowledgeNode;
+  addKnowledgeEdge: (sourceId: string, targetId: string, relationship: string) => KnowledgeEdge;
+  deleteKnowledgeEdge: (id: string) => void;
+  // Calendar & AI Schedule
+  addCalendarEvent: (ev: Omit<CalendarEventItem, 'id'>) => { event: CalendarEventItem; conflicts: CalendarEventItem[] };
+  updateCalendarEvent: (id: string, patch: Partial<CalendarEventItem>) => void;
+  deleteCalendarEvent: (id: string) => void;
+  addScheduleProposal: (proposal: Omit<AIScheduleProposal, 'id' | 'createdAt'>) => AIScheduleProposal;
+  approveScheduleProposal: (id: string) => void;
+  dismissScheduleProposal: (id: string) => void;
+  // Ventures Extended
+  upsertVentureProfile: (ventureId: string, patch: Partial<VentureExtendedProfile>) => void;
+  // CRM
+  addCRMContact: (contact: Omit<CRMContact, 'id' | 'createdAt' | 'updatedAt'>) => CRMContact;
+  updateCRMContact: (id: string, patch: Partial<CRMContact>) => void;
+  deleteCRMContact: (id: string) => void;
+  logCRMActivity: (activity: Omit<CRMActivity, 'id' | 'createdAt'>) => void;
+  addCRMCommunication: (comm: Omit<CRMCommunication, 'id' | 'createdAt'>) => void;
+  updateCRMStages: (stages: string[]) => void;
+  // Finance
+  addFinancialAccount: (acc: Omit<FinancialAccount, 'id'>) => FinancialAccount;
+  deleteFinancialAccount: (id: string) => void;
+  addTransaction: (tx: Omit<FinanceTransaction, 'id' | 'createdAt' | 'amountKes'>) => FinanceTransaction;
+  updateTransaction: (id: string, patch: Partial<FinanceTransaction>) => void;
+  deleteTransaction: (id: string) => void;
+  upsertBudget: (budget: Omit<FinanceBudget, 'id'>) => void;
+  addFinancialGoal: (goal: Omit<FinanceGoal, 'id'>) => void;
+  updateFinancialGoal: (id: string, patch: Partial<FinanceGoal>) => void;
+  addRecurringTransaction: (rec: Omit<RecurringTransaction, 'id'>) => void;
+  deleteRecurringTransaction: (id: string) => void;
+  // Opportunities
+  addOpportunity: (opp: Omit<OpportunityRecord, 'id' | 'createdAt' | 'updatedAt'>) => OpportunityRecord;
+  updateOpportunity: (id: string, patch: Partial<OpportunityRecord>) => void;
+  deleteOpportunity: (id: string) => void;
+  // Learning
+  addLearningResource: (res: Omit<LearningResourceRecord, 'id' | 'createdAt'>) => LearningResourceRecord;
+  addFlashcards: (cards: Omit<FlashcardItem, 'id' | 'easeFactor' | 'intervalDays' | 'repetitions' | 'nextReviewAt'>[]) => void;
+  reviewFlashcard: (id: string, quality: 0 | 1 | 2 | 3 | 4 | 5) => void;
+  deleteFlashcard: (id: string) => void;
+  addQuiz: (quiz: Omit<QuizRecord, 'id' | 'createdAt'>) => QuizRecord;
+  recordQuizAttempt: (quizId: string, scorePct: number, weakTopics: string[]) => void;
+  // Wellness
+  addExercise: (ex: Omit<ExerciseDefinition, 'id'>) => void;
+  addWorkoutProgram: (prog: Omit<WorkoutProgram, 'id'>) => void;
+  addWorkoutSession: (session: Omit<WorkoutSessionRecord, 'id'>) => WorkoutSessionRecord;
+  addBodyMeasurement: (m: Omit<BodyMeasurement, 'id'>) => void;
+  addNutritionEntry: (n: Omit<NutritionEntry, 'id'>) => void;
+  deleteNutritionEntry: (id: string) => void;
+  addSleepLog: (s: Omit<SleepRecoveryLog, 'id'>) => void;
+  // Growth
+  addGoal: (g: Omit<GoalRecord, 'id' | 'createdAt'>) => GoalRecord;
+  updateGoal: (id: string, patch: Partial<GoalRecord>) => void;
+  deleteGoal: (id: string) => void;
+  addSkill: (s: Omit<SkillRecord, 'id'>) => void;
+  updateSkill: (id: string, patch: Partial<SkillRecord>) => void;
+  addPeriodicReview: (r: Omit<PeriodicReviewRecord, 'id' | 'createdAt'>) => void;
+  // Automations & Sync
+  addAutomationWorkflow: (wf: Omit<AutomationWorkflow, 'id' | 'runCount'>) => AutomationWorkflow;
+  updateAutomationWorkflow: (id: string, patch: Partial<AutomationWorkflow>) => void;
+  deleteAutomationWorkflow: (id: string) => void;
+  triggerAutomationEvent: (eventName: AutomationWorkflow['triggerEvent'], detail?: string) => Promise<number>;
+  resolveSyncConflict: (id: string, choice: 'local' | 'remote') => void;
+  clearCompletedSyncOps: () => void;
+  exportAllV2Json: () => string;
+}
+
+const HeimdalV2Context = createContext<HeimdalV2ContextValue | null>(null);
+
+export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  const [data, setData] = useState<HeimdalV2Data>(() => readLocalV2(uid));
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+
+  // Reload when authenticated user changes
+  useEffect(() => {
+    setData(readLocalV2(uid));
+  }, [uid]);
+
+  // Apply theme class to document root + persist locally
+  useEffect(() => {
+    const theme = data.preferences.theme;
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', theme === 'dark' ? '#050914' : '#F4F7FB');
+      }
+    }
+    try {
+      localStorage.setItem(`${STORAGE_PREFIX}${uid ?? 'local'}`, JSON.stringify(data));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [data, uid]);
+
+  // Sync user preferences to Supabase normalized table if configured & signed in
+  useEffect(() => {
+    const sb = supabase;
+    if (!uid || !sb) return;
+    const timer = window.setTimeout(() => {
+      void sb
+        .from('user_preferences')
+        .upsert(
+          {
+            user_id: uid,
+            theme: data.preferences.theme,
+            timezone: data.preferences.timezone,
+            primary_currency: data.preferences.primaryCurrency,
+            working_hours_start: data.preferences.workingHoursStart,
+            working_hours_end: data.preferences.workingHoursEnd,
+            ai_permission_level: data.preferences.aiPermissionLevel,
+            default_agent_id: data.preferences.defaultAgentId,
+            sidebar_collapsed: data.preferences.sidebarCollapsed,
+            priority_weights: data.preferences.priorityWeights,
+            idea_evaluation_weights: data.preferences.ideaEvaluationWeights,
+          },
+          { onConflict: 'user_id' }
+        )
+        .then(undefined, () => {});
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [data.preferences, uid]);
+
+  const queueSyncOp = useCallback(
+    (entityType: string, entityId: string, action: SyncOperationRecord['action']) => {
+      const isOnline = typeof navigator === 'undefined' || navigator.onLine;
+      const op: SyncOperationRecord = {
+        operationId: createId('sync'),
+        entityType,
+        entityId,
+        action,
+        timestamp: new Date().toISOString(),
+        attempts: isOnline ? 1 : 0,
+        status: isOnline ? 'synced' : 'pending',
+      };
+      setData((prev) => ({
+        ...prev,
+        syncQueue: [op, ...prev.syncQueue].slice(0, 200),
+      }));
+    },
+    []
+  );
+
+  // Flush pending discrete sync ops when coming online
+  useEffect(() => {
+    const onOnline = () => {
+      setData((prev) => ({
+        ...prev,
+        syncQueue: prev.syncQueue.map((op) =>
+          op.status === 'pending'
+            ? { ...op, status: 'synced', attempts: op.attempts + 1 }
+            : op
+        ),
+      }));
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
+
+  const recordAuditLog = useCallback((entry: Omit<AuditLogEntry, 'id' | 'createdAt'>) => {
+    const log: AuditLogEntry = {
+      ...entry,
+      id: createId('audit'),
+      createdAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      auditLogs: [log, ...prev.auditLogs].slice(0, 500),
+    }));
+  }, []);
+
+  const pushNotification = useCallback(
+    (notif: Omit<AppNotification, 'id' | 'read' | 'createdAt'>) => {
+      const entry: AppNotification = {
+        ...notif,
+        id: createId('notif'),
+        read: false,
+        createdAt: new Date().toISOString(),
+      };
+      setData((prev) => ({
+        ...prev,
+        notifications: [entry, ...prev.notifications].slice(0, 100),
+      }));
+    },
+    []
+  );
+
+  const markAllNotificationsRead = useCallback(() => {
+    setData((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
+    }));
+  }, []);
+
+  const dismissNotification = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      notifications: prev.notifications.filter((n) => n.id !== id),
+    }));
+  }, []);
+
+  const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
+    setData((prev) => ({
+      ...prev,
+      preferences: { ...prev.preferences, ...patch },
+    }));
+  }, []);
+
+  const setTheme = useCallback((theme: ThemeMode) => {
+    setData((prev) => ({
+      ...prev,
+      preferences: { ...prev.preferences, theme },
+    }));
+  }, []);
+
+  const setAIPermissionLevel = useCallback(
+    (level: AIPermissionLevel) => {
+      setData((prev) => ({
+        ...prev,
+        preferences: { ...prev.preferences, aiPermissionLevel: level },
+      }));
+      recordAuditLog({
+        actor: 'user',
+        action: 'ai_permission_changed',
+        resourceType: 'preferences',
+        permissionLevel: level,
+        status: 'success',
+        detail: `Changed AI permission ceiling to Level ${level}`,
+      });
+    },
+    [recordAuditLog]
+  );
+
+  const recordRecentSearch = useCallback((query: string) => {
+    const clean = query.trim();
+    if (!clean) return;
+    setData((prev) => ({
+      ...prev,
+      recentSearches: [clean, ...prev.recentSearches.filter((q) => q !== clean)].slice(0, 12),
+    }));
+  }, []);
+
+  const clearRecentSearches = useCallback(() => {
+    setData((prev) => ({ ...prev, recentSearches: [] }));
+  }, []);
+
+  const setTaskPriorityMeta = useCallback(
+    (taskId: string, patch: Partial<TaskPriorityMeta>) => {
+      setData((prev) => {
+        const current = prev.taskPriorityMeta[taskId] ?? {
+          taskId,
+          urgency: 3,
+          importance: 3,
+          strategicRelevance: 3,
+          estimatedMinutes: 30,
+          dependencyIds: [],
+        };
+        return {
+          ...prev,
+          taskPriorityMeta: {
+            ...prev.taskPriorityMeta,
+            [taskId]: { ...current, ...patch, taskId },
+          },
+        };
+      });
+      queueSyncOp('task_priority', taskId, 'update');
+    },
+    [queueSyncOp]
+  );
+
+  const addFocusSession = useCallback(
+    (session: Omit<FocusSessionRecord, 'id'>): FocusSessionRecord => {
+      const entry: FocusSessionRecord = { ...session, id: createId('focus') };
+      setData((prev) => ({
+        ...prev,
+        focusSessions: [entry, ...prev.focusSessions].slice(0, 250),
+      }));
+      queueSyncOp('focus_session', entry.id, 'create');
+      return entry;
+    },
+    [queueSyncOp]
+  );
+
+  const saveBriefing = useCallback(
+    (briefing: Omit<DailyBriefing, 'id'>): DailyBriefing => {
+      const dateKey =
+        briefing.dateKey || formatTimezoneDateKey(briefing.timezone || data.preferences.timezone);
+      const entry: DailyBriefing = {
+        ...briefing,
+        dateKey,
+        id: createId('briefing'),
+      };
+      setData((prev) => {
+        // Idempotent by (dateKey, period)
+        const existingIdx = prev.dailyBriefings.findIndex(
+          (b) => b.dateKey === dateKey && b.period === entry.period
+        );
+        if (existingIdx >= 0) {
+          const updated = [...prev.dailyBriefings];
+          updated[existingIdx] = { ...entry, id: prev.dailyBriefings[existingIdx].id };
+          return { ...prev, dailyBriefings: updated };
+        }
+        return {
+          ...prev,
+          dailyBriefings: [entry, ...prev.dailyBriefings].slice(0, 90),
+        };
+      });
+      return entry;
+    },
+    [data.preferences.timezone]
+  );
+
+  const setRecommendationState = useCallback(
+    (id: string, status: 'dismissed' | 'deferred' | 'converted') => {
+      setData((prev) => ({
+        ...prev,
+        dismissedRecommendations: {
+          ...prev.dismissedRecommendations,
+          [id]: {
+            id,
+            status,
+            untilIso:
+              status === 'deferred'
+                ? new Date(Date.now() + 24 * 3_600_000).toISOString()
+                : undefined,
+          },
+        },
+      }));
+    },
+    []
+  );
+
+  // Conversations
+  const createConversation = useCallback(
+    (agentId: AgentId = 'executive', title = 'New Intelligence Thread'): AIConversation => {
+      const now = new Date().toISOString();
+      const conv: AIConversation = {
+        id: createId('conv'),
+        title,
+        agentId,
+        providerId: 'gemini',
+        modelId: 'gemini-4-hydrogen',
+        attachedContext: [],
+        excludedContextIds: [],
+        messages: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setData((prev) => ({
+        ...prev,
+        conversations: [conv, ...prev.conversations],
+        activeConversationId: conv.id,
+      }));
+      return conv;
+    },
+    []
+  );
+
+  const setActiveConversation = useCallback((id: string) => {
+    setData((prev) => ({ ...prev, activeConversationId: id }));
+  }, []);
+
+  const renameConversation = useCallback((id: string, title: string) => {
+    const clean = title.trim();
+    if (!clean) return;
+    setData((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) =>
+        c.id === id ? { ...c, title: clean, updatedAt: new Date().toISOString() } : c
+      ),
+    }));
+  }, []);
+
+  const deleteConversation = useCallback((id: string) => {
+    setData((prev) => {
+      const remaining = prev.conversations.filter((c) => c.id !== id);
+      const nextList =
+        remaining.length > 0
+          ? remaining
+          : [createInitialHeimdalV2Data().conversations[0]];
+      const nextActive =
+        prev.activeConversationId === id ? nextList[0].id : prev.activeConversationId;
+      return {
+        ...prev,
+        conversations: nextList,
+        activeConversationId: nextActive,
+      };
+    });
+  }, []);
+
+  const updateConversationMeta = useCallback((id: string, patch: Partial<AIConversation>) => {
+    setData((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) =>
+        c.id === id ? { ...c, ...patch, updatedAt: new Date().toISOString() } : c
+      ),
+    }));
+  }, []);
+
+  const appendMessageToConversation = useCallback(
+    (
+      convId: string,
+      msg: Omit<AIChatMessage, 'id' | 'createdAt'> & { id?: string }
+    ): string => {
+      const msgId = msg.id || createId('msg');
+      const full: AIChatMessage = {
+        ...msg,
+        id: msgId,
+        createdAt: new Date().toISOString(),
+      };
+      setData((prev) => ({
+        ...prev,
+        conversations: prev.conversations.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                messages: [...c.messages, full],
+                updatedAt: new Date().toISOString(),
+              }
+            : c
+        ),
+      }));
+      return msgId;
+    },
+    []
+  );
+
+  const updateMessageInConversation = useCallback(
+    (convId: string, msgId: string, patch: Partial<AIChatMessage>) => {
+      setData((prev) => ({
+        ...prev,
+        conversations: prev.conversations.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                messages: c.messages.map((m) => (m.id === msgId ? { ...m, ...patch } : m)),
+              }
+            : c
+        ),
+      }));
+    },
+    []
+  );
+
+  const addMemoryItem = useCallback(
+    (item: Omit<AIMemoryItem, 'id' | 'createdAt' | 'updatedAt'>): AIMemoryItem => {
+      const now = new Date().toISOString();
+      const entry: AIMemoryItem = {
+        ...item,
+        id: createId('mem'),
+        createdAt: now,
+        updatedAt: now,
+      };
+      setData((prev) => ({
+        ...prev,
+        memories: [entry, ...prev.memories],
+      }));
+      recordAuditLog({
+        actor: 'user',
+        action: 'ai_memory_created',
+        resourceType: 'ai_memory',
+        resourceId: entry.id,
+        status: 'success',
+        detail: `Saved memory "${entry.title}" (${entry.category})`,
+      });
+      return entry;
+    },
+    [recordAuditLog]
+  );
+
+  const updateMemoryItem = useCallback((id: string, patch: Partial<AIMemoryItem>) => {
+    setData((prev) => ({
+      ...prev,
+      memories: prev.memories.map((m) =>
+        m.id === id ? { ...m, ...patch, updatedAt: new Date().toISOString() } : m
+      ),
+    }));
+  }, []);
+
+  const deleteMemoryItem = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      memories: prev.memories.filter((m) => m.id !== id),
+    }));
+  }, []);
+
+  const logAIUsage = useCallback((rec: Omit<AIUsageRecord, 'id' | 'createdAt'>) => {
+    const entry: AIUsageRecord = {
+      ...rec,
+      id: createId('usage'),
+      createdAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      usageRecords: [entry, ...prev.usageRecords].slice(0, 500),
+    }));
+  }, []);
+
+  // Capture, Notes, Knowledge Graph
+  const addCaptureItem = useCallback(
+    (input: {
+      inputType: CaptureInputType;
+      title?: string;
+      rawContent: string;
+      extractedText?: string;
+      sourceUrl?: string;
+      fileName?: string;
+      mimeType?: string;
+      sizeBytes?: number;
+    }): CaptureItem => {
+      const now = new Date().toISOString();
+      const textForClassification = input.extractedText || input.rawContent || input.title || '';
+      const cls = classifyCaptureHeuristic(textForClassification, input.inputType);
+      const item: CaptureItem = {
+        id: createId('cap'),
+        inputType: input.inputType,
+        title:
+          input.title?.trim() ||
+          input.fileName ||
+          textForClassification.split('\n')[0]?.slice(0, 72) ||
+          'Captured Item',
+        rawContent: input.rawContent,
+        extractedText: input.extractedText ?? input.rawContent,
+        sourceUrl: input.sourceUrl,
+        fileName: input.fileName,
+        mimeType: input.mimeType,
+        sizeBytes: input.sizeBytes,
+        aiCategory: cls.category,
+        aiConfidence: cls.confidence,
+        needsClarification: cls.needsClarification,
+        clarificationQuestion: cls.clarificationQuestion,
+        suggestedTags: cls.tags,
+        suggestedAction: cls.suggestedAction,
+        status: 'suggested',
+        createdAt: now,
+        updatedAt: now,
+      };
+      setData((prev) => ({
+        ...prev,
+        captureItems: [item, ...prev.captureItems],
+      }));
+      queueSyncOp('capture_item', item.id, 'create');
+      return item;
+    },
+    [queueSyncOp]
+  );
+
+  const updateCaptureItem = useCallback((id: string, patch: Partial<CaptureItem>) => {
+    setData((prev) => ({
+      ...prev,
+      captureItems: prev.captureItems.map((c) =>
+        c.id === id ? { ...c, ...patch, updatedAt: new Date().toISOString() } : c
+      ),
+    }));
+  }, []);
+
+  const deleteCaptureItem = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      captureItems: prev.captureItems.filter((c) => c.id !== id),
+    }));
+  }, []);
+
+  const addNote = useCallback(
+    (note: Omit<NoteRecord, 'id' | 'createdAt' | 'updatedAt'>): NoteRecord => {
+      const now = new Date().toISOString();
+      const entry: NoteRecord = { ...note, id: createId('note'), createdAt: now, updatedAt: now };
+      setData((prev) => ({
+        ...prev,
+        notes: [entry, ...prev.notes],
+        knowledgeNodes: [
+          ...prev.knowledgeNodes,
+          {
+            id: `kn-${entry.id}`,
+            entityType: 'note',
+            label: entry.title,
+            summary: entry.content.slice(0, 120),
+            moduleRoute: 'knowledge',
+            refId: entry.id,
+          },
+        ],
+      }));
+      queueSyncOp('note', entry.id, 'create');
+      return entry;
+    },
+    [queueSyncOp]
+  );
+
+  const updateNote = useCallback((id: string, patch: Partial<NoteRecord>) => {
+    setData((prev) => ({
+      ...prev,
+      notes: prev.notes.map((n) =>
+        n.id === id ? { ...n, ...patch, updatedAt: new Date().toISOString() } : n
+      ),
+    }));
+  }, []);
+
+  const deleteNote = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      notes: prev.notes.filter((n) => n.id !== id),
+    }));
+  }, []);
+
+  const addKnowledgeNode = useCallback((node: Omit<KnowledgeNode, 'id'>): KnowledgeNode => {
+    const entry: KnowledgeNode = { ...node, id: createId('kn') };
+    setData((prev) => ({
+      ...prev,
+      knowledgeNodes: [...prev.knowledgeNodes, entry],
+    }));
+    return entry;
+  }, []);
+
+  const addKnowledgeEdge = useCallback(
+    (sourceId: string, targetId: string, relationship: string): KnowledgeEdge => {
+      const edge: KnowledgeEdge = {
+        id: createId('ke'),
+        sourceId,
+        targetId,
+        relationship: relationship.trim() || 'related_to',
+      };
+      setData((prev) => ({
+        ...prev,
+        knowledgeEdges: [...prev.knowledgeEdges, edge],
+      }));
+      return edge;
+    },
+    []
+  );
+
+  const deleteKnowledgeEdge = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      knowledgeEdges: prev.knowledgeEdges.filter((e) => e.id !== id),
+    }));
+  }, []);
+
+  // Calendar
+  const addCalendarEvent = useCallback(
+    (ev: Omit<CalendarEventItem, 'id'>) => {
+      const event: CalendarEventItem = { ...ev, id: createId('cal') };
+      let conflicts: CalendarEventItem[] = [];
+      setData((prev) => {
+        conflicts = detectCalendarConflicts(ev.startIso, ev.endIso, prev.calendarEvents);
+        return {
+          ...prev,
+          calendarEvents: [...prev.calendarEvents, event].sort(
+            (a, b) => new Date(a.startIso).getTime() - new Date(b.startIso).getTime()
+          ),
+        };
+      });
+      queueSyncOp('calendar_event', event.id, 'create');
+      return { event, conflicts };
+    },
+    [queueSyncOp]
+  );
+
+  const updateCalendarEvent = useCallback((id: string, patch: Partial<CalendarEventItem>) => {
+    setData((prev) => ({
+      ...prev,
+      calendarEvents: prev.calendarEvents.map((ev) => (ev.id === id ? { ...ev, ...patch } : ev)),
+    }));
+  }, []);
+
+  const deleteCalendarEvent = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      calendarEvents: prev.calendarEvents.filter((ev) => ev.id !== id),
+    }));
+  }, []);
+
+  const addScheduleProposal = useCallback(
+    (proposal: Omit<AIScheduleProposal, 'id' | 'createdAt'>): AIScheduleProposal => {
+      const entry: AIScheduleProposal = {
+        ...proposal,
+        id: createId('schedprop'),
+        createdAt: new Date().toISOString(),
+      };
+      setData((prev) => ({
+        ...prev,
+        scheduleProposals: [entry, ...prev.scheduleProposals].slice(0, 20),
+      }));
+      return entry;
+    },
+    []
+  );
+
+  const approveScheduleProposal = useCallback((id: string) => {
+    setData((prev) => {
+      const prop = prev.scheduleProposals.find((p) => p.id === id);
+      if (!prop || prop.status !== 'pending') return prev;
+      const newEvents = prop.blocks.map((b) => ({
+        ...b,
+        id: createId('cal'),
+        source: 'heimdal' as const,
+      }));
+      return {
+        ...prev,
+        calendarEvents: [...prev.calendarEvents, ...newEvents].sort(
+          (a, b) => new Date(a.startIso).getTime() - new Date(b.startIso).getTime()
+        ),
+        scheduleProposals: prev.scheduleProposals.map((p) =>
+          p.id === id ? { ...p, status: 'approved' } : p
+        ),
+      };
+    });
+  }, []);
+
+  const dismissScheduleProposal = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      scheduleProposals: prev.scheduleProposals.map((p) =>
+        p.id === id ? { ...p, status: 'dismissed' } : p
+      ),
+    }));
+  }, []);
+
+  // Venture Profiles
+  const upsertVentureProfile = useCallback(
+    (ventureId: string, patch: Partial<VentureExtendedProfile>) => {
+      setData((prev) => {
+        const current: VentureExtendedProfile = prev.ventureProfiles[ventureId] ?? {
+          ventureId,
+          industry: '',
+          stage: 'Active',
+          website: '',
+          location: 'Nairobi, Kenya',
+          currency: prev.preferences.primaryCurrency,
+          targetMarket: '',
+          productsServices: '',
+          status: 'active',
+          financialPeriods: [],
+          teamMembers: [],
+          risks: [],
+          goals: [],
+          meetings: [],
+          strategicNotes: '',
+        };
+        return {
+          ...prev,
+          ventureProfiles: {
+            ...prev.ventureProfiles,
+            [ventureId]: { ...current, ...patch, ventureId },
+          },
+        };
+      });
+      queueSyncOp('venture_profile', ventureId, 'update');
+    },
+    [queueSyncOp]
+  );
+
+  // CRM
+  const addCRMContact = useCallback(
+    (contact: Omit<CRMContact, 'id' | 'createdAt' | 'updatedAt'>): CRMContact => {
+      const now = new Date().toISOString();
+      const entry: CRMContact = {
+        ...contact,
+        id: createId('crm'),
+        createdAt: now,
+        updatedAt: now,
+      };
+      setData((prev) => ({
+        ...prev,
+        crmContacts: [entry, ...prev.crmContacts],
+        crmActivities: [
+          {
+            id: createId('act'),
+            contactId: entry.id,
+            type: 'stage_change',
+            summary: `Added contact in stage "${entry.stage}"`,
+            createdAt: now,
+          },
+          ...prev.crmActivities,
+        ],
+      }));
+      queueSyncOp('crm_contact', entry.id, 'create');
+      return entry;
+    },
+    [queueSyncOp]
+  );
+
+  const updateCRMContact = useCallback((id: string, patch: Partial<CRMContact>) => {
+    const now = new Date().toISOString();
+    setData((prev) => {
+      const existing = prev.crmContacts.find((c) => c.id === id);
+      const nextActivities =
+        existing && patch.stage && patch.stage !== existing.stage
+          ? [
+              {
+                id: createId('act'),
+                contactId: id,
+                type: 'stage_change' as const,
+                summary: `Moved pipeline stage from "${existing.stage}" → "${patch.stage}"`,
+                createdAt: now,
+              },
+              ...prev.crmActivities,
+            ]
+          : prev.crmActivities;
+      return {
+        ...prev,
+        crmContacts: prev.crmContacts.map((c) =>
+          c.id === id ? { ...c, ...patch, updatedAt: now } : c
+        ),
+        crmActivities: nextActivities,
+      };
+    });
+  }, []);
+
+  const deleteCRMContact = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      crmContacts: prev.crmContacts.filter((c) => c.id !== id),
+    }));
+  }, []);
+
+  const logCRMActivity = useCallback((activity: Omit<CRMActivity, 'id' | 'createdAt'>) => {
+    const now = new Date().toISOString();
+    const entry: CRMActivity = { ...activity, id: createId('act'), createdAt: now };
+    setData((prev) => ({
+      ...prev,
+      crmActivities: [entry, ...prev.crmActivities],
+      crmContacts: prev.crmContacts.map((c) =>
+        c.id === activity.contactId ? { ...c, lastContactedAt: now } : c
+      ),
+    }));
+  }, []);
+
+  const addCRMCommunication = useCallback((comm: Omit<CRMCommunication, 'id' | 'createdAt'>) => {
+    const now = new Date().toISOString();
+    const entry: CRMCommunication = { ...comm, id: createId('comm'), createdAt: now };
+    setData((prev) => ({
+      ...prev,
+      crmCommunications: [entry, ...prev.crmCommunications],
+    }));
+  }, []);
+
+  const updateCRMStages = useCallback((stages: string[]) => {
+    const clean = stages.map((s) => s.trim()).filter(Boolean);
+    if (clean.length === 0) return;
+    setData((prev) => ({ ...prev, crmStages: clean }));
+  }, []);
+
+  // Finance
+  const addFinancialAccount = useCallback(
+    (acc: Omit<FinancialAccount, 'id'>): FinancialAccount => {
+      const entry: FinancialAccount = { ...acc, id: createId('facc') };
+      setData((prev) => ({
+        ...prev,
+        financialAccounts: [...prev.financialAccounts, entry],
+      }));
+      return entry;
+    },
+    []
+  );
+
+  const deleteFinancialAccount = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      financialAccounts: prev.financialAccounts.filter((a) => a.id !== id),
+    }));
+  }, []);
+
+  const addTransaction = useCallback(
+    (tx: Omit<FinanceTransaction, 'id' | 'createdAt' | 'amountKes'>): FinanceTransaction => {
+      const amountKes = convertToKes(tx.amount, tx.currency);
+      const entry: FinanceTransaction = {
+        ...tx,
+        amountKes,
+        id: createId('tx'),
+        createdAt: new Date().toISOString(),
+      };
+      setData((prev) => {
+        const nextAccounts = prev.financialAccounts.map((acc) => {
+          if (acc.id === tx.accountId) {
+            const delta =
+              tx.type === 'income' || tx.type === 'refund'
+                ? tx.amount
+                : -tx.amount;
+            return { ...acc, balance: Math.round((acc.balance + delta) * 100) / 100 };
+          }
+          if (tx.type === 'transfer' && tx.targetAccountId && acc.id === tx.targetAccountId) {
+            return { ...acc, balance: Math.round((acc.balance + tx.amount) * 100) / 100 };
+          }
+          return acc;
+        });
+        return {
+          ...prev,
+          financialAccounts: nextAccounts,
+          transactions: [entry, ...prev.transactions],
+        };
+      });
+      queueSyncOp('transaction', entry.id, 'create');
+      return entry;
+    },
+    [queueSyncOp]
+  );
+
+  const updateTransaction = useCallback((id: string, patch: Partial<FinanceTransaction>) => {
+    setData((prev) => ({
+      ...prev,
+      transactions: prev.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+    }));
+  }, []);
+
+  const deleteTransaction = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      transactions: prev.transactions.filter((t) => t.id !== id),
+    }));
+  }, []);
+
+  const upsertBudget = useCallback((budget: Omit<FinanceBudget, 'id'>) => {
+    setData((prev) => {
+      const idx = prev.budgets.findIndex(
+        (b) => b.category === budget.category && b.monthKey === budget.monthKey
+      );
+      if (idx >= 0) {
+        const next = [...prev.budgets];
+        next[idx] = { ...next[idx], ...budget };
+        return { ...prev, budgets: next };
+      }
+      return { ...prev, budgets: [...prev.budgets, { ...budget, id: createId('bdg') }] };
+    });
+  }, []);
+
+  const addFinancialGoal = useCallback((goal: Omit<FinanceGoal, 'id'>) => {
+    setData((prev) => ({
+      ...prev,
+      financialGoals: [...prev.financialGoals, { ...goal, id: createId('fgoal') }],
+    }));
+  }, []);
+
+  const updateFinancialGoal = useCallback((id: string, patch: Partial<FinanceGoal>) => {
+    setData((prev) => ({
+      ...prev,
+      financialGoals: prev.financialGoals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
+    }));
+  }, []);
+
+  const addRecurringTransaction = useCallback((rec: Omit<RecurringTransaction, 'id'>) => {
+    setData((prev) => ({
+      ...prev,
+      recurringTransactions: [...prev.recurringTransactions, { ...rec, id: createId('rtx') }],
+    }));
+  }, []);
+
+  const deleteRecurringTransaction = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      recurringTransactions: prev.recurringTransactions.filter((r) => r.id !== id),
+    }));
+  }, []);
+
+  // Opportunities
+  const addOpportunity = useCallback(
+    (opp: Omit<OpportunityRecord, 'id' | 'createdAt' | 'updatedAt'>): OpportunityRecord => {
+      const now = new Date().toISOString();
+      const entry: OpportunityRecord = {
+        ...opp,
+        id: createId('opp'),
+        createdAt: now,
+        updatedAt: now,
+      };
+      setData((prev) => ({ ...prev, opportunities: [entry, ...prev.opportunities] }));
+      queueSyncOp('opportunity', entry.id, 'create');
+      return entry;
+    },
+    [queueSyncOp]
+  );
+
+  const updateOpportunity = useCallback((id: string, patch: Partial<OpportunityRecord>) => {
+    setData((prev) => ({
+      ...prev,
+      opportunities: prev.opportunities.map((o) =>
+        o.id === id ? { ...o, ...patch, updatedAt: new Date().toISOString() } : o
+      ),
+    }));
+  }, []);
+
+  const deleteOpportunity = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      opportunities: prev.opportunities.filter((o) => o.id !== id),
+    }));
+  }, []);
+
+  // Learning
+  const addLearningResource = useCallback(
+    (res: Omit<LearningResourceRecord, 'id' | 'createdAt'>): LearningResourceRecord => {
+      const entry: LearningResourceRecord = {
+        ...res,
+        id: createId('lres'),
+        createdAt: new Date().toISOString(),
+      };
+      setData((prev) => ({ ...prev, learningResources: [entry, ...prev.learningResources] }));
+      return entry;
+    },
+    []
+  );
+
+  const addFlashcards = useCallback(
+    (
+      cards: Omit<
+        FlashcardItem,
+        'id' | 'easeFactor' | 'intervalDays' | 'repetitions' | 'nextReviewAt'
+      >[]
+    ) => {
+      const nowIso = new Date().toISOString();
+      const entries: FlashcardItem[] = cards.map((c) => ({
+        ...c,
+        id: createId('fc'),
+        easeFactor: 2.5,
+        intervalDays: 0,
+        repetitions: 0,
+        nextReviewAt: nowIso,
+      }));
+      setData((prev) => ({ ...prev, flashcards: [...entries, ...prev.flashcards] }));
+    },
+    []
+  );
+
+  const reviewFlashcard = useCallback((id: string, quality: 0 | 1 | 2 | 3 | 4 | 5) => {
+    setData((prev) => ({
+      ...prev,
+      flashcards: prev.flashcards.map((card) => {
+        if (card.id !== id) return card;
+        const sm2 = computeSm2NextReview(card, quality);
+        return { ...card, ...sm2 };
+      }),
+    }));
+  }, []);
+
+  const deleteFlashcard = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      flashcards: prev.flashcards.filter((c) => c.id !== id),
+    }));
+  }, []);
+
+  const addQuiz = useCallback((quiz: Omit<QuizRecord, 'id' | 'createdAt'>): QuizRecord => {
+    const entry: QuizRecord = {
+      ...quiz,
+      id: createId('quiz'),
+      createdAt: new Date().toISOString(),
+    };
+    setData((prev) => ({ ...prev, quizzes: [entry, ...prev.quizzes] }));
+    return entry;
+  }, []);
+
+  const recordQuizAttempt = useCallback(
+    (quizId: string, scorePct: number, weakTopics: string[]) => {
+      setData((prev) => ({
+        ...prev,
+        quizzes: prev.quizzes.map((q) =>
+          q.id === quizId ? { ...q, lastScorePct: scorePct, weakTopics } : q
+        ),
+      }));
+    },
+    []
+  );
+
+  // Wellness
+  const addExercise = useCallback((ex: Omit<ExerciseDefinition, 'id'>) => {
+    setData((prev) => ({
+      ...prev,
+      exercises: [...prev.exercises, { ...ex, id: createId('ex'), isCustom: true }],
+    }));
+  }, []);
+
+  const addWorkoutProgram = useCallback((prog: Omit<WorkoutProgram, 'id'>) => {
+    setData((prev) => ({
+      ...prev,
+      workoutPrograms: [...prev.workoutPrograms, { ...prog, id: createId('wprog') }],
+    }));
+  }, []);
+
+  const addWorkoutSession = useCallback(
+    (session: Omit<WorkoutSessionRecord, 'id'>): WorkoutSessionRecord => {
+      const entry: WorkoutSessionRecord = { ...session, id: createId('wo') };
+      setData((prev) => ({ ...prev, workouts: [entry, ...prev.workouts] }));
+      queueSyncOp('workout', entry.id, 'create');
+      return entry;
+    },
+    [queueSyncOp]
+  );
+
+  const addBodyMeasurement = useCallback((m: Omit<BodyMeasurement, 'id'>) => {
+    setData((prev) => ({
+      ...prev,
+      bodyMeasurements: [{ ...m, id: createId('body') }, ...prev.bodyMeasurements],
+    }));
+  }, []);
+
+  const addNutritionEntry = useCallback((n: Omit<NutritionEntry, 'id'>) => {
+    setData((prev) => ({
+      ...prev,
+      nutritionEntries: [{ ...n, id: createId('nutr') }, ...prev.nutritionEntries],
+    }));
+  }, []);
+
+  const deleteNutritionEntry = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      nutritionEntries: prev.nutritionEntries.filter((n) => n.id !== id),
+    }));
+  }, []);
+
+  const addSleepLog = useCallback((s: Omit<SleepRecoveryLog, 'id'>) => {
+    setData((prev) => ({
+      ...prev,
+      sleepLogs: [{ ...s, id: createId('sleep') }, ...prev.sleepLogs],
+    }));
+  }, []);
+
+  // Growth
+  const addGoal = useCallback((g: Omit<GoalRecord, 'id' | 'createdAt'>): GoalRecord => {
+    const entry: GoalRecord = { ...g, id: createId('goal'), createdAt: new Date().toISOString() };
+    setData((prev) => ({ ...prev, goals: [entry, ...prev.goals] }));
+    return entry;
+  }, []);
+
+  const updateGoal = useCallback((id: string, patch: Partial<GoalRecord>) => {
+    setData((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
+    }));
+  }, []);
+
+  const deleteGoal = useCallback((id: string) => {
+    setData((prev) => ({ ...prev, goals: prev.goals.filter((g) => g.id !== id) }));
+  }, []);
+
+  const addSkill = useCallback((s: Omit<SkillRecord, 'id'>) => {
+    setData((prev) => ({ ...prev, skills: [{ ...s, id: createId('skill') }, ...prev.skills] }));
+  }, []);
+
+  const updateSkill = useCallback((id: string, patch: Partial<SkillRecord>) => {
+    setData((prev) => ({
+      ...prev,
+      skills: prev.skills.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    }));
+  }, []);
+
+  const addPeriodicReview = useCallback((r: Omit<PeriodicReviewRecord, 'id' | 'createdAt'>) => {
+    setData((prev) => ({
+      ...prev,
+      periodicReviews: [
+        { ...r, id: createId('rev'), createdAt: new Date().toISOString() },
+        ...prev.periodicReviews,
+      ],
+    }));
+  }, []);
+
+  // Automations & Sync
+  const addAutomationWorkflow = useCallback(
+    (wf: Omit<AutomationWorkflow, 'id' | 'runCount'>): AutomationWorkflow => {
+      const entry: AutomationWorkflow = { ...wf, id: createId('wf'), runCount: 0 };
+      setData((prev) => ({
+        ...prev,
+        automationWorkflows: [entry, ...prev.automationWorkflows],
+      }));
+      return entry;
+    },
+    []
+  );
+
+  const updateAutomationWorkflow = useCallback(
+    (id: string, patch: Partial<AutomationWorkflow>) => {
+      setData((prev) => ({
+        ...prev,
+        automationWorkflows: prev.automationWorkflows.map((w) =>
+          w.id === id ? { ...w, ...patch } : w
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteAutomationWorkflow = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      automationWorkflows: prev.automationWorkflows.filter((w) => w.id !== id),
+    }));
+  }, []);
+
+  const triggerAutomationEvent = useCallback(
+    async (
+      eventName: AutomationWorkflow['triggerEvent'],
+      detail = ''
+    ): Promise<number> => {
+      const matching = data.automationWorkflows.filter(
+        (w) => w.enabled && w.triggerEvent === eventName
+      );
+      if (matching.length === 0) return 0;
+
+      const now = new Date();
+      let executed = 0;
+
+      for (const wf of matching) {
+        // Duplicate / recursion safeguard (prevent re-trigger within 5s with identical detail)
+        const idempotencyKey = `${wf.id}:${eventName}:${detail.slice(0, 60)}`;
+        const recentDup = data.automationExecutions.find(
+          (ex) =>
+            ex.idempotencyKey === idempotencyKey &&
+            now.getTime() - new Date(ex.executedAt).getTime() < 5000
+        );
+        if (recentDup) {
+          const skipLog: AutomationExecutionRecord = {
+            id: createId('aexec'),
+            workflowId: wf.id,
+            workflowName: wf.name,
+            triggerEvent: eventName,
+            idempotencyKey,
+            status: 'skipped_duplicate',
+            detail: 'Skipped duplicate trigger inside 5s recursion guard.',
+            executedAt: now.toISOString(),
+          };
+          setData((prev) => ({
+            ...prev,
+            automationExecutions: [skipLog, ...prev.automationExecutions].slice(0, 200),
+          }));
+          continue;
+        }
+
+        let status: AutomationExecutionRecord['status'] = 'succeeded';
+        let execDetail = detail || `Executed ${wf.actionType}`;
+
+        if (wf.actionType === 'trigger_n8n') {
+          try {
+            const resp = await fetch('/api/integrations/n8n/trigger', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                workflowId: wf.id,
+                webhookUrl: wf.n8nWebhookUrl,
+                event: eventName,
+                payload: { detail, timestamp: now.toISOString() },
+              }),
+            });
+            const body = (await resp.json().catch(() => ({}))) as { error?: string; ok?: boolean; statusText?: string };
+            if (!resp.ok || !body.ok) {
+              status = 'failed';
+              execDetail = body.error || `HTTP ${resp.status}`;
+            } else {
+              execDetail = body.statusText || 'Dispatched to n8n webhook';
+            }
+          } catch (err) {
+            status = 'failed';
+            execDetail = err instanceof Error ? err.message : 'Network error calling n8n proxy';
+          }
+        } else if (wf.actionType === 'create_notification') {
+          pushNotification({
+            title: `Automation: ${wf.name}`,
+            message: wf.actionConfig.message || detail || `Triggered by ${eventName}`,
+            category: 'automation',
+            severity: 'info',
+            route: 'automations',
+          });
+        }
+
+        const rec: AutomationExecutionRecord = {
+          id: createId('aexec'),
+          workflowId: wf.id,
+          workflowName: wf.name,
+          triggerEvent: eventName,
+          idempotencyKey,
+          status,
+          detail: execDetail,
+          executedAt: now.toISOString(),
+        };
+        setData((prev) => ({
+          ...prev,
+          automationExecutions: [rec, ...prev.automationExecutions].slice(0, 200),
+          automationWorkflows: prev.automationWorkflows.map((w) =>
+            w.id === wf.id
+              ? { ...w, runCount: w.runCount + 1, lastRunAt: now.toISOString() }
+              : w
+          ),
+        }));
+        executed += 1;
+      }
+
+      return executed;
+    },
+    [data.automationWorkflows, data.automationExecutions, pushNotification]
+  );
+
+  const resolveSyncConflict = useCallback((id: string, choice: 'local' | 'remote') => {
+    setData((prev) => ({
+      ...prev,
+      syncConflicts: prev.syncConflicts.map((c) =>
+        c.id === id ? { ...c, resolved: choice } : c
+      ),
+    }));
+  }, []);
+
+  const clearCompletedSyncOps = useCallback(() => {
+    setData((prev) => ({
+      ...prev,
+      syncQueue: prev.syncQueue.filter((op) => op.status !== 'synced'),
+    }));
+  }, []);
+
+  const exportAllV2Json = useCallback(() => JSON.stringify(data, null, 2), [data]);
+
+  const value = useMemo<HeimdalV2ContextValue>(
+    () => ({
+      data,
+      quickCaptureOpen,
+      setQuickCaptureOpen,
+      updatePreferences,
+      setTheme,
+      setAIPermissionLevel,
+      recordAuditLog,
+      pushNotification,
+      markAllNotificationsRead,
+      dismissNotification,
+      recordRecentSearch,
+      clearRecentSearches,
+      setTaskPriorityMeta,
+      addFocusSession,
+      saveBriefing,
+      setRecommendationState,
+      createConversation,
+      setActiveConversation,
+      renameConversation,
+      deleteConversation,
+      updateConversationMeta,
+      appendMessageToConversation,
+      updateMessageInConversation,
+      addMemoryItem,
+      updateMemoryItem,
+      deleteMemoryItem,
+      logAIUsage,
+      addCaptureItem,
+      updateCaptureItem,
+      deleteCaptureItem,
+      addNote,
+      updateNote,
+      deleteNote,
+      addKnowledgeNode,
+      addKnowledgeEdge,
+      deleteKnowledgeEdge,
+      addCalendarEvent,
+      updateCalendarEvent,
+      deleteCalendarEvent,
+      addScheduleProposal,
+      approveScheduleProposal,
+      dismissScheduleProposal,
+      upsertVentureProfile,
+      addCRMContact,
+      updateCRMContact,
+      deleteCRMContact,
+      logCRMActivity,
+      addCRMCommunication,
+      updateCRMStages,
+      addFinancialAccount,
+      deleteFinancialAccount,
+      addTransaction,
+      updateTransaction,
+      deleteTransaction,
+      upsertBudget,
+      addFinancialGoal,
+      updateFinancialGoal,
+      addRecurringTransaction,
+      deleteRecurringTransaction,
+      addOpportunity,
+      updateOpportunity,
+      deleteOpportunity,
+      addLearningResource,
+      addFlashcards,
+      reviewFlashcard,
+      deleteFlashcard,
+      addQuiz,
+      recordQuizAttempt,
+      addExercise,
+      addWorkoutProgram,
+      addWorkoutSession,
+      addBodyMeasurement,
+      addNutritionEntry,
+      deleteNutritionEntry,
+      addSleepLog,
+      addGoal,
+      updateGoal,
+      deleteGoal,
+      addSkill,
+      updateSkill,
+      addPeriodicReview,
+      addAutomationWorkflow,
+      updateAutomationWorkflow,
+      deleteAutomationWorkflow,
+      triggerAutomationEvent,
+      resolveSyncConflict,
+      clearCompletedSyncOps,
+      exportAllV2Json,
+    }),
+    [
+      data,
+      quickCaptureOpen,
+      updatePreferences,
+      setTheme,
+      setAIPermissionLevel,
+      recordAuditLog,
+      pushNotification,
+      markAllNotificationsRead,
+      dismissNotification,
+      recordRecentSearch,
+      clearRecentSearches,
+      setTaskPriorityMeta,
+      addFocusSession,
+      saveBriefing,
+      setRecommendationState,
+      createConversation,
+      setActiveConversation,
+      renameConversation,
+      deleteConversation,
+      updateConversationMeta,
+      appendMessageToConversation,
+      updateMessageInConversation,
+      addMemoryItem,
+      updateMemoryItem,
+      deleteMemoryItem,
+      logAIUsage,
+      addCaptureItem,
+      updateCaptureItem,
+      deleteCaptureItem,
+      addNote,
+      updateNote,
+      deleteNote,
+      addKnowledgeNode,
+      addKnowledgeEdge,
+      deleteKnowledgeEdge,
+      addCalendarEvent,
+      updateCalendarEvent,
+      deleteCalendarEvent,
+      addScheduleProposal,
+      approveScheduleProposal,
+      dismissScheduleProposal,
+      upsertVentureProfile,
+      addCRMContact,
+      updateCRMContact,
+      deleteCRMContact,
+      logCRMActivity,
+      addCRMCommunication,
+      updateCRMStages,
+      addFinancialAccount,
+      deleteFinancialAccount,
+      addTransaction,
+      updateTransaction,
+      deleteTransaction,
+      upsertBudget,
+      addFinancialGoal,
+      updateFinancialGoal,
+      addRecurringTransaction,
+      deleteRecurringTransaction,
+      addOpportunity,
+      updateOpportunity,
+      deleteOpportunity,
+      addLearningResource,
+      addFlashcards,
+      reviewFlashcard,
+      deleteFlashcard,
+      addQuiz,
+      recordQuizAttempt,
+      addExercise,
+      addWorkoutProgram,
+      addWorkoutSession,
+      addBodyMeasurement,
+      addNutritionEntry,
+      deleteNutritionEntry,
+      addSleepLog,
+      addGoal,
+      updateGoal,
+      deleteGoal,
+      addSkill,
+      updateSkill,
+      addPeriodicReview,
+      addAutomationWorkflow,
+      updateAutomationWorkflow,
+      deleteAutomationWorkflow,
+      triggerAutomationEvent,
+      resolveSyncConflict,
+      clearCompletedSyncOps,
+      exportAllV2Json,
+    ]
+  );
+
+  return <HeimdalV2Context.Provider value={value}>{children}</HeimdalV2Context.Provider>;
+};
+
+export function useHeimdalV2() {
+  const ctx = useContext(HeimdalV2Context);
+  if (!ctx) {
+    throw new Error('useHeimdalV2 must be used within a HeimdalV2Provider');
+  }
+  return ctx;
+}

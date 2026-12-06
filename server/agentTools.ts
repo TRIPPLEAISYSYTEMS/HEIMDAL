@@ -302,10 +302,289 @@ export const AGENT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
         route: {
           type: Type.STRING,
           description:
-            'command-center | school | ventures | clients | wellness | waitlist | history | calendar-tasks | agent',
+            'command-center | intelligence | productivity | ventures | clients | finance | learning | wellness | knowledge | automations | analytics | settings',
         },
       },
       required: ['route'],
+    },
+  },
+  {
+    name: 'create_task',
+    description: 'Create a new priority task with optional urgency/importance/duration.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+        tag: { type: Type.STRING },
+        duration: { type: Type.STRING },
+        urgency: { type: Type.NUMBER },
+        importance: { type: Type.NUMBER },
+        dueDateIso: { type: Type.STRING },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'update_task',
+    description: 'Update urgency, importance, or due date metadata on an existing priority task.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+        urgency: { type: Type.NUMBER },
+        importance: { type: Type.NUMBER },
+        dueDateIso: { type: Type.STRING },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'complete_task',
+    description: 'Mark an existing priority task as completed.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'create_project',
+    description: 'Create a new venture or client project.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        kind: { type: Type.STRING, description: 'venture | client' },
+        title: { type: Type.STRING },
+        client: { type: Type.STRING },
+        description: { type: Type.STRING },
+        deadline: { type: Type.STRING },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'update_project',
+    description: 'Update progress or status on an existing client or venture project.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+        progress: { type: Type.NUMBER },
+        stage: { type: Type.STRING },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'search_projects',
+    description: 'Search ventures and client projects by keyword.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'create_client',
+    description: 'Add a new CRM contact / client record.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING },
+        company: { type: Type.STRING },
+        email: { type: Type.STRING },
+        phone: { type: Type.STRING },
+        stage: { type: Type.STRING },
+        estimatedValueKes: { type: Type.NUMBER },
+        notes: { type: Type.STRING },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'update_client',
+    description: 'Update notes, phone, email, or estimated value for a CRM client.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        nameOrCompany: { type: Type.STRING },
+        notes: { type: Type.STRING },
+        estimatedValueKes: { type: Type.NUMBER },
+        nextFollowUpAt: { type: Type.STRING },
+      },
+      required: ['nameOrCompany'],
+    },
+  },
+  {
+    name: 'create_lead',
+    description: 'Create a new prospective lead in the CRM pipeline.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING },
+        company: { type: Type.STRING },
+        source: { type: Type.STRING },
+        estimatedValueKes: { type: Type.NUMBER },
+        notes: { type: Type.STRING },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'update_lead_stage',
+    description: 'Move a CRM contact or lead to a different pipeline stage.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        nameOrCompany: { type: Type.STRING },
+        stage: { type: Type.STRING },
+      },
+      required: ['nameOrCompany', 'stage'],
+    },
+  },
+  {
+    name: 'schedule_event',
+    description: 'Schedule a calendar event with conflict checking.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+        startIso: { type: Type.STRING },
+        endIso: { type: Type.STRING },
+        module: { type: Type.STRING },
+        notes: { type: Type.STRING },
+      },
+      required: ['title', 'startIso'],
+    },
+  },
+  {
+    name: 'search_calendar',
+    description: 'Search scheduled calendar events and deadlines.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING },
+      },
+    },
+  },
+  {
+    name: 'create_note',
+    description: 'Create a structured Markdown note in the Knowledge system.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+        contentMarkdown: { type: Type.STRING },
+        tags: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+      required: ['title', 'contentMarkdown'],
+    },
+  },
+  {
+    name: 'search_knowledge',
+    description: 'Search across notes, captured inbox items, and knowledge graph nodes.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'retrieve_document',
+    description: 'Retrieve full content of a saved note or learning resource by title.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'generate_report',
+    description: 'Summarize cross-module operational metrics into a structured digest.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        domain: { type: Type.STRING, description: 'all | productivity | business | finance | wellness' },
+      },
+    },
+  },
+  {
+    name: 'create_reminder',
+    description: 'Create an operational notification or timed platform alarm reminder.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+        detail: { type: Type.STRING },
+        triggerAtIso: { type: Type.STRING },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'retrieve_financial_summary',
+    description: 'Read personal finance balances, monthly KES income/expenses, and budgets (strictly read-only).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        month: { type: Type.STRING },
+      },
+    },
+  },
+  {
+    name: 'create_opportunity',
+    description: 'Create a scored business or product opportunity inside Opportunity Intelligence.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+        problemStatement: { type: Type.STRING },
+        targetMarket: { type: Type.STRING },
+        revenueModel: { type: Type.STRING },
+        estimatedCapitalKes: { type: Type.NUMBER },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'generate_study_material',
+    description: 'Create study flashcards or practice quiz questions for an academic unit.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        unitCode: { type: Type.STRING },
+        topic: { type: Type.STRING },
+        kind: { type: Type.STRING, description: 'flashcards | quiz' },
+        items: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              front: { type: Type.STRING },
+              back: { type: Type.STRING },
+            },
+          },
+        },
+      },
+      required: ['topic'],
+    },
+  },
+  {
+    name: 'retrieve_workout_history',
+    description: 'Inspect recorded workout sessions, lifts in kg, habits, and sleep logs.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        limit: { type: Type.NUMBER },
+      },
     },
   },
 ];
@@ -365,23 +644,25 @@ export function getAnthropicToolsSchema() {
 export function buildAgentSystemInstruction(
   agentConfig: AgentSettings,
   workspaceContext: unknown,
-  voiceMode = false
+  voiceMode = false,
+  specializationNote = ''
 ): string {
   const nowIso = new Date().toISOString();
-  const snapshotJson = JSON.stringify(workspaceContext ?? {}).slice(0, 28000);
+  const snapshotJson = JSON.stringify(workspaceContext ?? {}).slice(0, 32000);
 
   return [
-    `You are "${agentConfig.agentName || 'Heimdal Operator'}", an autonomous AI operations agent embedded inside the Heimdal Personal Command Center platform.`,
+    `You are "${agentConfig.agentName || 'Heimdal Operator'}", an intelligence and operations agent inside Heimdal V2.`,
     `Current ISO Timestamp: ${nowIso}`,
+    specializationNote ? `SPECIALIZED AGENT ROLE:\n${specializationNote}` : '',
     '',
     'CORE OPERATING PRINCIPLES:',
-    '1. You are an ACTION-TAKING AGENT, not a passive chatbot. Whenever the user gives you meeting notes, voice commands, documents, goals, or asks to add/edit/complete/track anything in Clients, Ventures, School, Focus Tasks, Waitlist, Wellness (in kg, sets, and reps), or Trophies, IMMEDIATELY invoke the appropriate platform tool(s) to persist those edits.',
-    '2. When the user uploads or pastes meeting notes for a new client or project, extract the client name, project title, detailed description, deadline, realistic effort hours, Effort Tier ("Low Effort", "Medium Effort", or "High Effort"), concrete deliverables (each with title, description, dueDate), actionable tasks, any scope-creep warnings, and links — then call create_client_project (setting attachUploadedFiles: true if files were attached) and any extra follow-up tools needed.',
-    '3. Keep weights strictly in kilograms (kg) with sets and reps when modifying Wellness lifts.',
-    '4. Always ground your answers in the live workspace state below. Never fabricate projects, clients, or completions that are not in the workspace snapshot or just created via tools.',
+    '1. Ground every answer in the live workspace snapshot and attached sources below. Never invent facts, financial figures, or completions not present in the context.',
+    '2. When invoking write tools, provide exact parameters. Finance operations are strictly read-only/advisory.',
+    '3. Keep weights in kilograms (kg) with sets and reps, and use KES as the primary currency benchmark when financial context is in KES.',
+    '4. Cite note/document/record titles when synthesizing information.',
     voiceMode
-      ? '5. VOICE MODE ACTIVE: Keep spoken responses concise, natural, and crisp (1-3 short sentences after executing tools) so conversation flows cleanly in real time.'
-      : '5. Summarize the exact items you created or modified clearly after tool execution completes.',
+      ? '5. VOICE MODE ACTIVE: Keep spoken responses concise (1-3 crisp sentences) after tool calls.'
+      : '5. Summarize exact created/updated items or analytical findings cleanly.',
     '',
     agentConfig.customContext?.trim()
       ? `USER WORKSPACE CONTEXT:\n${agentConfig.customContext.trim()}\n`

@@ -1,0 +1,566 @@
+import React, { useState } from 'react';
+import {
+  Check,
+  Download,
+  RefreshCw,
+  RotateCcw,
+  Shield,
+  Sliders,
+  SunMoon,
+  Trash2,
+  UserCheck,
+} from 'lucide-react';
+import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
+import {
+  AI_PERMISSION_LEVELS,
+  AIPermissionLevel,
+  AgentId,
+  CurrencyCode,
+} from '../types/neuralTrack';
+import { ConfirmDialogModal } from '../components/ui/UiPrimitives';
+
+const COMMON_TIMEZONES = [
+  'Africa/Nairobi',
+  'UTC',
+  'Europe/London',
+  'America/New_York',
+  'America/Los_Angeles',
+  'Asia/Dubai',
+  'Asia/Singapore',
+];
+
+const AGENT_OPTIONS: { id: AgentId; label: string }[] = [
+  { id: 'executive', label: 'Executive / General Assistant' },
+  { id: 'business-intelligence', label: 'Business Intelligence Agent' },
+  { id: 'research', label: 'Research & Synthesis Agent' },
+  { id: 'academic', label: 'Academic / Study Agent' },
+  { id: 'finance', label: 'Financial Intelligence Agent (Read-Only)' },
+  { id: 'wellness', label: 'Wellness & Fitness Agent' },
+  { id: 'crm-client', label: 'CRM & Client Ops Agent' },
+];
+
+export const SettingsView: React.FC = () => {
+  const {
+    data,
+    updatePreferences,
+    setTheme,
+    setAIPermissionLevel,
+    resolveSyncConflict,
+    clearCompletedSyncOps,
+    exportAllV2Json,
+  } = useHeimdalV2();
+  const { state, pushToast, resetWorkspace, setSettingsOpen } = useWorkspace();
+  const { user, signOutUser } = useAuth();
+
+  const [activeTab, setActiveTab] = useState<'general' | 'ai' | 'weights' | 'sync' | 'audit'>('general');
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  const prefs = data.preferences;
+  const unresolvedConflicts = data.syncConflicts.filter((c) => !c.resolved);
+  const pendingOps = data.syncQueue.filter((q) => q.status === 'pending');
+
+  const handleExportAll = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      v1Workspace: state,
+      v2Data: JSON.parse(exportAllV2Json()),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `heimdal-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast('Exported full workspace backup JSON.', 'success');
+  };
+
+  return (
+    <main className="flex-1 min-w-0 p-4 lg:p-gutter-xl flex flex-col gap-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-headline text-headline-lg text-on-surface">
+            Settings, Governance &amp; Security
+          </h1>
+          <p className="text-body-sm text-on-surface-variant mt-0.5">
+            Theme preferences, AI permission boundaries, scoring weights, offline sync queue, and full backup export.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="px-3 py-2 rounded-lg glass-btn font-label text-label-sm text-on-surface cursor-pointer"
+          >
+            Provider &amp; Focus Targets Modal
+          </button>
+          <button
+            type="button"
+            onClick={handleExportAll}
+            className="px-3 py-2 rounded-lg glass-btn-cyan font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export JSON Backup</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-outline-variant pb-3">
+        {(
+          [
+            { id: 'general', label: 'Preferences & Theme' },
+            { id: 'ai', label: 'AI Permissions (L1–L4)' },
+            { id: 'weights', label: 'Priority & Idea Weights' },
+            { id: 'sync', label: `Sync & Conflicts (${unresolvedConflicts.length + pendingOps.length})` },
+            { id: 'audit', label: `Audit Log (${data.auditLogs.length})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer ${
+              activeTab === tab.id ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'general' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-4">
+            <div className="flex items-center gap-2">
+              <SunMoon className="w-4 h-4 text-primary" />
+              <h2 className="font-title text-title-sm text-on-surface">Appearance &amp; Localization</h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                className={`py-2.5 px-3 rounded-lg font-label text-label-sm cursor-pointer ${
+                  prefs.theme === 'dark' ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
+                }`}
+              >
+                Dark Theme (Default)
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('light')}
+                className={`py-2.5 px-3 rounded-lg font-label text-label-sm cursor-pointer ${
+                  prefs.theme === 'light' ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
+                }`}
+              >
+                Light Theme
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-on-surface-variant">Timezone</span>
+                <select
+                  value={prefs.timezone}
+                  onChange={(e) => updatePreferences({ timezone: e.target.value })}
+                  className="glass-input rounded-lg px-3 py-2 text-body-sm text-on-surface"
+                >
+                  {!COMMON_TIMEZONES.includes(prefs.timezone) && (
+                    <option value={prefs.timezone}>{prefs.timezone}</option>
+                  )}
+                  {COMMON_TIMEZONES.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {tz}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-on-surface-variant">Primary Display Currency</span>
+                <select
+                  value={prefs.primaryCurrency}
+                  onChange={(e) =>
+                    updatePreferences({ primaryCurrency: e.target.value as CurrencyCode })
+                  }
+                  className="glass-input rounded-lg px-3 py-2 font-mono text-body-sm text-on-surface"
+                >
+                  {(['KES', 'USD', 'EUR', 'GBP', 'UGX', 'TZS'] as CurrencyCode[]).map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-on-surface-variant">Working Hours Start</span>
+                <input
+                  type="time"
+                  value={prefs.workingHoursStart}
+                  onChange={(e) => updatePreferences({ workingHoursStart: e.target.value })}
+                  className="glass-input rounded-lg px-3 py-2 font-mono text-body-sm text-on-surface"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-on-surface-variant">Working Hours End</span>
+                <input
+                  type="time"
+                  value={prefs.workingHoursEnd}
+                  onChange={(e) => updatePreferences({ workingHoursEnd: e.target.value })}
+                  className="glass-input rounded-lg px-3 py-2 font-mono text-body-sm text-on-surface"
+                />
+              </label>
+            </div>
+
+            <label className="flex items-center justify-between gap-2 pt-2 border-t border-outline-variant cursor-pointer">
+              <span className="text-body-sm text-on-surface">
+                Auto-generate Daily Intelligence Briefings
+              </span>
+              <input
+                type="checkbox"
+                checked={prefs.autoBriefingsEnabled}
+                onChange={(e) => updatePreferences({ autoBriefingsEnabled: e.target.checked })}
+                className="w-4 h-4 accent-primary"
+              />
+            </label>
+          </section>
+
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-4">
+            <div className="flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-primary" />
+              <h2 className="font-title text-title-sm text-on-surface">Account, Sessions &amp; Danger Zone</h2>
+            </div>
+
+            <div className="glass-tint-slate rounded-lg p-3 text-body-sm">
+              <p className="text-on-surface font-medium">
+                {user ? `Signed in as ${user.email ?? user.uid}` : 'Local Offline / Guest Session'}
+              </p>
+              <p className="text-xs text-on-surface-variant mt-1">
+                AI keys, provider secrets, and webhook tokens remain strictly server-side in environment variables.
+              </p>
+            </div>
+
+            {user && (
+              <button
+                type="button"
+                onClick={signOutUser}
+                className="px-3 py-2 rounded-lg glass-btn text-on-surface font-label text-label-sm w-fit cursor-pointer"
+              >
+                Revoke Local Session &amp; Sign Out
+              </button>
+            )}
+
+            <div className="mt-auto pt-3 border-t border-outline-variant flex items-center justify-between gap-3">
+              <div>
+                <p className="font-title text-title-sm text-on-surface">Reset V1 Workspace Defaults</p>
+                <p className="text-xs text-on-surface-variant">
+                  Restores initial workspace configuration after confirmation.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(true)}
+                className="px-3 py-2 rounded-lg glass-btn-rose font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Reset</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'ai' && (
+        <section className="glass-panel rounded-xl p-4 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Shield className="w-4 h-4 text-primary" />
+              <h2 className="font-title text-title-sm text-on-surface">
+                AI Execution Permission Level
+              </h2>
+            </div>
+            <label className="flex items-center gap-2 text-body-sm">
+              <span className="text-on-surface-variant">Default Agent:</span>
+              <select
+                value={prefs.defaultAgentId}
+                onChange={(e) => updatePreferences({ defaultAgentId: e.target.value as AgentId })}
+                className="glass-input rounded-lg px-2.5 py-1.5 text-body-sm text-on-surface"
+              >
+                {AGENT_OPTIONS.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {([1, 2, 3, 4] as AIPermissionLevel[]).map((level) => {
+              const info = AI_PERMISSION_LEVELS[level];
+              const active = prefs.aiPermissionLevel === level;
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  onClick={() => {
+                    setAIPermissionLevel(level);
+                    pushToast(`AI Permission set to ${info.label}`, 'primary');
+                  }}
+                  className={`p-3.5 rounded-xl text-left flex flex-col gap-1 cursor-pointer transition-colors ${
+                    active ? 'glass-tint-cyan border border-primary/50' : 'glass-panel hover:border-outline'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-title text-title-sm text-on-surface">{info.label}</span>
+                    {active && <Check className="w-4 h-4 text-primary" />}
+                  </div>
+                  <p className="text-body-sm text-on-surface-variant">{info.description}</p>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-on-surface-variant">
+            Consequential operations (financial advice outputs, deleting records, external webhooks/emails) always require explicit user confirmation regardless of permission tier.
+          </p>
+        </section>
+      )}
+
+      {activeTab === 'weights' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-primary" />
+              <h2 className="font-title text-title-sm text-on-surface">Task Priority Matrix Weights</h2>
+            </div>
+            {(
+              Object.entries(prefs.priorityWeights) as [
+                keyof typeof prefs.priorityWeights,
+                number,
+              ][]
+            ).map(([key, val]) => (
+              <label key={key} className="flex items-center justify-between gap-3 text-body-sm">
+                <span className="capitalize text-on-surface">{key.replace(/([A-Z])/g, ' $1')}</span>
+                <div className="flex items-center gap-2 w-48">
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.5}
+                    step={0.05}
+                    value={val}
+                    onChange={(e) =>
+                      updatePreferences({
+                        priorityWeights: {
+                          ...prefs.priorityWeights,
+                          [key]: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="flex-1 accent-primary"
+                  />
+                  <span className="font-mono text-xs w-10 text-right tabular-nums">
+                    {val.toFixed(2)}
+                  </span>
+                </div>
+              </label>
+            ))}
+          </section>
+
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-success" />
+              <h2 className="font-title text-title-sm text-on-surface">
+                Opportunity 9-Factor Weights
+              </h2>
+            </div>
+            {(
+              Object.entries(prefs.ideaEvaluationWeights) as [
+                keyof typeof prefs.ideaEvaluationWeights,
+                number,
+              ][]
+            ).map(([key, val]) => (
+              <label key={key} className="flex items-center justify-between gap-3 text-body-sm">
+                <span className="capitalize text-on-surface">{key.replace(/([A-Z])/g, ' $1')}</span>
+                <div className="flex items-center gap-2 w-48">
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.4}
+                    step={0.02}
+                    value={val}
+                    onChange={(e) =>
+                      updatePreferences({
+                        ideaEvaluationWeights: {
+                          ...prefs.ideaEvaluationWeights,
+                          [key]: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="flex-1 accent-success"
+                  />
+                  <span className="font-mono text-xs w-10 text-right tabular-nums">
+                    {val.toFixed(2)}
+                  </span>
+                </div>
+              </label>
+            ))}
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'sync' && (
+        <div className="flex flex-col gap-4">
+          {unresolvedConflicts.length > 0 && (
+            <section className="glass-tint-amber rounded-xl p-4 flex flex-col gap-3">
+              <h2 className="font-title text-title-sm text-on-surface">
+                Sync Conflicts Requiring Comparison ({unresolvedConflicts.length})
+              </h2>
+              {unresolvedConflicts.map((c) => (
+                <div key={c.id} className="glass-panel rounded-lg p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span>
+                      {c.entityType} · {c.entityId}
+                    </span>
+                    <span>{new Date(c.localUpdatedAt).toLocaleString()}</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div className="p-2 rounded bg-surface-container">
+                      <strong className="block mb-1">Local Snapshot</strong>
+                      <pre className="overflow-x-auto whitespace-pre-wrap">{c.localSummary}</pre>
+                    </div>
+                    <div className="p-2 rounded bg-surface-container">
+                      <strong className="block mb-1">Remote Snapshot</strong>
+                      <pre className="overflow-x-auto whitespace-pre-wrap">{c.remoteSummary}</pre>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 justify-end">
+                    <button
+                      type="button"
+                      onClick={() => resolveSyncConflict(c.id, 'local')}
+                      className="px-3 py-1 rounded glass-btn-cyan text-xs cursor-pointer"
+                    >
+                      Keep Local
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => resolveSyncConflict(c.id, 'remote')}
+                      className="px-3 py-1 rounded glass-btn text-xs cursor-pointer"
+                    >
+                      Accept Remote
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-title text-title-sm text-on-surface flex items-center gap-2">
+                <RefreshCw className="w-4 h-4 text-primary" />
+                <span>Offline Operation Queue ({data.syncQueue.length})</span>
+              </h2>
+              <button
+                type="button"
+                onClick={clearCompletedSyncOps}
+                className="px-2.5 py-1 rounded-lg glass-btn text-xs text-on-surface-variant inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear Synced</span>
+              </button>
+            </div>
+            {data.syncQueue.length === 0 ? (
+              <p className="text-body-sm text-on-surface-variant">
+                No queued mutations recorded in this session.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-outline-variant text-on-surface-variant">
+                      <th className="py-2 pr-3">Entity</th>
+                      <th className="py-2 pr-3">Action</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2">Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.syncQueue.slice(0, 25).map((op) => (
+                      <tr key={op.operationId} className="border-b border-outline-variant/50">
+                        <td className="py-1.5 pr-3 font-mono">{op.entityType}</td>
+                        <td className="py-1.5 pr-3">{op.action}</td>
+                        <td className="py-1.5 pr-3 font-mono">{op.status}</td>
+                        <td className="py-1.5 font-mono text-on-surface-variant">
+                          {new Date(op.timestamp).toLocaleTimeString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'audit' && (
+        <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
+          <h2 className="font-title text-title-sm text-on-surface">
+            Tool Execution &amp; Permission Audit Log
+          </h2>
+          {data.auditLogs.length === 0 ? (
+            <p className="text-body-sm text-on-surface-variant">No audit events recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-outline-variant text-on-surface-variant">
+                    <th className="py-2 pr-3">Time</th>
+                    <th className="py-2 pr-3">Actor</th>
+                    <th className="py-2 pr-3">Action</th>
+                    <th className="py-2 pr-3">Target</th>
+                    <th className="py-2 pr-3">Tier</th>
+                    <th className="py-2">Outcome</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.auditLogs.slice(0, 40).map((log) => (
+                    <tr key={log.id} className="border-b border-outline-variant/50">
+                      <td className="py-1.5 pr-3 font-mono whitespace-nowrap">
+                        {new Date(log.createdAt).toLocaleTimeString()}
+                      </td>
+                      <td className="py-1.5 pr-3">{log.actor}</td>
+                      <td className="py-1.5 pr-3 font-mono">{log.action}</td>
+                      <td className="py-1.5 pr-3 truncate max-w-[200px]">{log.detail}</td>
+                      <td className="py-1.5 pr-3 font-mono">L{log.permissionLevel ?? '-'}</td>
+                      <td className="py-1.5 font-mono">{log.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      <ConfirmDialogModal
+        open={confirmResetOpen}
+        title="Restore Default Workspace?"
+        description="This resets the V1 workspace targets and sample units. Your V2 finance, CRM, notes, and learning records remain preserved unless cleared separately."
+        confirmLabel="Confirm Reset"
+        danger
+        onCancel={() => setConfirmResetOpen(false)}
+        onConfirm={() => {
+          resetWorkspace();
+          setConfirmResetOpen(false);
+          pushToast('Workspace defaults restored.', 'primary');
+        }}
+      />
+    </main>
+  );
+};

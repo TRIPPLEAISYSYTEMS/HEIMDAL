@@ -10,7 +10,8 @@ export type AgentProviderId =
   | 'openrouter'
   | 'together'
   | 'xai'
-  | 'fireworks';
+  | 'fireworks'
+  | 'custom';
 
 export type AgentVoiceName = 'Zephyr' | 'Puck' | 'Charon' | 'Kore' | 'Fenrir';
 
@@ -267,6 +268,21 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
         label: 'Qwen 2.5 72B (FW)',
         tierHint: 'Structured',
       },
+    ],
+  },
+  {
+    id: 'custom',
+    name: 'Custom / Ollama Endpoint',
+    envVar: 'CUSTOM_AI_BASE_URL',
+    protocol: 'openai-compatible',
+    description: 'User-configured OpenAI-compatible or local Ollama server (CUSTOM_AI_BASE_URL / OLLAMA_BASE_URL).',
+    supportsTools: true,
+    supportsVoiceLive: false,
+    supportsFiles: 'text',
+    models: [
+      { id: 'llama3.1', label: 'Llama 3.1 (Custom / Ollama)', tierHint: 'Local / Custom' },
+      { id: 'qwen2.5:14b', label: 'Qwen 2.5 14B (Ollama)', tierHint: 'Local / Custom' },
+      { id: 'mistral', label: 'Mistral (Ollama)', tierHint: 'Local / Custom' },
     ],
   },
 ];

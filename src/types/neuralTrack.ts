@@ -1,11 +1,21 @@
 import type { AgentSettings } from '../lib/agentProviders';
+export * from './heimdalV2';
 
 export type DomainRoute =
   | 'command-center'
-  | 'school'
+  | 'intelligence'
+  | 'productivity'
   | 'ventures'
   | 'clients'
+  | 'finance'
+  | 'learning'
   | 'wellness'
+  | 'knowledge'
+  | 'automations'
+  | 'analytics'
+  | 'settings'
+  // Legacy V1 route identifiers retained for backward compatibility
+  | 'school'
   | 'waitlist'
   | 'history'
   | 'calendar-tasks'

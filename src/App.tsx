@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlarmClock } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
+import { HeimdalV2Provider } from './context/HeimdalV2Context';
 import { GoogleWorkspaceProvider, useGoogleWorkspace } from './context/GoogleWorkspaceContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConstellationBackground } from './components/ConstellationBackground';
@@ -16,16 +17,24 @@ import { TunnelVisionModal } from './components/TunnelVisionModal';
 import { SettingsModal } from './components/SettingsModal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { WeeklyReviewModal } from './components/WeeklyReviewModal';
+import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { CommandCenterView } from './views/CommandCenterView';
-import { AcademicUnitsView } from './views/AcademicUnitsView';
+import { IntelligenceView } from './views/IntelligenceView';
+import { ProductivityView } from './views/ProductivityView';
 import { VenturesMetricsView } from './views/VenturesMetricsView';
 import { ClientPipelineView } from './views/ClientPipelineView';
+import { FinanceView } from './views/FinanceView';
+import { AcademicUnitsView } from './views/AcademicUnitsView';
 import { PersonalWellnessView } from './views/PersonalWellnessView';
+import { KnowledgeView } from './views/KnowledgeView';
+import { AutomationsView } from './views/AutomationsView';
+import { AnalyticsView } from './views/AnalyticsView';
+import { SettingsView } from './views/SettingsView';
 import { WaitlistIncubatorView } from './views/WaitlistIncubatorView';
 import { HistoryAchievementsView } from './views/HistoryAchievementsView';
-import { GoogleSyncView } from './views/GoogleSyncView';
-import { AgentView } from './views/AgentView';
+import { DomainRoute, V2ModuleRoute } from './types/neuralTrack';
+import { normalizeV2Route } from './lib/heimdalV2Helpers';
 
 const WorkspaceShell: React.FC = () => {
   const { state, toasts, pushToast } = useWorkspace();
@@ -46,19 +55,29 @@ const WorkspaceShell: React.FC = () => {
   } = useAuth();
   const [newRecoveryPassword, setNewRecoveryPassword] = useState('');
 
+  const canonicalRoute: V2ModuleRoute = normalizeV2Route(state.activeRoute);
+
   useEffect(() => {
-    const titles: Record<typeof state.activeRoute, string> = {
+    const titles: Record<DomainRoute, string> = {
       'command-center': 'Heimdal — Command Center',
-      school: 'Heimdal — Academic Units',
-      ventures: 'Heimdal — Ventures & Metrics',
-      clients: 'Heimdal — Client Pipeline & Scope',
-      wellness: 'Heimdal — Personal Wellness',
+      intelligence: 'Heimdal — AI Intelligence',
+      productivity: 'Heimdal — Productivity, Calendar & Tasks',
+      ventures: 'Heimdal — Ventures & Opportunity Intelligence',
+      clients: 'Heimdal — Clients & CRM',
+      finance: 'Heimdal — Finance (KES)',
+      learning: 'Heimdal — Learning & Academic LMS',
+      school: 'Heimdal — Academic Units & Learning',
+      wellness: 'Heimdal — Wellness & Training',
+      knowledge: 'Heimdal — Knowledge Graph & Inbox',
+      automations: 'Heimdal — Automations & Integrations',
+      analytics: 'Heimdal — Growth, Analytics & Vault',
+      settings: 'Heimdal — Preferences & AI Permissions',
       waitlist: 'Heimdal — Idea/Project Waitlist & Incubator',
       history: 'Heimdal — Achievements & Work History',
-      'calendar-tasks': 'Heimdal — Calendar, Tasks & Alarms',
-      agent: 'Heimdal — AI Agent',
+      'calendar-tasks': 'Heimdal — Productivity, Calendar & Alarms',
+      agent: 'Heimdal — AI Intelligence',
     };
-    document.title = titles[state.activeRoute];
+    document.title = titles[state.activeRoute] ?? 'Heimdal — Personal Intelligence OS';
   }, [state.activeRoute]);
 
   const showAuthGate = !authReady || (!user && !guestMode);
@@ -159,18 +178,29 @@ const WorkspaceShell: React.FC = () => {
                   variant="view"
                   title="This domain module hit a display error"
                 >
-                  {state.activeRoute === 'command-center' && <CommandCenterView />}
-                  {state.activeRoute === 'school' && <AcademicUnitsView />}
-                  {state.activeRoute === 'ventures' && <VenturesMetricsView />}
-                  {state.activeRoute === 'clients' && <ClientPipelineView />}
-                  {state.activeRoute === 'wellness' && <PersonalWellnessView />}
-                  {state.activeRoute === 'waitlist' && <WaitlistIncubatorView />}
-                  {state.activeRoute === 'history' && <HistoryAchievementsView />}
-                  {state.activeRoute === 'calendar-tasks' && <GoogleSyncView />}
-                  {state.activeRoute === 'agent' && <AgentView />}
+                  {canonicalRoute === 'command-center' && <CommandCenterView />}
+                  {canonicalRoute === 'intelligence' && <IntelligenceView />}
+                  {canonicalRoute === 'productivity' && <ProductivityView />}
+                  {state.activeRoute === 'waitlist' ? (
+                    <WaitlistIncubatorView />
+                  ) : canonicalRoute === 'ventures' ? (
+                    <VenturesMetricsView />
+                  ) : null}
+                  {canonicalRoute === 'clients' && <ClientPipelineView />}
+                  {canonicalRoute === 'finance' && <FinanceView />}
+                  {canonicalRoute === 'learning' && <AcademicUnitsView />}
+                  {canonicalRoute === 'wellness' && <PersonalWellnessView />}
+                  {canonicalRoute === 'knowledge' && <KnowledgeView />}
+                  {canonicalRoute === 'automations' && <AutomationsView />}
+                  {state.activeRoute === 'history' ? (
+                    <HistoryAchievementsView />
+                  ) : canonicalRoute === 'analytics' ? (
+                    <AnalyticsView />
+                  ) : null}
+                  {canonicalRoute === 'settings' && <SettingsView />}
                 </ErrorBoundary>
 
-                {state.activeRoute === 'command-center' && (
+                {canonicalRoute === 'command-center' && (
                   <ErrorBoundary
                     variant="view"
                     title="Context drawer hit a display error"
@@ -184,6 +214,7 @@ const WorkspaceShell: React.FC = () => {
 
           <MobileNavBar />
           <CommandPaletteModal />
+          <QuickCaptureModal />
           <WeeklyReviewModal />
           <TunnelVisionModal />
           <SettingsModal />
@@ -294,9 +325,11 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <WorkspaceProvider>
-          <GoogleWorkspaceProvider>
-            <WorkspaceShell />
-          </GoogleWorkspaceProvider>
+          <HeimdalV2Provider>
+            <GoogleWorkspaceProvider>
+              <WorkspaceShell />
+            </GoogleWorkspaceProvider>
+          </HeimdalV2Provider>
         </WorkspaceProvider>
       </AuthProvider>
     </ErrorBoundary>

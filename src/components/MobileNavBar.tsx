@@ -1,234 +1,130 @@
 import React, { useState } from 'react';
 import {
-  LayoutDashboard,
-  GraduationCap,
-  Rocket,
-  Briefcase,
-  LayoutGrid,
-  Dumbbell,
-  Lightbulb,
-  Trophy,
-  Lock,
-  Focus,
-  Settings,
-  X,
-  LogIn,
-  LogOut,
-  CalendarClock,
-  CalendarRange,
-  Command,
+  BarChart3,
   Bot,
+  Briefcase,
+  CalendarCheck,
+  Dumbbell,
+  GraduationCap,
+  LayoutDashboard,
+  LayoutGrid,
+  Lock,
+  Network,
+  Plus,
+  Rocket,
+  Settings,
+  Wallet,
+  Workflow,
+  X,
   LucideIcon,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { useAuth } from '../context/AuthContext';
-import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
-import { DomainRoute } from '../types/neuralTrack';
-import { safeHttpsUrl } from '../lib/workspaceSync';
-import { DEFAULT_AGENT_SETTINGS, getProviderDefinition } from '../lib/agentProviders';
+import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { normalizeV2Route } from '../lib/heimdalV2Helpers';
+import { V2ModuleRoute } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const MobileNavBar: React.FC = () => {
-  const {
-    state,
-    setActiveRoute,
-    toggleFocusLock,
-    setTunnelVisionOpen,
-    setSettingsOpen,
-    setCommandPaletteOpen,
-    setWeeklyReviewOpen,
-    pendingScopeCount,
-  } = useWorkspace();
-
-  const { user, signOutUser, exitGuestMode, authLoading } = useAuth();
-  const { alarms, events, needsGoogleAuth } = useGoogleWorkspace();
-  const safeAvatarUrl = safeHttpsUrl(user?.photoURL);
+  const { state, setActiveRoute, toggleFocusLock, setTunnelVisionOpen } = useWorkspace();
+  const { setQuickCaptureOpen, data } = useHeimdalV2();
   const [moreOpen, setMoreOpen] = useState(false);
 
-  const activeAlarmCount = alarms.filter((a) => a.status !== 'dismissed').length;
-
-  const isMoreRouteActive =
-    state.activeRoute === 'wellness' ||
-    state.activeRoute === 'waitlist' ||
-    state.activeRoute === 'history' ||
-    state.activeRoute === 'calendar-tasks' ||
-    state.activeRoute === 'agent';
+  const activeModule = normalizeV2Route(state.activeRoute);
 
   const primaryTabs: {
-    id: DomainRoute;
+    id: V2ModuleRoute | 'capture';
     label: string;
     icon: LucideIcon;
-    alert?: boolean;
   }[] = [
-    { id: 'command-center', label: 'Focus', icon: LayoutDashboard },
-    { id: 'school', label: 'School', icon: GraduationCap },
-    { id: 'ventures', label: 'Ventures', icon: Rocket },
-    { id: 'clients', label: 'Clients', icon: Briefcase, alert: pendingScopeCount > 0 },
+    { id: 'command-center', label: 'Home', icon: LayoutDashboard },
+    { id: 'intelligence', label: 'AI', icon: Bot },
+    { id: 'capture', label: 'Capture', icon: Plus },
+    { id: 'productivity', label: 'Tasks', icon: CalendarCheck },
   ];
 
-  const secondaryDomains: {
-    id: DomainRoute;
+  const allModules: {
+    id: V2ModuleRoute;
     label: string;
-    meta: string;
     icon: LucideIcon;
   }[] = [
-    {
-      id: 'wellness',
-      label: 'Personal Wellness',
-      meta: `${state.habits.length} habits · ${state.gymRunStreakDays}d streak`,
-      icon: Dumbbell,
-    },
-    {
-      id: 'waitlist',
-      label: 'Idea/Project Waitlist',
-      meta: `${state.parkedIdeaCount} parked`,
-      icon: Lightbulb,
-    },
-    {
-      id: 'history',
-      label: 'Work & Trophies',
-      meta: `${state.workHistory.length} wins`,
-      icon: Trophy,
-    },
-    {
-      id: 'calendar-tasks',
-      label: 'Calendar & Tasks',
-      meta:
-        activeAlarmCount > 0
-          ? `${activeAlarmCount} alarm${activeAlarmCount === 1 ? '' : 's'}`
-          : needsGoogleAuth
-          ? 'Google sync'
-          : `${events.length} events`,
-      icon: CalendarClock,
-    },
-    {
-      id: 'agent',
-      label: 'AI Agent',
-      meta: getProviderDefinition((state.settings.agent ?? DEFAULT_AGENT_SETTINGS).provider).name,
-      icon: Bot,
-    },
+    { id: 'ventures', label: 'Ventures & Ideas', icon: Rocket },
+    { id: 'clients', label: 'Clients & CRM', icon: Briefcase },
+    { id: 'finance', label: 'Finance (KES)', icon: Wallet },
+    { id: 'learning', label: 'Learning & School', icon: GraduationCap },
+    { id: 'wellness', label: 'Wellness & Fitness', icon: Dumbbell },
+    { id: 'knowledge', label: 'Knowledge & Graph', icon: Network },
+    { id: 'automations', label: 'Automations', icon: Workflow },
+    { id: 'analytics', label: 'Analytics & Vault', icon: BarChart3 },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
-  const handleSelectRoute = (route: DomainRoute) => {
-    setActiveRoute(route);
+  const isMoreActive = allModules.some((m) => m.id === activeModule);
+
+  const handleSelect = (id: V2ModuleRoute) => {
+    setActiveRoute(id);
     setMoreOpen(false);
   };
 
   return (
     <>
-      {/* Slide-Up Domain & Controls Bottom Sheet */}
       {moreOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-[#020510]/55 backdrop-blur-sm flex flex-col justify-end"
+          className="lg:hidden fixed inset-0 z-50 bg-[#020510]/60 backdrop-blur-sm flex flex-col justify-end"
           role="dialog"
           aria-modal="true"
-          aria-label="More workspace domains and controls"
+          aria-label="Heimdal modules"
           onClick={() => setMoreOpen(false)}
         >
           <div
-            className="glass-modal border-t border-primary/40 rounded-t-2xl p-4 pb-safe flex flex-col gap-3.5 max-h-[82dvh] overflow-y-auto"
+            className="glass-modal border-t border-primary/40 rounded-t-2xl p-4 pb-safe flex flex-col gap-3 max-h-[82dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1 bg-outline/50 rounded-full mx-auto" aria-hidden="true" />
-
             <div className="flex items-center justify-between">
               <span className="font-headline text-headline-md text-on-surface">
-                Workspace Domains
+                Modules &amp; Controls
               </span>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
-                aria-label="Close workspace menu"
-                className="min-w-[44px] min-h-[44px] rounded-lg glass-btn text-on-surface-variant inline-flex items-center justify-center cursor-pointer"
+                aria-label="Close navigation menu"
+                className="w-10 h-10 rounded-lg glass-btn text-on-surface-variant inline-flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Focus Lock Row */}
-            <div className="glass-tint-cyan rounded-lg p-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Lock className="w-4 h-4 text-primary shrink-0" />
-                <div className="min-w-0">
-                  <span className="block font-title text-title-sm text-on-surface truncate">
-                    Focus Lock · {state.focusLockActive ? 'Active' : 'Paused'}
-                  </span>
-                  <span className="block text-body-sm text-on-surface-variant truncate">
-                    {state.settings.lockedProjectTitle}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={state.focusLockActive}
-                aria-label="Toggle Focus Lock"
-                onClick={toggleFocusLock}
-                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                  state.focusLockActive ? 'bg-primary' : 'bg-surface-container-highest'
-                }`}
-              >
-                <span
-                  className={`inline-block h-5 w-5 rounded-full transition-transform ${
-                    state.focusLockActive
-                      ? 'translate-x-6 bg-on-primary'
-                      : 'translate-x-1 bg-on-surface-variant'
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Secondary Domains List */}
-            <div className="flex flex-col gap-2">
-              {secondaryDomains.map((dom) => {
-                const Icon = dom.icon;
-                const active = state.activeRoute === dom.id;
+            <div className="grid grid-cols-2 gap-2">
+              {allModules.map((m) => {
+                const Icon = m.icon;
+                const active = activeModule === m.id;
                 return (
                   <button
-                    key={dom.id}
+                    key={m.id}
                     type="button"
-                    onClick={() => handleSelectRoute(dom.id)}
-                    className={`min-h-[52px] px-3.5 py-2.5 rounded-lg flex items-center justify-between gap-3 text-left cursor-pointer ${
-                      active
-                        ? 'glass-btn-cyan text-on-primary-container'
-                        : 'glass-btn text-on-surface'
+                    onClick={() => handleSelect(m.id)}
+                    className={`min-h-[48px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-left cursor-pointer ${
+                      active ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface'
                     }`}
                   >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-primary' : 'text-on-surface-variant'}`} />
-                      <span className="font-title text-title-sm truncate">{dom.label}</span>
-                    </span>
-                    <span className="font-mono text-mono-sm text-on-surface-variant shrink-0">
-                      {dom.meta}
-                    </span>
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="font-label text-label-sm truncate">{m.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Quick Actions */}
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-outline-variant">
               <button
                 type="button"
                 onClick={() => {
-                  setMoreOpen(false);
-                  setCommandPaletteOpen(true);
+                  toggleFocusLock();
                 }}
-                className="min-h-[46px] px-3 rounded-xl glass-btn-cyan font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
+                className={`min-h-[44px] px-3 rounded-xl font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer ${
+                  state.focusLockActive ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface'
+                }`}
               >
-                <Command className="w-4 h-4" />
-                <span>Quick Capture</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  setWeeklyReviewOpen(true);
-                }}
-                className="min-h-[46px] px-3 rounded-xl glass-btn text-on-surface font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <CalendarRange className="w-4 h-4 text-primary" />
-                <span>Weekly Review</span>
+                <Lock className="w-4 h-4" />
+                <span>Focus: {state.focusLockActive ? 'On' : 'Off'}</span>
               </button>
               <button
                 type="button"
@@ -236,21 +132,9 @@ export const MobileNavBar: React.FC = () => {
                   setMoreOpen(false);
                   setTunnelVisionOpen(true);
                 }}
-                className="min-h-[46px] px-3 rounded-xl glass-btn-primary text-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-3 rounded-xl glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Focus className="w-4 h-4" />
-                <span>Tunnel Vision</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  setSettingsOpen(true);
-                }}
-                className="min-h-[46px] px-3 rounded-xl glass-btn-violet font-label text-label-lg inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Settings className="w-4 h-4" />
-                <span>Settings</span>
+                <span>Focus Timer</span>
               </button>
               <PWAInstallButton
                 variant="mobile-action"
@@ -258,90 +142,43 @@ export const MobileNavBar: React.FC = () => {
               />
             </div>
 
-            {/* Google Account Row */}
-            {user ? (
-              <div className="glass-panel rounded-lg p-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {safeAvatarUrl ? (
-                    <img
-                      src={safeAvatarUrl}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="w-8 h-8 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <span className="w-8 h-8 rounded-full bg-primary-container text-primary font-label text-label-sm inline-flex items-center justify-center shrink-0">
-                      {(user.displayName ?? user.email ?? 'U').slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                  <div className="min-w-0">
-                    <span className="block font-title text-title-sm text-on-surface truncate">
-                      {user.displayName ?? 'Heimdal Account'}
-                    </span>
-                    <span className="block text-body-sm text-on-surface-variant truncate">
-                      {user.email}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={authLoading}
-                  onClick={async () => {
-                    setMoreOpen(false);
-                    await signOutUser();
-                  }}
-                  className="min-h-[40px] px-3 rounded-md glass-btn-amber text-on-surface-variant hover:text-warning font-label text-label-sm inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Sign out</span>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                disabled={authLoading}
-                onClick={() => {
-                  setMoreOpen(false);
-                  exitGuestMode();
-                }}
-                className="min-h-[46px] w-full px-4 rounded-lg glass-btn-primary font-label text-label-lg inline-flex items-center justify-center gap-2.5 cursor-pointer"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>Sign in / Create Account</span>
-              </button>
-            )}
+            <p className="text-[11px] font-mono text-on-surface-variant text-center">
+              Currency: {data.preferences.primaryCurrency} · TZ: {data.preferences.timezone}
+            </p>
           </div>
         </div>
       )}
 
-      {/* Fixed Bottom Navigation Tab Bar (< 1024px) */}
       <nav
-        aria-label="Mobile Domain Navigation"
+        aria-label="Mobile Navigation"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-chrome border-t border-outline-variant pb-safe"
       >
         <div className="grid grid-cols-5 items-center h-14">
           {primaryTabs.map((tab) => {
             const Icon = tab.icon;
-            const active = state.activeRoute === tab.id && !moreOpen;
+            const active = tab.id !== 'capture' && activeModule === tab.id && !moreOpen;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => handleSelectRoute(tab.id)}
-                className={`relative min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                  active ? 'text-primary' : 'text-on-surface-variant hover:text-on-surface'
+                onClick={() => {
+                  if (tab.id === 'capture') {
+                    setMoreOpen(false);
+                    setQuickCaptureOpen(true);
+                  } else {
+                    handleSelect(tab.id);
+                  }
+                }}
+                className={`min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                  tab.id === 'capture'
+                    ? 'text-primary font-semibold'
+                    : active
+                    ? 'text-primary'
+                    : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
-                <div className="relative">
-                  <Icon className="w-5 h-5" />
-                  {tab.alert && (
-                    <span
-                      className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-warning"
-                      aria-label="Scope alert"
-                    />
-                  )}
-                </div>
-                <span className="font-label text-[10px] leading-tight tracking-tight whitespace-nowrap">
+                <Icon className="w-5 h-5" />
+                <span className="font-label text-[10px] leading-tight whitespace-nowrap">
                   {tab.label}
                 </span>
               </button>
@@ -350,18 +187,14 @@ export const MobileNavBar: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setMoreOpen((prev) => !prev)}
+            onClick={() => setMoreOpen((p) => !p)}
             aria-expanded={moreOpen}
             className={`min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-              moreOpen || isMoreRouteActive
-                ? 'text-primary'
-                : 'text-on-surface-variant hover:text-on-surface'
+              moreOpen || isMoreActive ? 'text-primary' : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
             <LayoutGrid className="w-5 h-5" />
-            <span className="font-label text-[10px] leading-tight tracking-tight whitespace-nowrap">
-              More
-            </span>
+            <span className="font-label text-[10px] leading-tight whitespace-nowrap">More</span>
           </button>
         </div>
       </nav>

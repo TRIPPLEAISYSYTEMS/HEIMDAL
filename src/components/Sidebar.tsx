@@ -1,21 +1,25 @@
 import React from 'react';
 import {
   LayoutDashboard,
-  GraduationCap,
+  Bot,
+  CalendarCheck,
   Rocket,
   Briefcase,
+  Wallet,
+  GraduationCap,
   Dumbbell,
-  Lightbulb,
-  Lock,
-  Trophy,
+  Network,
+  Workflow,
+  BarChart3,
   Settings,
-  CalendarClock,
-  Bot,
+  Lock,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
-import { DomainRoute } from '../types/neuralTrack';
-import { DEFAULT_AGENT_SETTINGS } from '../lib/agentProviders';
+import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { normalizeV2Route } from '../lib/heimdalV2Helpers';
+import { AI_PERMISSION_LEVELS, V2ModuleRoute } from '../types/neuralTrack';
 
 export const Sidebar: React.FC = () => {
   const {
@@ -24,274 +28,272 @@ export const Sidebar: React.FC = () => {
     toggleFocusLock,
     lockedProjectProgress,
     pendingScopeCount,
-    setSettingsOpen,
   } = useWorkspace();
-  const { alarms, events, needsGoogleAuth } = useGoogleWorkspace();
-  const activeAlarmCount = alarms.filter((a) => a.status !== 'dismissed').length;
-  const bestHabitStreak = state.habits.reduce((max, h) => Math.max(max, h.streakDays), 0);
+  const { data, updatePreferences } = useHeimdalV2();
 
-  const navItems: {
-    id: DomainRoute;
-    label: string;
-    icon: React.FC<{ className?: string }>;
-    badge?: React.ReactNode;
+  const collapsed = data.preferences.sidebarCollapsed;
+  const activeV2 = normalizeV2Route(state.activeRoute);
+
+  const unprocessedCaptures = data.captureItems.filter((c) => c.status === 'unprocessed').length;
+  const dueFlashcards = data.flashcards.filter(
+    (c) => new Date(c.nextReviewAt).getTime() <= Date.now()
+  ).length;
+  const activeWorkflows = data.automationWorkflows.filter((w) => w.enabled).length;
+
+  const groups: {
+    title: string;
+    items: {
+      id: V2ModuleRoute;
+      label: string;
+      icon: React.FC<{ className?: string }>;
+      badge?: string | number | null;
+    }[];
   }[] = [
     {
-      id: 'command-center',
-      label: 'Command Center',
-      icon: LayoutDashboard,
-      badge:
-        state.activeRoute === 'command-center' ? (
-          <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true" />
-        ) : null,
+      title: 'Core',
+      items: [
+        { id: 'command-center', label: 'Command Center', icon: LayoutDashboard },
+        { id: 'intelligence', label: 'Intelligence', icon: Bot },
+        {
+          id: 'productivity',
+          label: 'Productivity',
+          icon: CalendarCheck,
+          badge:
+            data.scheduleProposals.filter((p) => p.status === 'pending').length || null,
+        },
+      ],
     },
     {
-      id: 'school',
-      label: 'School',
-      icon: GraduationCap,
-      badge:
-        state.academicUnits.length > 0 ? (
-          <span className="font-mono text-mono-sm text-warning tabular-nums">
-            {state.academicUnits.length}
-          </span>
-        ) : null,
+      title: 'Business',
+      items: [
+        {
+          id: 'ventures',
+          label: 'Ventures & Ideas',
+          icon: Rocket,
+          badge: state.ventures.length + data.opportunities.length || null,
+        },
+        {
+          id: 'clients',
+          label: 'Clients & CRM',
+          icon: Briefcase,
+          badge: pendingScopeCount + data.crmContacts.length || null,
+        },
+        {
+          id: 'finance',
+          label: 'Finance',
+          icon: Wallet,
+          badge: data.transactions.length || null,
+        },
+      ],
     },
     {
-      id: 'ventures',
-      label: 'Ventures',
-      icon: Rocket,
-      badge:
-        state.ventures.length > 0 ? (
-          <span className="font-mono text-mono-sm text-success tabular-nums">
-            {state.ventures.length}
-          </span>
-        ) : null,
-    },
-    {
-      id: 'clients',
-      label: 'Clients',
-      icon: Briefcase,
-      badge:
-        pendingScopeCount > 0 ? (
-          <span
-            className="w-1.5 h-1.5 rounded-full bg-warning"
-            title={`${pendingScopeCount} scope creep alerts`}
-            aria-label="Scope creep alert"
-          />
-        ) : null,
-    },
-    {
-      id: 'wellness',
-      label: 'Personal Wellness',
-      icon: Dumbbell,
-      badge:
-        bestHabitStreak > 0 ? (
-          <span className="font-mono text-mono-sm text-success tabular-nums">
-            {bestHabitStreak}d
-          </span>
-        ) : state.gymRunStreakDays > 0 ? (
-          <span className="font-mono text-mono-sm text-primary tabular-nums">
-            {state.gymRunStreakDays}d
-          </span>
-        ) : state.habits.length > 0 ? (
-          <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-            {state.habits.length}
-          </span>
-        ) : null,
-    },
-    {
-      id: 'waitlist',
-      label: 'Idea/Project Waitlist',
-      icon: Lightbulb,
-      badge: (
-        <span
-          role="status"
-          className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-surface-container-highest text-on-surface font-mono text-mono-sm tabular-nums"
-        >
-          {state.parkedIdeaCount}
-        </span>
-      ),
-    },
-    {
-      id: 'history',
-      label: 'Work & Trophies',
-      icon: Trophy,
-      badge: (
-        <span className="font-mono text-mono-sm text-warning tabular-nums">
-          {state.workHistory.length}
-        </span>
-      ),
-    },
-    {
-      id: 'calendar-tasks',
-      label: 'Calendar & Tasks',
-      icon: CalendarClock,
-      badge:
-        activeAlarmCount > 0 ? (
-          <span className="font-mono text-mono-sm text-warning tabular-nums">
-            {activeAlarmCount}
-          </span>
-        ) : !needsGoogleAuth && events.length > 0 ? (
-          <span className="font-mono text-mono-sm text-success tabular-nums">
-            {events.length}
-          </span>
-        ) : null,
-    },
-    {
-      id: 'agent',
-      label: 'AI Agent',
-      icon: Bot,
-      badge: (
-        <span className="font-mono text-[10px] uppercase text-primary">
-          {(state.settings.agent ?? DEFAULT_AGENT_SETTINGS).provider}
-        </span>
-      ),
+      title: 'Growth & Systems',
+      items: [
+        {
+          id: 'learning',
+          label: 'Learning & School',
+          icon: GraduationCap,
+          badge: dueFlashcards || state.academicUnits.length || null,
+        },
+        {
+          id: 'wellness',
+          label: 'Wellness',
+          icon: Dumbbell,
+          badge: state.habits.length || null,
+        },
+        {
+          id: 'knowledge',
+          label: 'Knowledge & Capture',
+          icon: Network,
+          badge: unprocessedCaptures || null,
+        },
+        {
+          id: 'automations',
+          label: 'Automations',
+          icon: Workflow,
+          badge: activeWorkflows || null,
+        },
+        { id: 'analytics', label: 'Analytics & Vault', icon: BarChart3 },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ],
     },
   ];
 
   return (
-    <aside className="hidden lg:flex w-[240px] shrink-0 min-h-screen glass-chrome border-r border-outline-variant flex-col justify-between p-gutter-md gap-gutter-lg">
-      <div className="flex flex-col gap-gutter-lg">
-        {/* Brand Logo */}
-        <div className="flex items-center justify-between px-2 pt-1">
+    <aside
+      className={`hidden lg:flex shrink-0 min-h-screen glass-chrome border-r border-outline-variant flex-col justify-between transition-all duration-200 ${
+        collapsed ? 'w-[76px] p-2.5' : 'w-[248px] p-3.5'
+      }`}
+    >
+      <div className="flex flex-col gap-3.5">
+        {/* Brand Header & Collapse Toggle */}
+        <div className="flex items-center justify-between gap-2 px-1 pt-1">
           <button
             type="button"
             onClick={() => setActiveRoute('command-center')}
-            className="flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary rounded"
+            className="flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary rounded min-w-0 cursor-pointer"
           >
             <img
               src={`${import.meta.env.BASE_URL}assets/aistudio/image_c2112653.png`}
-              alt="Brand logo"
-              className="w-8 h-8 rounded object-cover border border-primary/40 shadow-[0_0_12px_rgba(0,229,255,0.2)] shrink-0"
+              alt="Heimdal"
+              className="w-8 h-8 rounded object-cover border border-primary/40 shrink-0"
             />
-            <span className="font-headline text-headline-md text-on-surface tracking-tight whitespace-nowrap">
-              Heimdal
-            </span>
+            {!collapsed && (
+              <div className="min-w-0">
+                <span className="block font-headline text-headline-md text-on-surface tracking-tight leading-none">
+                  Heimdal
+                </span>
+                <span className="block font-mono text-[10px] text-on-surface-variant mt-0.5 truncate">
+                  {AI_PERMISSION_LEVELS[data.preferences.aiPermissionLevel].short} AI
+                </span>
+              </div>
+            )}
           </button>
+
           <button
             type="button"
-            onClick={() => setSettingsOpen(true)}
-            title="Workspace settings"
-            aria-label="Open workspace settings"
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg glass-btn text-on-surface-variant hover:text-primary cursor-pointer"
+            onClick={() => updatePreferences({ sidebarCollapsed: !collapsed })}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="w-7 h-7 rounded-lg glass-btn text-on-surface-variant hover:text-on-surface inline-flex items-center justify-center shrink-0 cursor-pointer"
           >
-            <span className="font-mono text-mono-sm">v2.4</span>
-            <Settings className="w-3.5 h-3.5" />
+            {collapsed ? (
+              <PanelLeftOpen className="w-3.5 h-3.5" />
+            ) : (
+              <PanelLeftClose className="w-3.5 h-3.5" />
+            )}
           </button>
         </div>
 
-        {/* Prominent Glowing FOCUS LOCK Toggle */}
-        <div
-          className={`rounded-xl p-3 flex items-center justify-between gap-2 transition-all duration-150 ${
-            state.focusLockActive
-              ? 'glass-tint-cyan focus-card-glow'
-              : 'glass-tint-slate'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
-                state.focusLockActive ? 'bg-primary focus-glow' : 'bg-outline'
-              }`}
-              aria-hidden="true"
-            />
-            <div className="flex flex-col">
-              <span
-                className={`font-label text-label-sm uppercase tracking-wider ${
-                  state.focusLockActive ? 'text-primary' : 'text-on-surface-variant'
-                }`}
-              >
-                FOCUS LOCK
-              </span>
-              <span className="font-mono text-mono-sm text-on-surface">
-                {state.focusLockActive ? 'ACTIVE' : 'PAUSED'}
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={state.focusLockActive}
-            aria-label="Focus Lock Active"
-            onClick={toggleFocusLock}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary ${
-              state.focusLockActive
-                ? 'bg-primary focus-glow'
-                : 'bg-surface-container-highest'
+        {/* Focus Lock Switch */}
+        {!collapsed ? (
+          <div
+            className={`rounded-xl p-2.5 flex items-center justify-between gap-2 transition-all duration-150 ${
+              state.focusLockActive ? 'glass-tint-cyan focus-card-glow' : 'glass-tint-slate'
             }`}
           >
-            <span
-              className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
-                state.focusLockActive
-                  ? 'translate-x-4 bg-on-primary'
-                  : 'translate-x-1 bg-on-surface-variant'
-              }`}
-            />
-          </button>
-        </div>
-
-        {/* Domain Navigation Items */}
-        <nav aria-label="Workspace Domains" className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-col gap-1.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = state.activeRoute === item.id;
-            const activeTintClass =
-              item.id === 'ventures' || item.id === 'wellness'
-                ? 'glass-btn-emerald'
-                : item.id === 'history' || item.id === 'school'
-                ? 'glass-btn-amber'
-                : item.id === 'clients' || item.id === 'agent'
-                ? 'glass-btn-violet'
-                : 'glass-btn-cyan';
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveRoute(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? activeTintClass
-                    : 'border border-transparent text-on-surface-variant hover:bg-white/6 hover:border-outline-variant hover:text-on-surface'
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  state.focusLockActive ? 'bg-primary' : 'bg-outline'
                 }`}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="w-[18px] h-[18px] shrink-0" />
-                  <span className="font-label text-label-lg truncate">{item.label}</span>
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <span className="block font-label text-[11px] uppercase tracking-wider text-on-surface-variant">
+                  Focus Lock
                 </span>
-                {item.badge}
-              </button>
-            );
-          })}
+                <span className="block font-mono text-mono-sm text-on-surface">
+                  {state.focusLockActive ? 'ACTIVE' : 'PAUSED'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={state.focusLockActive}
+              aria-label="Focus Lock Active"
+              onClick={toggleFocusLock}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                state.focusLockActive ? 'bg-primary' : 'bg-surface-container-highest'
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                  state.focusLockActive
+                    ? 'translate-x-4 bg-on-primary'
+                    : 'translate-x-1 bg-on-surface-variant'
+                }`}
+              />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleFocusLock}
+            title={`Focus Lock (${state.focusLockActive ? 'Active' : 'Paused'})`}
+            className={`w-full py-2 rounded-lg flex items-center justify-center cursor-pointer ${
+              state.focusLockActive ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
+            }`}
+          >
+            <Lock className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* 12-Module Navigation Groups */}
+        <nav aria-label="Heimdal Modules" className="flex flex-col gap-3">
+          {groups.map((group) => (
+            <div key={group.title} className="flex flex-col gap-1">
+              {!collapsed && (
+                <span className="px-2.5 font-label text-[10px] uppercase tracking-wider text-on-surface-variant">
+                  {group.title}
+                </span>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeV2 === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={collapsed ? item.label : undefined}
+                    onClick={() => setActiveRoute(item.id)}
+                    className={`w-full flex items-center ${
+                      collapsed ? 'justify-center px-2' : 'justify-between px-2.5'
+                    } py-2 rounded-lg text-left transition-all duration-150 cursor-pointer ${
+                      isActive
+                        ? 'glass-btn-cyan text-primary'
+                        : 'border border-transparent text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className="w-[17px] h-[17px] shrink-0" />
+                      {!collapsed && (
+                        <span className="font-label text-label-lg truncate">{item.label}</span>
+                      )}
+                    </span>
+                    {!collapsed && item.badge !== null && item.badge !== undefined && (
+                      <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </div>
 
-      {/* Bottom Section: Primary Focus Mini-Card */}
-      <button
-        type="button"
-        onClick={() => setActiveRoute('command-center')}
-        className="hidden lg:flex glass-panel glass-tint-violet hover:border-primary/50 rounded-xl p-3.5 flex-col gap-2.5 text-left transition-all cursor-pointer"
-      >
-        <div className="flex items-center justify-between gap-2 w-full">
-          <span className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">
-            Primary Focus · {state.settings.primaryFocusCategory}
-          </span>
-          <Lock className="w-3.5 h-3.5 text-primary" />
-        </div>
-        <div className="flex items-baseline justify-between gap-2 w-full">
-          <span className="font-title text-title-sm text-on-surface truncate">
-            {state.settings.lockedProjectTitle}
-          </span>
-          <span className="font-mono text-mono-md text-primary tabular-nums">
-            {lockedProjectProgress}%
-          </span>
-        </div>
-        <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
-          <div
-            className="h-full bg-primary rounded-full transition-all duration-300"
-            style={{ width: `${lockedProjectProgress}%` }}
-          />
-        </div>
-      </button>
+      {/* Bottom Primary Focus Progress Card */}
+      {!collapsed && (
+        <button
+          type="button"
+          onClick={() => setActiveRoute('command-center')}
+          className="mt-4 glass-panel rounded-xl p-3 flex flex-col gap-2 text-left hover:border-primary/40 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center justify-between gap-2 w-full">
+            <span className="font-label text-[11px] text-on-surface-variant uppercase tracking-wider truncate">
+              Focus · {state.settings.primaryFocusCategory}
+            </span>
+            <Lock className="w-3.5 h-3.5 text-primary shrink-0" />
+          </div>
+          <div className="flex items-baseline justify-between gap-2 w-full">
+            <span className="font-title text-title-sm text-on-surface truncate">
+              {state.settings.lockedProjectTitle}
+            </span>
+            <span className="font-mono text-mono-sm text-primary tabular-nums">
+              {lockedProjectProgress}%
+            </span>
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+            <div
+              className="h-full bg-primary rounded-full transition-all duration-300"
+              style={{ width: `${lockedProjectProgress}%` }}
+            />
+          </div>
+        </button>
+      )}
     </aside>
   );
 };

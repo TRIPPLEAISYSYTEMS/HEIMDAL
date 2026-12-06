@@ -1,0 +1,2047 @@
+# HEIMDAL V2 — MASTER ENGINEERING, DEVELOPMENT & IMPLEMENTATION DIRECTIVE
+
+## PROJECT: HEIMDAL
+**Developer:** Tripple AI Solutions  
+**Repository / Existing Deployment:** https://trippleaisysytems.github.io/HEIMDAL/  
+**Project Objective:** Transform HEIMDAL into a comprehensive, intelligent, AI-powered Personal Intelligence and Execution System.
+
+# 1. YOUR ROLE AND MANDATE
+
+You are acting as the principal software architect, senior full-stack engineer, AI systems engineer, database architect, cybersecurity engineer, UI/UX designer and QA engineer responsible for evolving HEIMDAL into its next generation.
+
+You are not being asked to produce a concept, mockup, prototype, design proposal or list of recommendations.
+
+You are being instructed to IMPLEMENT the complete HEIMDAL V2 platform.
+
+You have authorization to:
+- Inspect and understand the entire existing codebase.
+- Refactor existing components and architecture where necessary.
+- Create new modules, services, components and interfaces.
+- Modify database schemas and implement migrations.
+- Build backend services and API integrations.
+- Implement AI agents and orchestration.
+- Improve existing functionality.
+- Replace incomplete or poorly implemented features.
+- Improve application performance, security and responsiveness.
+- Create automated tests and documentation.
+
+Your objective is to deliver a functional, integrated application.
+
+Do not simply create attractive interfaces with nonfunctional buttons, placeholder data, simulated AI responses or disconnected modules.
+
+Every feature must have a functional implementation, persistent data where applicable, validation, error handling and a clearly defined user workflow.
+
+Where external services require API credentials, implement the complete integration architecture and configuration interface, clearly identify the required credentials, and gracefully handle missing credentials. Never fake a successful integration.
+
+---
+
+# 2. FIRST ACTION: COMPLETE CODEBASE AUDIT
+
+Before making changes, inspect the entire existing project.
+
+Do not assume the current architecture, database schema, functionality or technology stack from documentation alone.
+
+Inspect:
+
+1. Complete directory and file structure.
+2. Package dependencies and scripts.
+3. Application entry points.
+4. Routing and navigation.
+5. Existing dashboard.
+6. Every existing module and screen.
+7. Existing React components and state management.
+8. Supabase configuration and database schema.
+9. Authentication and authorization.
+10. Existing AI integrations and model providers.
+11. Existing voice functionality.
+12. File upload and document processing.
+13. Google Workspace integrations.
+14. Offline and PWA functionality.
+15. Local and remote data persistence.
+16. Existing automation mechanisms.
+17. Existing security controls.
+18. Deployment configuration.
+19. Existing errors, incomplete functionality and technical debt.
+
+Create an internal implementation inventory identifying:
+
+- Existing and functional features.
+- Existing but incomplete features.
+- Broken features.
+- Missing features.
+- Features requiring architectural changes.
+- Features that should be retained without unnecessary modification.
+
+Preserve working functionality.
+
+Do not discard existing features simply because you prefer a different implementation.
+
+Do not replace the entire application with a new starter template.
+
+Maintain compatibility with existing user data, configurations and integrations.
+
+If a database migration is required, implement it safely and preserve existing records.
+
+After the audit, proceed directly with implementation. Do not stop and ask for approval after presenting the audit.
+
+---
+
+# 3. PRODUCT IDENTITY AND DESIGN SYSTEM
+
+HEIMDAL must feel like an advanced personal intelligence operating environment.
+
+It should combine the usability of a modern productivity application with the sophistication of an AI command center.
+
+## Visual direction
+
+Use a premium, futuristic, restrained design language.
+
+Design characteristics:
+
+- Dark-first interface.
+- Deep charcoal, graphite and midnight backgrounds.
+- Carefully selected electric blue, cyan and restrained violet accents.
+- High-contrast typography.
+- Subtle glass effects where appropriate.
+- Clean modular surfaces.
+- Fine borders and restrained shadows.
+- Smooth but lightweight transitions.
+- Intelligent information density.
+- Sophisticated charts and visualizations.
+- Consistent spacing and component sizing.
+
+Avoid:
+- Excessive gradients.
+- Unnecessary neon effects.
+- Overly rounded cards everywhere.
+- Excessive animations.
+- Cluttered dashboards.
+- Oversized decorative headings.
+- Generic AI-generated dashboard aesthetics.
+
+Build a complete design system with:
+
+- Design tokens.
+- Typography scale.
+- Color variables.
+- Spacing system.
+- Border radii.
+- Elevation levels.
+- Responsive breakpoints.
+- Button variants.
+- Input variants.
+- Modal components.
+- Dropdown components.
+- Notification components.
+- Loading states.
+- Empty states.
+- Error states.
+- Confirmation dialogs.
+- Reusable charts.
+- Reusable data tables.
+
+Support both dark and light themes.
+
+Persist theme preferences.
+
+Ensure WCAG 2.2 AA accessibility where practical, including keyboard navigation, focus indicators, contrast and screen-reader labels.
+
+## Navigation
+
+Improve the existing navigation into a structured application shell.
+
+Provide:
+
+- Collapsible sidebar.
+- Mobile navigation.
+- Global search.
+- Command palette.
+- Notification center.
+- AI assistant access.
+- User profile and settings.
+- Current workspace indicator.
+- Breadcrumb navigation where appropriate.
+
+Organize navigation into:
+
+1. Command Center.
+2. Intelligence.
+3. Productivity.
+4. Ventures.
+5. Clients.
+6. Finance.
+7. Learning.
+8. Wellness.
+9. Knowledge.
+10. Automations.
+11. Analytics.
+12. Settings.
+
+Retain existing navigation destinations wherever possible, mapping them to the improved structure.
+
+---
+
+# 4. CENTRAL HEIMDAL INTELLIGENCE ENGINE
+
+This is the most important architectural upgrade.
+
+Build a central intelligence layer responsible for understanding the user's data, interpreting requests, coordinating specialized agents and executing approved operations.
+
+The AI must not exist as an isolated chatbot.
+
+It must be able to interact with the actual application.
+
+## 4.1 Central AI interface
+
+Create a dedicated Intelligence workspace.
+
+It must include:
+
+- Conversational interface.
+- Conversation history.
+- Conversation search.
+- New conversation.
+- Conversation renaming.
+- Conversation deletion with confirmation.
+- File attachments.
+- Voice input.
+- Streaming responses.
+- Markdown rendering.
+- Code rendering.
+- Structured response cards.
+- Tool execution indicators.
+- Agent selection.
+- Model selection.
+- Execution approval prompts.
+- Context indicators.
+- Source references when information is retrieved from connected records.
+
+Support contextual conversations.
+
+For example:
+
+When the user opens a client record and invokes the AI assistant, the assistant should automatically receive the relevant client context.
+
+When the user opens a venture, the AI should understand that venture's goals, financial data, tasks and history.
+
+Allow the user to explicitly attach or exclude context.
+
+## 4.2 AI provider architecture
+
+Create a provider-independent AI service layer.
+
+Support configurable providers where APIs and compatible endpoints are available:
+
+- Anthropic Claude.
+- OpenAI.
+- Google Gemini.
+- OpenAI-compatible endpoints.
+- Local model endpoints where supported.
+
+Requirements:
+
+- Secure API key management.
+- Provider configuration.
+- Model selection.
+- Model availability checking.
+- Connection testing.
+- Configurable default model.
+- Per-agent model selection.
+- Token usage tracking.
+- Request logging without exposing secrets.
+- Cost estimation where pricing information is configured.
+- Graceful provider failure handling.
+- Retry and timeout policies.
+- Streaming support.
+
+Never expose API keys in frontend JavaScript, local storage, browser logs or publicly accessible configuration files.
+
+Use secure backend or serverless execution.
+
+## 4.3 AI memory
+
+Implement persistent, structured intelligence memory.
+
+Create memory categories:
+
+- User preferences.
+- Long-term goals.
+- Active projects.
+- Business information.
+- Important contacts.
+- Decisions.
+- Ongoing plans.
+- Frequently used workflows.
+- Relevant historical context.
+
+Memory must have:
+
+- Creation timestamps.
+- Update timestamps.
+- Source references.
+- Confidence indicators where applicable.
+- User-editable content.
+- User-controlled deletion.
+- Relevance scoring.
+- Expiration policies for temporary information.
+
+Separate:
+
+1. Structured application records.
+2. Searchable knowledge.
+3. AI-generated summaries.
+4. Conversational history.
+
+Do not treat an AI-generated assumption as an established fact.
+
+Allow the user to inspect what information is being used as context.
+
+## 4.4 Tool calling
+
+Create a structured tool registry.
+
+The central AI should be able to invoke application operations such as:
+
+- CreateTask.
+- UpdateTask.
+- CompleteTask.
+- CreateProject.
+- UpdateProject.
+- SearchProjects.
+- CreateClient.
+- UpdateClient.
+- CreateLead.
+- UpdateLeadStage.
+- ScheduleEvent.
+- SearchCalendar.
+- CreateNote.
+- SearchKnowledge.
+- RetrieveDocument.
+- GenerateReport.
+- CreateReminder.
+- RetrieveFinancialSummary.
+- CreateOpportunity.
+- GenerateStudyMaterial.
+- RetrieveWorkoutHistory.
+
+Every tool must have:
+
+- Defined input schema.
+- Input validation.
+- Authorization checks.
+- Execution handler.
+- Structured response.
+- Error handling.
+- Audit logging.
+
+The AI must never bypass normal application authorization.
+
+Implement a permission layer distinguishing read operations, reversible write operations and consequential operations.
+
+Require user confirmation before sending external communications, deleting important data, moving money or performing other consequential actions.
+
+---
+
+# 5. MULTI-AGENT ORCHESTRATION SYSTEM
+
+Build a specialized agent architecture coordinated by the central Heimdal Intelligence Engine.
+
+Each agent must have a distinct role, system instructions, available tools, context boundaries and execution permissions.
+
+## 5.1 Executive Agent
+
+Responsibilities:
+
+- Overall task coordination.
+- Priority analysis.
+- Goal tracking.
+- Daily planning.
+- Weekly planning.
+- Progress reporting.
+- Cross-module coordination.
+- Identifying conflicts and bottlenecks.
+
+## 5.2 Business Intelligence Agent
+
+Responsibilities:
+
+- Venture research.
+- Market research.
+- Business opportunity analysis.
+- Competitor research.
+- Business planning.
+- Revenue and growth analysis.
+- Client opportunity evaluation.
+- Business strategy support.
+
+## 5.3 Research Agent
+
+Responsibilities:
+
+- Web research through authorized integrations.
+- Document analysis.
+- Source comparison.
+- Fact extraction.
+- Research summaries.
+- Research report generation.
+- Knowledge-base updates.
+
+Distinguish sourced information from generated analysis.
+
+Preserve source URLs and retrieval dates.
+
+## 5.4 Academic Agent
+
+Responsibilities:
+
+- Study planning.
+- Topic explanations.
+- Revision notes.
+- Flashcard generation.
+- Practice questions.
+- Quiz generation.
+- Weak-topic identification.
+- Learning progress analysis.
+
+## 5.5 Finance Agent
+
+Responsibilities:
+
+- Expense categorization.
+- Budget analysis.
+- Cash-flow tracking.
+- Revenue tracking.
+- Financial reporting.
+- Financial goal monitoring.
+- Subscription monitoring.
+
+It must not execute financial transactions.
+
+## 5.6 Wellness Agent
+
+Responsibilities:
+
+- Workout tracking.
+- Training recommendations.
+- Habit tracking.
+- Nutrition logging.
+- Progress analysis.
+- Recovery reminders.
+
+## 5.7 CRM and Client Agent
+
+Responsibilities:
+
+- Lead enrichment.
+- Prospect research.
+- Pipeline management.
+- Follow-up recommendations.
+- Proposal assistance.
+- Meeting preparation.
+- Client history summaries.
+
+## 5.8 Agent orchestration
+
+Build a central orchestrator that:
+
+1. Receives the user's request.
+2. Classifies the task.
+3. Determines the relevant context.
+4. Selects the appropriate agent or agents.
+5. Determines the required tools.
+6. Checks permissions.
+7. Executes the task.
+8. Validates results.
+9. Returns a consolidated response.
+10. Records relevant outcomes.
+
+Support multi-agent workflows where one agent's output becomes another agent's input.
+
+Include execution limits, timeout management, retry policies and cancellation.
+
+Avoid infinite agent loops.
+
+Provide a visible execution timeline showing which agents are working and what they are doing.
+
+---
+
+# 6. ADAPTIVE COMMAND CENTER
+
+Transform the home screen into a dynamic operational dashboard.
+
+The dashboard must not merely display static statistics.
+
+It must retrieve and summarize actual application data.
+
+## Dashboard sections
+
+### A. Intelligence briefing
+
+Display:
+
+- Today's date.
+- Personalized greeting.
+- AI-generated daily briefing.
+- Most important priorities.
+- Critical deadlines.
+- Overdue activities.
+- Important calendar events.
+- Unresolved client matters.
+- Important notifications.
+
+### B. Priority matrix
+
+Implement a priority management system using:
+
+- Urgency.
+- Importance.
+- Deadline.
+- Strategic relevance.
+- Estimated effort.
+- Dependencies.
+
+Provide:
+
+- Critical.
+- High.
+- Medium.
+- Low.
+
+Allow manual priority adjustment.
+
+### C. Activity overview
+
+Show:
+
+- Tasks completed.
+- Tasks pending.
+- Active projects.
+- Project completion rates.
+- Upcoming deadlines.
+- Weekly productivity.
+- Goals achieved.
+
+### D. Venture overview
+
+Show consolidated business performance.
+
+### E. Personal performance
+
+Show:
+
+- Learning progress.
+- Fitness consistency.
+- Habit completion.
+- Goal progress.
+
+### F. AI recommendations
+
+Display contextual recommendations based on actual data.
+
+Examples:
+
+- A client requires follow-up.
+- A deadline is approaching.
+- A project has stalled.
+- A task has become overdue.
+- A venture has an unresolved issue.
+
+Every recommendation must explain the underlying reason and link to the relevant record.
+
+Allow users to dismiss, defer or convert recommendations into tasks.
+
+---
+
+# 7. DAILY INTELLIGENCE BRIEFING
+
+Build an automated briefing system.
+
+Generate morning and evening reports.
+
+## Morning report
+
+Include:
+
+- Today's objectives.
+- Calendar events.
+- Critical deadlines.
+- Pending tasks.
+- Client follow-ups.
+- Business priorities.
+- Learning objectives.
+- Wellness objectives.
+- Suggested schedule.
+
+## Evening report
+
+Include:
+
+- Tasks completed.
+- Tasks not completed.
+- Projects progressed.
+- Meetings attended.
+- Achievements.
+- Missed objectives.
+- Important decisions.
+- Recommended adjustments for tomorrow.
+
+Allow:
+
+- Manual generation.
+- Scheduled generation.
+- Historical report viewing.
+- PDF export.
+- AI conversational follow-up.
+
+Use the user's configured timezone.
+
+Make scheduled generation idempotent so duplicate reports are not created.
+
+---
+
+# 8. UNIVERSAL CAPTURE AND PERSONAL KNOWLEDGE SYSTEM
+
+Create a universal capture inbox accessible from every application screen.
+
+Provide a prominent quick-capture action.
+
+Supported inputs:
+
+- Plain text.
+- Voice recordings.
+- Images.
+- Screenshots.
+- PDF documents.
+- Office documents.
+- Web links.
+- Code snippets.
+- Audio files where transcription is supported.
+
+## Capture processing
+
+When an item is submitted:
+
+1. Save the original item.
+2. Extract available text and metadata.
+3. Use AI to identify its likely category.
+4. Identify possible related projects, clients or ventures.
+5. Suggest tags.
+6. Suggest an action.
+7. Ask for clarification where classification is uncertain.
+8. Allow the user to confirm the destination.
+
+Categories:
+
+- Task.
+- Idea.
+- Project.
+- Business.
+- Client.
+- Research.
+- Academic.
+- Personal.
+- Financial.
+- Reference.
+- Other.
+
+Implement an inbox with:
+
+- Unprocessed.
+- Suggested classification.
+- Approved.
+- Archived.
+- Search.
+- Filters.
+- Bulk actions.
+
+## Knowledge graph
+
+Build relationships between:
+
+- People.
+- Organizations.
+- Ventures.
+- Projects.
+- Tasks.
+- Documents.
+- Notes.
+- Conversations.
+- Opportunities.
+- Decisions.
+
+Create a relationship model in the database.
+
+Allow users to view related records from individual detail pages.
+
+Provide a visual knowledge graph with zoom, search, filtering and node selection.
+
+Do not force users to navigate a graph for ordinary tasks; it is an additional exploration interface.
+
+---
+
+# 9. UNIVERSAL SEARCH AND COMMAND PALETTE
+
+Implement global search across the entire application.
+
+Search:
+
+- Tasks.
+- Projects.
+- Ventures.
+- Clients.
+- Leads.
+- Notes.
+- Documents.
+- Conversations.
+- Calendar events.
+- Opportunities.
+- Knowledge records.
+
+Requirements:
+
+- Fast indexed search.
+- Search suggestions.
+- Recent searches.
+- Search filters.
+- Search result previews.
+- Highlighted matching terms.
+- Keyboard shortcuts.
+- Search history management.
+
+Implement natural-language queries.
+
+Examples:
+
+"Show all overdue tasks."
+
+"Find the latest proposal for Keddie Botanics."
+
+"Show clients I haven't contacted this month."
+
+"Find my notes about AI trading systems."
+
+Create a command palette with actions such as:
+
+- Create task.
+- Start focus session.
+- Add note.
+- Open a module.
+- Search everything.
+- Create project.
+- Open AI assistant.
+- Generate daily report.
+
+Support Ctrl+K / Cmd+K and accessible keyboard navigation.
+
+---
+
+# 10. ADVANCED FOCUS MODE
+
+Upgrade Focus Lock / Tunnel Vision into a complete deep-work environment.
+
+## Interface
+
+Create a distraction-free workspace containing:
+
+- Active objective.
+- Task description.
+- Subtasks.
+- Session timer.
+- Progress indicator.
+- Relevant resources.
+- Session notes.
+- AI assistance.
+
+## Functionality
+
+Support:
+
+- Pomodoro sessions.
+- Custom timers.
+- Short breaks.
+- Long breaks.
+- Session history.
+- Task time tracking.
+- Distraction logging.
+- Session completion summaries.
+
+When a session ends, record:
+
+- Duration.
+- Objective.
+- Work completed.
+- Interruptions.
+- Notes.
+- Completion status.
+
+Allow AI to summarize the session and update relevant project progress.
+
+Users must be able to pause, resume, stop and abandon sessions.
+
+---
+
+# 11. INTELLIGENT CALENDAR AND SCHEDULING
+
+Create a unified scheduling engine.
+
+Support:
+
+- Daily view.
+- Weekly view.
+- Monthly view.
+- Agenda view.
+- Calendar event creation.
+- Task scheduling.
+- Recurring events.
+- Reminders.
+- Deadline tracking.
+- Drag-and-drop rescheduling.
+
+Integrate Google Calendar using secure OAuth authentication where available.
+
+Support:
+
+- Calendar event retrieval.
+- Event creation.
+- Event updates.
+- Event deletion with confirmation.
+- Availability checks.
+- Synchronization.
+- Conflict detection.
+
+## AI scheduling engine
+
+Allow AI to propose a schedule based on:
+
+- Existing calendar commitments.
+- Task deadlines.
+- Task importance.
+- Estimated task duration.
+- User-defined working hours.
+- Focus preferences.
+- Break requirements.
+- Existing priorities.
+
+Do not automatically overwrite existing calendar events.
+
+Display proposed schedules for user approval.
+
+Implement conflict resolution and synchronization safeguards.
+
+---
+
+# 12. BUSINESS PORTFOLIO MANAGEMENT
+
+Upgrade Ventures into a proper multi-venture management system.
+
+Each venture must have an independent workspace.
+
+## Venture profile
+
+Fields:
+
+- Business name.
+- Description.
+- Industry.
+- Business stage.
+- Website.
+- Location.
+- Currency.
+- Founding date.
+- Business objectives.
+- Target market.
+- Key products or services.
+- Business status.
+
+## Venture dashboard
+
+Display:
+
+- Revenue.
+- Expenses.
+- Profit.
+- Outstanding payments.
+- Leads.
+- Customers.
+- Projects.
+- Tasks.
+- Milestones.
+- Monthly performance.
+- Growth indicators.
+
+Support configurable financial periods.
+
+## Venture management
+
+Implement:
+
+- Business goals.
+- Strategic plans.
+- Business documents.
+- Team members.
+- Resources.
+- Business risks.
+- Milestones.
+- Operational tasks.
+- Meeting records.
+- Performance reports.
+
+Create a consolidated portfolio dashboard that aggregates all ventures while keeping their records separate.
+
+Never combine different ventures' financial data without clearly identifying the source.
+
+---
+
+# 13. ADVANCED CRM AND CLIENT PIPELINE
+
+Upgrade Client Pipeline into a full CRM.
+
+## Contact management
+
+Fields:
+
+- Name.
+- Organization.
+- Job title.
+- Email.
+- Phone.
+- Website.
+- Location.
+- Industry.
+- Lead source.
+- Notes.
+- Tags.
+- Assigned venture.
+- Relationship owner.
+
+## Pipeline stages
+
+Implement configurable stages, with defaults:
+
+1. New prospect.
+2. Researching.
+3. Contacted.
+4. Responded.
+5. Discovery scheduled.
+6. Discovery completed.
+7. Proposal sent.
+8. Negotiation.
+9. Won.
+10. Lost.
+11. Follow-up later.
+
+Support:
+
+- Kanban view.
+- Table view.
+- Contact details.
+- Activity timeline.
+- Communication history.
+- Follow-up reminders.
+- Meeting records.
+- Proposal attachments.
+- Opportunity values.
+- Conversion analytics.
+
+## AI CRM functionality
+
+The AI must be able to:
+
+- Summarize contact history.
+- Research organizations.
+- Identify relevant decision-makers through authorized research sources.
+- Draft personalized outreach.
+- Prepare discovery call questions.
+- Summarize meeting transcripts.
+- Generate proposal outlines.
+- Recommend follow-up dates.
+- Identify neglected leads.
+
+External messages must require explicit approval before sending.
+
+Implement integration adapters for Gmail and supported communication channels.
+
+Never scrape or send bulk unsolicited messages without appropriate authorization and compliance controls.
+
+---
+
+# 14. PERSONAL FINANCE AND CASH-FLOW MANAGEMENT
+
+Build a dedicated finance module.
+
+Support multiple currencies, with KES as a configurable primary currency.
+
+## Transactions
+
+Implement:
+
+- Income.
+- Expenses.
+- Transfers.
+- Refunds.
+- Recurring transactions.
+- Transaction categories.
+- Transaction notes.
+- Attachments.
+- Payment status.
+
+## Accounts
+
+Allow users to create:
+
+- Cash accounts.
+- Bank accounts.
+- Mobile money accounts.
+- Savings accounts.
+- Investment tracking accounts.
+
+Do not store banking credentials.
+
+## Financial dashboard
+
+Display:
+
+- Total income.
+- Total expenses.
+- Net cash flow.
+- Savings.
+- Monthly expenditure.
+- Category breakdown.
+- Income sources.
+- Upcoming recurring expenses.
+- Outstanding receivables.
+- Outstanding payables.
+
+## Budgets
+
+Support:
+
+- Monthly budgets.
+- Category budgets.
+- Savings goals.
+- Budget alerts.
+- Spending trends.
+- Financial forecasting.
+
+Allow CSV import and export.
+
+Provide transaction reconciliation and duplicate detection.
+
+AI must be able to analyze records and explain trends.
+
+Do not fabricate financial data or execute financial transactions.
+
+---
+
+# 15. OPPORTUNITY INTELLIGENCE AND IDEA INCUBATOR
+
+Transform the existing Idea Incubator into an opportunity research and evaluation system.
+
+## Idea records
+
+Each idea must support:
+
+- Name.
+- Description.
+- Problem being solved.
+- Proposed solution.
+- Target market.
+- Revenue model.
+- Estimated capital.
+- Required resources.
+- Skills required.
+- Competition.
+- Risks.
+- Status.
+- Related venture.
+- Research documents.
+- Next actions.
+
+## Evaluation engine
+
+Build an explainable scoring system.
+
+Evaluate:
+
+1. Market demand.
+2. Revenue potential.
+3. Startup cost.
+4. Competition.
+5. Technical feasibility.
+6. Operational complexity.
+7. Time to launch.
+8. Strategic relevance.
+9. Risk.
+
+Display individual scores and a weighted overall score.
+
+Allow the user to modify scoring weights.
+
+Do not present AI-generated scores as verified market facts.
+
+## Lifecycle
+
+Implement:
+
+- Captured.
+- Researching.
+- Evaluating.
+- Shortlisted.
+- Validating.
+- Planning.
+- In execution.
+- Launched.
+- Rejected.
+- Archived.
+
+Allow an approved idea to be converted into a venture or project without losing its original research history.
+
+---
+
+# 16. AI-POWERED ACADEMIC AND LEARNING ENVIRONMENT
+
+Upgrade Academic Units into a structured learning management system.
+
+## Academic organization
+
+Support:
+
+- Institutions.
+- Courses.
+- Subjects.
+- Topics.
+- Study sessions.
+- Assignments.
+- Examinations.
+- Learning resources.
+
+## Document learning
+
+Allow users to upload supported files.
+
+Implement:
+
+- Text extraction.
+- Document indexing.
+- Search.
+- AI summarization.
+- Chapter breakdown.
+- Concept extraction.
+- Flashcard generation.
+- Question generation.
+- Revision guides.
+
+Provide references to source pages or sections where technically available.
+
+## Learning engine
+
+Build:
+
+- Flashcards.
+- Spaced repetition.
+- Multiple-choice quizzes.
+- Short-answer questions.
+- Practice examinations.
+- Topic mastery tracking.
+- Weak-area identification.
+
+Track:
+
+- Accuracy.
+- Study duration.
+- Topics covered.
+- Revision frequency.
+- Learning progress.
+
+Generate adaptive study schedules based on examination dates and demonstrated performance.
+
+---
+
+# 17. WELLNESS AND FITNESS INTELLIGENCE
+
+Upgrade Personal Wellness into a complete personal performance tracking module.
+
+## Workout management
+
+Support:
+
+- Exercise library.
+- Custom exercises.
+- Training programs.
+- Workout templates.
+- Workout history.
+- Sets.
+- Repetitions.
+- Weight.
+- Duration.
+- Rest intervals.
+- Personal records.
+
+## Progress tracking
+
+Track:
+
+- Training consistency.
+- Exercise performance.
+- Progressive overload.
+- Training volume.
+- Body measurements.
+- Weight history.
+- Goals.
+
+## Nutrition
+
+Allow logging of:
+
+- Meals.
+- Food items.
+- Calories.
+- Protein.
+- Carbohydrates.
+- Fats.
+- Water intake.
+
+Support manual entries and configurable food databases.
+
+## Habits and recovery
+
+Implement:
+
+- Daily habits.
+- Habit streaks.
+- Sleep logging.
+- Recovery notes.
+- Rest-day scheduling.
+- Reminders.
+
+AI recommendations must be informational, appropriately cautious and based on recorded information rather than invented measurements.
+
+---
+
+# 18. PERSONAL GROWTH AND ACHIEVEMENT ANALYTICS
+
+Build a personal development tracking system.
+
+Track:
+
+- Skills acquired.
+- Skills being developed.
+- Courses completed.
+- Projects completed.
+- Goals achieved.
+- Certifications.
+- Milestones.
+- Personal achievements.
+- Habit consistency.
+
+Allow users to define goals with:
+
+- Description.
+- Target date.
+- Milestones.
+- Progress percentage.
+- Success criteria.
+- Related projects.
+
+Provide:
+
+- Weekly reviews.
+- Monthly reviews.
+- Quarterly reviews.
+- Annual reviews.
+
+Generate a personal growth timeline.
+
+AI should compare actual progress with stated objectives and identify gaps.
+
+Allow exportable achievement reports.
+
+---
+
+# 19. AUTOMATION AND INTEGRATION ECOSYSTEM
+
+Create a dedicated Automations and Integrations module.
+
+This must provide the infrastructure for HEIMDAL to interact with external services.
+
+## Integration management
+
+Build a central integration registry.
+
+Each integration should have:
+
+- Name.
+- Description.
+- Provider.
+- Connection status.
+- Required permissions.
+- Configuration.
+- Last synchronization.
+- Health status.
+- Disconnect option.
+
+## Initial integration targets
+
+Implement adapters where supported:
+
+1. Google Calendar.
+2. Gmail.
+3. Google Drive.
+4. GitHub.
+5. Telegram.
+6. WhatsApp Business Platform.
+7. n8n.
+8. Anthropic.
+9. OpenAI.
+10. Google Gemini.
+11. Compatible external APIs.
+
+Do not assume every service is configured or available.
+
+Use documented APIs and supported OAuth flows.
+
+## n8n integration
+
+Create an n8n connector capable of:
+
+- Sending structured workflow requests.
+- Triggering configured workflows.
+- Receiving webhook callbacks.
+- Tracking execution status.
+- Handling failures.
+- Storing workflow references.
+
+Allow users to map HEIMDAL events to approved external workflows.
+
+Examples:
+
+- New lead created.
+- Task completed.
+- Daily briefing generated.
+- New opportunity shortlisted.
+- Client follow-up due.
+
+Implement event-based automation rather than tightly coupling external workflow logic to frontend components.
+
+## Automation builder
+
+Build a visual automation interface.
+
+Support:
+
+- Trigger selection.
+- Conditions.
+- Actions.
+- Workflow configuration.
+- Execution history.
+- Enable/disable.
+- Error reporting.
+
+Include safeguards against recursive execution and duplicate triggers.
+
+---
+
+# 20. VOICE-FIRST INTERACTION
+
+Upgrade existing voice functionality.
+
+Implement:
+
+- Speech-to-text.
+- Text-to-speech.
+- Voice command interpretation.
+- Voice conversation.
+- Spoken confirmations.
+- Interruption handling.
+- Audio playback controls.
+
+Allow users to issue commands such as:
+
+"Create a task to contact the client tomorrow."
+
+"Give me my morning briefing."
+
+"How much did I spend this month?"
+
+"Start a 45-minute focus session."
+
+"Summarize my active projects."
+
+The voice system must use the same central intelligence and tool-permission architecture as text conversations.
+
+Never execute a consequential operation solely because an ambiguous voice command was detected.
+
+Provide a visual indication of listening, processing, speaking and errors.
+
+---
+
+# 21. SECURITY, PERMISSIONS AND GOVERNANCE
+
+Security must be treated as a foundational requirement, not an optional final enhancement.
+
+## Authentication
+
+Retain and improve existing authentication.
+
+Implement:
+
+- Secure login.
+- Logout.
+- Session expiry.
+- Password recovery.
+- Account settings.
+- Session revocation.
+- Secure OAuth handling.
+
+## Database security
+
+If using Supabase:
+
+- Enable Row Level Security on all user-owned tables.
+- Implement explicit policies for SELECT, INSERT, UPDATE and DELETE.
+- Verify user ownership at the database layer.
+- Restrict service-role credentials to trusted server-side environments.
+- Validate all externally supplied data.
+- Use safe database queries.
+- Apply least-privilege principles.
+
+## AI permissions
+
+Create configurable permission levels:
+
+LEVEL 1 — OBSERVER
+Can read authorized records and provide analysis.
+
+LEVEL 2 — ADVISOR
+Can prepare drafts and suggest changes.
+
+LEVEL 3 — ASSISTED EXECUTION
+Can perform approved operations following user confirmation.
+
+LEVEL 4 — RESTRICTED AUTONOMY
+Can execute explicitly authorized low-risk operations within predefined limits.
+
+Every agent must inherit the user's permissions.
+
+## Audit logs
+
+Record:
+
+- User actions.
+- AI tool calls.
+- Agent executions.
+- Permission checks.
+- Integration activity.
+- Failed operations.
+- Administrative changes.
+
+Never store raw secrets in logs.
+
+## Data management
+
+Provide:
+
+- Data export.
+- Account data inspection.
+- Data deletion workflows.
+- Retention settings.
+- Backup and recovery.
+- Integration disconnection.
+- Memory inspection and deletion.
+
+---
+
+# 22. OFFLINE-FIRST FUNCTIONALITY AND SYNCHRONIZATION
+
+Improve the existing PWA and offline functionality.
+
+The platform must remain useful with intermittent internet connectivity.
+
+## Offline capabilities
+
+Allow local access to previously synchronized:
+
+- Tasks.
+- Notes.
+- Projects.
+- Selected venture information.
+- Calendar summaries.
+- Personal preferences.
+
+Allow creation and editing of supported records offline.
+
+## Synchronization engine
+
+Implement:
+
+- Local persistent storage.
+- Synchronization queue.
+- Retry logic.
+- Network detection.
+- Conflict detection.
+- Conflict resolution.
+- Synchronization timestamps.
+- Failed-sync visibility.
+
+Use stable record identifiers and operation identifiers.
+
+Avoid duplicate records during retries.
+
+Never silently overwrite newer remote data with older offline data.
+
+Where conflicts cannot be safely resolved, present the user with a comparison and resolution interface.
+
+AI-dependent operations must clearly indicate when connectivity is required.
+
+---
+
+# 23. ANALYTICS AND REPORTING
+
+Build a unified analytics engine.
+
+Provide module-specific dashboards and cross-module reporting.
+
+## Productivity analytics
+
+- Task completion rate.
+- Overdue tasks.
+- Time spent.
+- Focus sessions.
+- Weekly output.
+- Goal progress.
+
+## Business analytics
+
+- Revenue.
+- Expenses.
+- Profit.
+- Lead conversion.
+- Client acquisition.
+- Pipeline value.
+- Venture growth.
+
+## Personal analytics
+
+- Study consistency.
+- Learning progress.
+- Workout consistency.
+- Habit performance.
+- Personal goal progress.
+
+## Reports
+
+Support:
+
+- Daily reports.
+- Weekly reports.
+- Monthly reports.
+- Quarterly reports.
+- Custom date ranges.
+
+Allow:
+
+- PDF export.
+- CSV export.
+- Printable reports.
+
+Charts must be generated from actual database records.
+
+Provide filters for dates, ventures, projects and other relevant dimensions.
+
+---
+
+# 24. DATABASE AND BACKEND ARCHITECTURE
+
+Design the backend around normalized, maintainable and scalable data models.
+
+Inspect the existing schema before creating new tables.
+
+Reuse existing tables where appropriate.
+
+Create migrations for the new or modified structures.
+
+At minimum, ensure that the architecture supports the following entities:
+
+CORE:
+- profiles
+- user_preferences
+- user_sessions
+- notifications
+- audit_logs
+
+AI:
+- ai_providers
+- ai_models
+- ai_conversations
+- ai_messages
+- ai_memory
+- ai_agents
+- ai_agent_executions
+- ai_tool_registry
+- ai_tool_executions
+- ai_usage_records
+
+PRODUCTIVITY:
+- tasks
+- task_subtasks
+- projects
+- project_members
+- project_milestones
+- goals
+- reminders
+- calendar_events
+- focus_sessions
+
+KNOWLEDGE:
+- capture_items
+- notes
+- documents
+- document_chunks
+- knowledge_entities
+- knowledge_relationships
+- tags
+- record_tags
+
+BUSINESS:
+- ventures
+- venture_members
+- venture_goals
+- venture_metrics
+- venture_milestones
+- venture_documents
+
+CRM:
+- contacts
+- organizations
+- leads
+- opportunities
+- pipeline_stages
+- client_activities
+- communications
+- proposals
+- meetings
+
+FINANCE:
+- financial_accounts
+- transactions
+- transaction_categories
+- budgets
+- financial_goals
+- recurring_transactions
+
+LEARNING:
+- academic_courses
+- academic_subjects
+- academic_topics
+- study_sessions
+- study_resources
+- flashcards
+- quizzes
+- quiz_attempts
+- learning_progress
+
+WELLNESS:
+- exercises
+- workout_programs
+- workouts
+- workout_sets
+- body_measurements
+- nutrition_entries
+- habit_definitions
+- habit_logs
+- sleep_logs
+
+IDEAS:
+- ideas
+- idea_evaluations
+- idea_research
+- idea_milestones
+
+INTEGRATIONS:
+- integrations
+- integration_credentials
+- automation_workflows
+- automation_executions
+- webhook_events
+- synchronization_jobs
+
+Use appropriate:
+
+- Primary keys.
+- Foreign keys.
+- Unique constraints.
+- Check constraints.
+- Indexes.
+- Timestamps.
+- Soft deletion where appropriate.
+- Ownership relationships.
+
+Use UUIDs where consistent with the existing architecture.
+
+Implement pagination for large collections.
+
+Use database transactions for operations involving multiple dependent records.
+
+Create appropriate database indexes for frequently queried fields.
+
+Do not create one enormous generic JSON table to store everything.
+
+Use structured fields for important business data and JSONB only where flexible metadata is genuinely necessary.
+
+For vector search, use pgvector if supported by the existing database infrastructure.
+
+Implement tenant/user isolation from the beginning, even if the initial application is single-user.
+
+---
+
+# 25. TECHNICAL QUALITY AND PERFORMANCE
+
+Optimize the application for real-world use.
+
+Requirements:
+
+- Lazy-load heavy modules.
+- Split large bundles.
+- Optimize images.
+- Avoid unnecessary React renders.
+- Use appropriate caching.
+- Implement pagination.
+- Use virtualized lists for large datasets.
+- Optimize database queries.
+- Avoid redundant network requests.
+- Provide skeleton loading states.
+- Implement error boundaries.
+- Provide clear error messages.
+- Support mobile and desktop.
+- Avoid layout shifts.
+- Maintain responsive charts.
+- Handle slow connections gracefully.
+
+Maintain compatibility with the existing deployment method.
+
+If the application is deployed through GitHub Pages, preserve its base-path configuration and static-hosting compatibility.
+
+If new server-side functionality requires infrastructure that GitHub Pages cannot provide, implement it through an appropriate secure backend or serverless architecture.
+
+Do not put secrets or server-side operations into a public static frontend.
+
+---
+
+# 26. MOBILE EXPERIENCE
+
+The mobile interface must be treated as a first-class application experience.
+
+Implement:
+
+- Responsive layouts.
+- Touch-friendly controls.
+- Mobile navigation.
+- Compact dashboards.
+- Mobile-friendly tables.
+- Swipe gestures only where appropriate.
+- Quick capture.
+- Voice interaction.
+- Responsive AI conversations.
+- Mobile file uploads.
+- Installable PWA behavior.
+
+Test common screen widths, including:
+
+- 320px.
+- 375px.
+- 390px.
+- 430px.
+- 768px.
+- 1024px.
+- 1440px.
+
+Ensure no horizontal overflow or inaccessible controls.
+
+---
+
+# 27. TESTING AND QUALITY ASSURANCE
+
+Do not consider implementation complete merely because the application builds.
+
+Create and run a proper testing suite.
+
+## Unit tests
+
+Test:
+
+- Utility functions.
+- Validation.
+- Priority scoring.
+- Financial calculations.
+- Scheduling logic.
+- AI tool schemas.
+- Permission checks.
+- Data transformation.
+- Synchronization logic.
+
+## Integration tests
+
+Test:
+
+- Authentication.
+- Database access.
+- RLS policies.
+- AI provider connections.
+- Tool execution.
+- Agent orchestration.
+- File processing.
+- Calendar synchronization.
+- CRM workflows.
+- Offline synchronization.
+
+## End-to-end tests
+
+Test complete user journeys:
+
+1. User logs in.
+2. Creates a venture.
+3. Adds a project.
+4. Creates tasks.
+5. Adds a client.
+6. Adds a lead.
+7. Schedules a meeting.
+8. Starts a focus session.
+9. Uploads a document.
+10. Asks AI to analyze it.
+11. Generates a daily briefing.
+12. Reviews analytics.
+13. Exports a report.
+
+Test error scenarios, including:
+
+- Missing API keys.
+- Invalid credentials.
+- Expired sessions.
+- Failed network requests.
+- Duplicate submissions.
+- Database errors.
+- Interrupted AI requests.
+- Offline edits.
+- Synchronization conflicts.
+
+Use the existing test framework if one is already configured. Otherwise introduce a suitable framework compatible with the stack.
+
+---
+
+# 28. IMPLEMENTATION AND EXECUTION RULES
+
+Follow these rules throughout the development process.
+
+1. Do not stop at planning.
+2. Do not return a proposal instead of code.
+3. Do not ask for approval between development phases unless an irreversible external action or missing essential credential makes it necessary.
+4. Do not remove existing working features.
+5. Do not create fake functionality.
+6. Do not hardcode demo data into production screens.
+7. Do not leave buttons without working handlers.
+8. Do not use placeholder AI responses.
+9. Do not expose API credentials.
+10. Do not silently ignore failed requests.
+11. Do not create database migrations that destroy existing data.
+12. Do not compromise authentication or authorization for convenience.
+13. Do not claim an integration works without testing it.
+14. Do not mark an unfinished feature as complete.
+15. Do not sacrifice usability for visual effects.
+
+When a feature depends on unavailable credentials:
+
+- Build the complete integration interface.
+- Implement the backend adapter.
+- Implement configuration and validation.
+- Show a clear connection status.
+- Provide a setup instruction.
+- Mark the feature as awaiting configuration.
+
+When a feature cannot be implemented using the current hosting infrastructure:
+
+- Identify the infrastructure limitation.
+- Implement the correct service boundary.
+- Create the necessary backend interface.
+- Provide the deployment requirements.
+- Do not simulate functionality.
+
+## Development execution
+
+Implement in dependency-aware phases, but continue until all phases have been addressed.
+
+PHASE 1:
+- Codebase audit.
+- Architecture.
+- Design system.
+- Database foundation.
+- Security.
+- Application shell.
+
+PHASE 2:
+- Central AI engine.
+- AI providers.
+- Persistent memory.
+- Tool registry.
+- Agent orchestration.
+
+PHASE 3:
+- Command center.
+- Universal capture.
+- Knowledge graph.
+- Global search.
+- Focus Mode.
+- Scheduling.
+
+PHASE 4:
+- Business portfolio.
+- CRM.
+- Finance.
+- Opportunity intelligence.
+
+PHASE 5:
+- Learning.
+- Wellness.
+- Personal growth.
+- Analytics.
+
+PHASE 6:
+- Automations.
+- Integrations.
+- Voice.
+- Offline synchronization.
+
+PHASE 7:
+- Testing.
+- Performance.
+- Accessibility.
+- Security review.
+- Deployment.
+
+Do not leave unfinished phases merely because an earlier phase consumed more time. Keep a persistent implementation checklist and track actual completion.
+
+---
+
+# 29. FINAL ACCEPTANCE CRITERIA
+
+HEIMDAL V2 is only considered complete when the following conditions are satisfied.
+
+## Application
+- Existing application remains functional.
+- All major modules are accessible.
+- Navigation works.
+- Desktop and mobile layouts work.
+- Dark and light themes work.
+- User preferences persist.
+
+## Intelligence
+- At least one configured AI provider can generate real responses.
+- AI can retrieve authorized application records.
+- AI can execute supported tools.
+- Agents have distinct roles.
+- Agent orchestration works.
+- Permissions are enforced.
+- Conversation history persists.
+- Memory is inspectable and controllable.
+
+## Productivity
+- Tasks and projects persist.
+- Search works across supported modules.
+- Universal capture works.
+- Focus sessions persist.
+- Scheduling works.
+- Daily briefings use real data.
+
+## Business
+- Ventures can be created and managed.
+- CRM contacts and leads persist.
+- Pipeline stages work.
+- Financial calculations use actual transactions.
+- Ideas can be evaluated and converted into projects or ventures.
+
+## Personal development
+- Academic materials can be processed.
+- Quizzes and flashcards work.
+- Workout history persists.
+- Habits can be tracked.
+- Goals and achievements can be measured.
+
+## Infrastructure
+- Database migrations run successfully.
+- RLS and authorization are tested.
+- API credentials are protected.
+- Offline synchronization works for supported records.
+- Integrations report genuine connection status.
+- Exports work.
+- Automated tests pass.
+
+## Deployment
+- Production build completes successfully.
+- No critical console errors.
+- No exposed secrets.
+- No broken application routes.
+- Existing deployment configuration is preserved or correctly upgraded.
+- Deployment instructions are documented.
+
+---
+
+# 30. FINAL DELIVERABLES
+
+Upon completion, provide:
+
+1. Fully implemented HEIMDAL V2 source code.
+2. Updated frontend and backend architecture.
+3. Database migrations.
+4. AI agent architecture and configuration.
+5. Tool registry and execution framework.
+6. Integration adapters.
+7. Security and permission implementation.
+8. Automated testing suite.
+9. Environment variable template without actual secrets.
+10. Setup and deployment instructions.
+11. Database migration instructions.
+12. API and integration documentation.
+13. Architecture documentation.
+14. Known limitations and outstanding external configuration requirements.
+15. Final implementation report.
+
+The final report must distinguish between:
+
+- Fully implemented and tested.
+- Implemented but awaiting credentials.
+- Implemented but awaiting infrastructure.
+- Partially implemented.
+- Not implemented.
+
+Never claim that a feature is complete when it has not passed its relevant tests.
+
+---
+
+# THE ULTIMATE PRODUCT VISION
+
+HEIMDAL must become an intelligent personal operating environment capable of understanding the user's objectives, organizing their information, coordinating their activities, monitoring their progress, identifying opportunities and executing approved actions.
+
+The system should function as a unified layer connecting:
+
+LIFE + BUSINESS + LEARNING + FINANCE + WELLNESS + KNOWLEDGE + AUTOMATION + ARTIFICIAL INTELLIGENCE.
+
+Its fundamental operating philosophy is:
+
+**OBSERVE → UNDERSTAND → PRIORITIZE → PLAN → EXECUTE → LEARN → ADAPT.**
+
+Every module must contribute to this unified intelligence system.
+
+Every major feature must communicate with the appropriate underlying services.
+
+The AI must understand the application rather than merely sit inside it.
+
+The application must remain usable without AI, while AI should make the application substantially more capable.
+
+Build for long-term extensibility, reliability, privacy, performance and real-world daily use.
+
+Do not optimize for a demonstration.
+
+Build the actual product.
+
+**HEIMDAL V2 — PERSONAL INTELLIGENCE. UNIFIED EXECUTION. TOTAL CLARITY.**
+
+BEGIN BY AUDITING THE EXISTING REPOSITORY. THEN IMPLEMENT THE COMPLETE SYSTEM.
