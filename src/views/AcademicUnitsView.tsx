@@ -8,16 +8,19 @@ import {
   Trash2,
   Upload,
   Sparkles,
+  BookOpenCheck,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
-import { GraduationHeroBanner } from '../components/academic/GraduationHeroBanner';
+import { StudyHubHeroBanner, computeCourseProgressPct } from '../components/academic/StudyHubHeroBanner';
+import { OnlineCoursesSection } from '../components/academic/OnlineCoursesSection';
 import { AddAcademicUnitForm } from '../components/academic/AddAcademicUnitForm';
 import { AcademicUnitCard } from '../components/academic/AcademicUnitCard';
 import { StudyBlocksQueue } from '../components/academic/StudyBlocksQueue';
 import { DegreeMilestoneSummary } from '../components/academic/DegreeMilestoneSummary';
 import { DeliverablesTracker } from '../components/academic/DeliverablesTracker';
 import { createId } from '../lib/id';
+import { OnlineCourseRecord } from '../types/neuralTrack';
 
 export const AcademicUnitsView: React.FC = () => {
   const {
@@ -43,7 +46,17 @@ export const AcademicUnitsView: React.FC = () => {
 
   const {
     data,
+    addOnlineCourse,
+    updateOnlineCourse,
+    deleteOnlineCourse,
+    addOnlineCourseModule,
+    toggleOnlineCourseModule,
+    deleteOnlineCourseModule,
+    incrementCourseProgress,
+    logCourseStudyTime,
+    addSkill,
     addLearningResource,
+    deleteLearningResource,
     addFlashcards,
     reviewFlashcard,
     deleteFlashcard,
@@ -52,11 +65,13 @@ export const AcademicUnitsView: React.FC = () => {
   } = useHeimdalV2();
 
   const [tab, setTab] = useState<'courses' | 'flashcards' | 'quizzes'>('courses');
+  const [trackFilter, setTrackFilter] = useState<'all' | 'online' | 'school'>('all');
+  const [showAddOnlineCourse, setShowAddOnlineCourse] = useState(false);
   const [showAddUnit, setShowAddUnit] = useState(false);
 
   // Study resource & flashcards state
   const [selectedUnitId, setSelectedUnitId] = useState(
-    state.academicUnits[0]?.id ?? 'general'
+    data.onlineCourses[0]?.id ?? state.academicUnits[0]?.id ?? 'general'
   );
   const [resTitle, setResTitle] = useState('');
   const [resText, setResText] = useState('');
@@ -81,6 +96,14 @@ export const AcademicUnitsView: React.FC = () => {
     ) / 10
   );
 
+  const completedStudyMinutes = useMemo(
+    () =>
+      state.studyBlocks
+        .filter((b) => b.completed)
+        .reduce((sum, b) => sum + b.minutes, 0),
+    [state.studyBlocks]
+  );
+
   const dueFlashcards = useMemo(() => {
     const nowMs = Date.now();
     return data.flashcards.filter((c) => new Date(c.nextReviewAt).getTime() <= nowMs);
@@ -93,6 +116,18 @@ export const AcademicUnitsView: React.FC = () => {
     [data.quizzes, activeQuizId]
   );
 
+  const studyTargetOptions = useMemo(() => {
+    const onlineOpts = data.onlineCourses.map((c) => ({
+      id: c.id,
+      label: `[${c.platform}] ${c.title}`,
+    }));
+    const schoolOpts = state.academicUnits.map((u) => ({
+      id: u.id,
+      label: `${u.code} · ${u.title}`,
+    }));
+    return [...onlineOpts, ...schoolOpts];
+  }, [data.onlineCourses, state.academicUnits]);
+
   const adaptivePlan = useMemo(() => {
     const weakSet = new Set<string>();
     for (const q of data.quizzes) {
@@ -100,19 +135,38 @@ export const AcademicUnitsView: React.FC = () => {
     }
     const pendingDeliverables = state.academicDeliverables
       .filter((d) => !d.completed)
-      .slice(0, 4);
+      .slice(0, 3);
+
+    const activeOnlineCourses = data.onlineCourses
+      .filter((c) => c.status === 'in_progress' || c.status === 'not_started')
+      .slice(0, 3);
+
     const items = [
       ...[...weakSet].map((topic) => ({
         title: `Remediation Drill: ${topic}`,
         reason: 'Flagged weak topic from recent quiz',
         minutes: 30,
       })),
+      ...activeOnlineCourses.map((course) => {
+        const nextModule = course.modules.find((m) => !m.completed);
+        const pct = computeCourseProgressPct(course);
+        return {
+          title: nextModule
+            ? `${course.title}: ${nextModule.title}`
+            : `${course.title} (${course.platform})`,
+          reason: nextModule
+            ? `Next uncompleted module · ${pct}% complete`
+            : `Self-paced course progress · ${pct}% (${course.completedLessons}/${course.totalLessons} lessons)`,
+          minutes: nextModule?.durationMins ?? 25,
+        };
+      }),
       ...pendingDeliverables.map((d) => ({
         title: `${d.unitCode}: ${d.title}`,
         reason: `Due ${d.dueDate} (${d.type})`,
         minutes: 45,
       })),
     ];
+
     if (dueFlashcards.length > 0) {
       items.unshift({
         title: `Clear ${dueFlashcards.length} due SM-2 flashcards`,
@@ -121,7 +175,33 @@ export const AcademicUnitsView: React.FC = () => {
       });
     }
     return items.slice(0, 6);
-  }, [data.quizzes, state.academicDeliverables, dueFlashcards.length]);
+  }, [data.quizzes, data.onlineCourses, state.academicDeliverables, dueFlashcards.length]);
+
+  const handleQueueOnlineCourseBlock = (course: OnlineCourseRecord) => {
+    const nextMod = course.modules.find((m) => !m.completed);
+    const blockTitle = nextMod
+      ? `${course.title}: ${nextMod.title}`
+      : `${course.title} — Lesson ${course.completedLessons + 1}`;
+    const mins = nextMod?.durationMins ?? 25;
+    addStudyBlock(blockTitle, mins);
+    pushToast(`Queued ${mins}m study block for "${course.title}".`, 'success');
+  };
+
+  const handleSyncCourseToSkills = (course: OnlineCourseRecord) => {
+    const skillName = (course.skillTag || course.title).trim();
+    if (!skillName) return;
+    addSkill({
+      name: skillName,
+      category: course.category,
+      status: course.certificateEarned || course.status === 'completed' ? 'acquired' : 'developing',
+      proficiencyPct: computeCourseProgressPct(course),
+      certification: course.certificateEarned
+        ? `${course.platform} · ${course.title}`
+        : undefined,
+      notes: course.courseUrl ? `Source: ${course.courseUrl}` : `Tracked via ${course.platform}`,
+    });
+    pushToast(`Saved "${skillName}" to your Skills Matrix.`, 'success');
+  };
 
   const handleExtractAndAddResource = (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,7 +231,6 @@ export const AcademicUnitsView: React.FC = () => {
       concepts,
     });
 
-    // Auto-build starter flashcards from extracted bullet / colon lines
     const autoCards = lines
       .filter((l) => l.includes(':') && l.length > 10)
       .slice(0, 5)
@@ -194,18 +273,18 @@ export const AcademicUnitsView: React.FC = () => {
 
   return (
     <main className="flex-1 min-w-0 p-4 sm:p-5 lg:p-gutter-xl flex flex-col gap-4 sm:gap-gutter-lg">
-      {/* Module Switcher */}
+      {/* Header & Module Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-display-sm text-on-surface">
-            Learning &amp; Academic LMS
+            Study Hub
           </h1>
           <p className="text-body-md text-on-surface-variant">
-            Course units, deliverables, study materials, SM-2 spaced repetition flashcards, and adaptive study scheduling.
+            Online courses, certifications, school units, study materials, SM-2 flashcards, and adaptive study scheduling.
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg glass-panel p-1 gap-1">
+        <div className="inline-flex flex-wrap rounded-lg glass-panel p-1 gap-1">
           <button
             type="button"
             onClick={() => setTab('courses')}
@@ -213,8 +292,8 @@ export const AcademicUnitsView: React.FC = () => {
               tab === 'courses' ? 'glass-btn-primary' : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
-            <GraduationCap className="w-3.5 h-3.5" />
-            Courses &amp; Units ({state.academicUnits.length})
+            <BookOpenCheck className="w-3.5 h-3.5" />
+            Courses &amp; Progress ({data.onlineCourses.length + state.academicUnits.length})
           </button>
           <button
             type="button"
@@ -241,106 +320,197 @@ export const AcademicUnitsView: React.FC = () => {
 
       {tab === 'courses' && (
         <>
-          <GraduationHeroBanner
+          <StudyHubHeroBanner
+            onlineCourses={data.onlineCourses}
+            academicUnitsCount={state.academicUnits.length}
             settings={state.settings}
             finishLinePct={finishLinePct}
+            completedStudyMinutes={completedStudyMinutes}
+            academicsStreakDays={state.academicsStreakDays}
+            onAddOnlineCourse={() => {
+              if (trackFilter === 'school') setTrackFilter('all');
+              setShowAddOnlineCourse(true);
+            }}
+            onAddSchoolUnit={() => {
+              if (trackFilter === 'online') setTrackFilter('all');
+              setShowAddUnit(true);
+            }}
             onEditTargets={() => setSettingsOpen(true)}
           />
 
-          <DeliverablesTracker
-            deliverables={state.academicDeliverables}
-            academicUnits={state.academicUnits}
-            focusedEntityId={
-              state.settings.primaryFocusCategory === 'School'
-                ? state.settings.primaryFocusEntityId
-                : undefined
-            }
-            onPromoteDeliverable={(item) =>
-              promoteToPrimaryFocus({
-                category: 'School',
-                entityId: item.id,
-                title: `${item.unitCode} · ${item.title}`,
-              })
-            }
-            onAddDeliverable={addAcademicDeliverable}
-            onToggleDeliverable={toggleAcademicDeliverable}
-            onUpdateDeliverable={updateAcademicDeliverable}
-            onDeleteDeliverable={deleteAcademicDeliverable}
-          />
-
-          <section aria-label="Academic Units" className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-headline text-headline-md text-on-surface">
-                  Active Course Units
-                </h2>
-                <p className="text-body-sm text-on-surface-variant">
-                  Edit unit grades, milestones, or add deliverables directly inside each course card
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddUnit((prev) => !prev)}
-                className="glass-btn-cyan inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Course Unit</span>
-              </button>
-            </div>
-
-            {showAddUnit && (
-              <AddAcademicUnitForm
-                onAdd={addAcademicUnit}
-                onDone={() => setShowAddUnit(false)}
-              />
-            )}
-
-            {state.academicUnits.length === 0 ? (
-              <div className="glass-tint-slate border-dashed rounded-md p-6 text-center flex flex-col items-center gap-2.5">
-                <span className="font-title text-title-sm text-on-surface">
-                  No course units added yet
-                </span>
-                <p className="text-body-sm text-on-surface-variant max-w-md">
-                  Add your active courses to track grades, upcoming milestones, and deliverables.
-                </p>
+          {/* Track Filter Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-lg glass-panel p-1 gap-1" role="group" aria-label="Study track filter">
+              {[
+                {
+                  id: 'all' as const,
+                  label: `All Tracks (${data.onlineCourses.length + state.academicUnits.length})`,
+                },
+                {
+                  id: 'online' as const,
+                  label: `Online Courses & Certs (${data.onlineCourses.length})`,
+                },
+                {
+                  id: 'school' as const,
+                  label: `School & Degree (${state.academicUnits.length})`,
+                },
+              ].map((opt) => (
                 <button
+                  key={opt.id}
                   type="button"
-                  onClick={() => setShowAddUnit(true)}
-                  className="glass-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded font-label text-label-sm cursor-pointer"
+                  onClick={() => setTrackFilter(opt.id)}
+                  className={`px-3 py-1 rounded-md font-label text-label-sm cursor-pointer ${
+                    trackFilter === opt.id
+                      ? 'glass-btn-cyan text-primary'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add First Course Unit</span>
+                  {opt.label}
                 </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-gutter-md items-stretch">
-                {state.academicUnits.map((unit) => (
-                  <AcademicUnitCard
-                    key={unit.id}
-                    unit={unit}
-                    isFocused={
-                      state.settings.primaryFocusCategory === 'School' &&
-                      state.settings.primaryFocusEntityId === unit.id
-                    }
-                    onPromoteToFocus={(u) =>
-                      promoteToPrimaryFocus({
-                        category: 'School',
-                        entityId: u.id,
-                        title: `${u.code} · ${u.title}`,
-                      })
-                    }
-                    onUpdateUnit={updateAcademicUnit}
-                    onDeleteUnit={deleteAcademicUnit}
-                    onToggleAssignment={toggleAssignment}
-                    onAddAssignment={addAssignment}
-                    onDeleteAssignment={deleteAssignment}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+              ))}
+            </div>
+          </div>
 
-          <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
+          {/* Online Courses, Certifications & Self-Study */}
+          {trackFilter !== 'school' && (
+            <OnlineCoursesSection
+              courses={data.onlineCourses}
+              skills={data.skills}
+              showAddForm={showAddOnlineCourse}
+              onToggleAddForm={setShowAddOnlineCourse}
+              onAddCourse={(courseInput) => {
+                const created = addOnlineCourse(courseInput);
+                pushToast(`Added "${created.title}" (${created.platform}).`, 'success');
+                return created;
+              }}
+              onUpdateCourse={(id, patch) => {
+                updateOnlineCourse(id, patch);
+                pushToast('Course progress updated.', 'primary');
+              }}
+              onDeleteCourse={(id) => {
+                deleteOnlineCourse(id);
+                pushToast('Online course removed.', 'warning');
+              }}
+              onIncrementLesson={(id, delta) => {
+                incrementCourseProgress(id, delta);
+              }}
+              onLogTime={(id, mins) => {
+                logCourseStudyTime(id, mins);
+                pushToast(`Logged +${mins}m study time.`, 'success');
+              }}
+              onAddModule={addOnlineCourseModule}
+              onToggleModule={toggleOnlineCourseModule}
+              onDeleteModule={deleteOnlineCourseModule}
+              onQueueStudyBlock={handleQueueOnlineCourseBlock}
+              onSyncSkill={handleSyncCourseToSkills}
+            />
+          )}
+
+          {/* School / University Units & Deliverables */}
+          {trackFilter !== 'online' && (
+            <>
+              <DeliverablesTracker
+                deliverables={state.academicDeliverables}
+                academicUnits={state.academicUnits}
+                focusedEntityId={
+                  state.settings.primaryFocusCategory === 'School'
+                    ? state.settings.primaryFocusEntityId
+                    : undefined
+                }
+                onPromoteDeliverable={(item) =>
+                  promoteToPrimaryFocus({
+                    category: 'School',
+                    entityId: item.id,
+                    title: `${item.unitCode} · ${item.title}`,
+                  })
+                }
+                onAddDeliverable={addAcademicDeliverable}
+                onToggleDeliverable={toggleAcademicDeliverable}
+                onUpdateDeliverable={updateAcademicDeliverable}
+                onDeleteDeliverable={deleteAcademicDeliverable}
+              />
+
+              <section aria-label="School Course Units" className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-headline text-headline-md text-on-surface flex items-center gap-2">
+                      <GraduationCap className="w-5 h-5 text-success" />
+                      <span>School &amp; Degree Units ({state.academicUnits.length})</span>
+                    </h2>
+                    <p className="text-body-sm text-on-surface-variant">
+                      Track university grades, degree credits, milestones, and deliverables inside each unit card
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddUnit((prev) => !prev)}
+                    className="glass-btn-cyan inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-sm cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add School Unit</span>
+                  </button>
+                </div>
+
+                {showAddUnit && (
+                  <AddAcademicUnitForm
+                    onAdd={addAcademicUnit}
+                    onDone={() => setShowAddUnit(false)}
+                  />
+                )}
+
+                {state.academicUnits.length === 0 ? (
+                  <div className="glass-tint-slate border-dashed rounded-md p-6 text-center flex flex-col items-center gap-2.5">
+                    <span className="font-title text-title-sm text-on-surface">
+                      No school course units added yet
+                    </span>
+                    <p className="text-body-sm text-on-surface-variant max-w-md">
+                      Add formal school or degree units here if you are tracking grades, CATs, and credit milestones alongside your online courses.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddUnit(true)}
+                      className="glass-btn-cyan inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded font-label text-label-sm cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add First School Unit</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-gutter-md items-stretch">
+                    {state.academicUnits.map((unit) => (
+                      <AcademicUnitCard
+                        key={unit.id}
+                        unit={unit}
+                        isFocused={
+                          state.settings.primaryFocusCategory === 'School' &&
+                          state.settings.primaryFocusEntityId === unit.id
+                        }
+                        onPromoteToFocus={(u) =>
+                          promoteToPrimaryFocus({
+                            category: 'School',
+                            entityId: u.id,
+                            title: `${u.code} · ${u.title}`,
+                          })
+                        }
+                        onUpdateUnit={updateAcademicUnit}
+                        onDeleteUnit={deleteAcademicUnit}
+                        onToggleAssignment={toggleAssignment}
+                        onAddAssignment={addAssignment}
+                        onDeleteAssignment={deleteAssignment}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          {/* Study Blocks & Degree Milestone Summary */}
+          <section
+            className={`grid grid-cols-1 ${
+              trackFilter !== 'online' ? 'lg:grid-cols-2' : ''
+            } gap-gutter-md items-stretch`}
+          >
             <StudyBlocksQueue
               studyBlocks={state.studyBlocks}
               dailyStudyFloorMins={state.settings.dailyStudyFloorMins}
@@ -350,11 +520,13 @@ export const AcademicUnitsView: React.FC = () => {
               onDeleteBlock={deleteStudyBlock}
             />
 
-            <DegreeMilestoneSummary
-              academicUnits={state.academicUnits}
-              settings={state.settings}
-              finishLinePct={finishLinePct}
-            />
+            {trackFilter !== 'online' && (
+              <DegreeMilestoneSummary
+                academicUnits={state.academicUnits}
+                settings={state.settings}
+                finishLinePct={finishLinePct}
+              />
+            )}
           </section>
         </>
       )}
@@ -455,7 +627,7 @@ export const AcademicUnitsView: React.FC = () => {
                 type="text"
                 value={fcTopic}
                 onChange={(e) => setFcTopic(e.target.value)}
-                placeholder="Topic / Unit (e.g. Distributed Consensus)"
+                placeholder="Topic / Course (e.g. Kubernetes Ingress)"
                 className="glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               />
               <input
@@ -512,7 +684,7 @@ export const AcademicUnitsView: React.FC = () => {
                   Study Material Ingestion &amp; Concept Extractor
                 </h2>
                 <p className="text-body-sm text-on-surface-variant">
-                  Upload .txt/.md syllabus notes or paste definitions (`Term: explanation`) to auto-build flashcards.
+                  Upload .txt/.md course notes or paste definitions (`Term: explanation`) to auto-build flashcards.
                 </p>
               </div>
               <label className="glass-btn-cyan px-3 py-1.5 rounded font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer">
@@ -537,9 +709,9 @@ export const AcademicUnitsView: React.FC = () => {
                   className="glass-input rounded px-3 py-1.5 text-body-sm text-on-surface"
                 >
                   <option value="general">General Study</option>
-                  {state.academicUnits.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.code} · {u.title}
+                  {studyTargetOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
                     </option>
                   ))}
                 </select>
@@ -548,7 +720,7 @@ export const AcademicUnitsView: React.FC = () => {
                   required
                   value={resTitle}
                   onChange={(e) => setResTitle(e.target.value)}
-                  placeholder="Material title (e.g. Week 4 Distributed Systems)"
+                  placeholder="Material title (e.g. Module 3 Notes)"
                   className="glass-input rounded px-3 py-1.5 text-body-sm text-on-surface"
                 />
               </div>
@@ -557,7 +729,7 @@ export const AcademicUnitsView: React.FC = () => {
                 required
                 value={resText}
                 onChange={(e) => setResText(e.target.value)}
-                placeholder="Paste lecture notes, key terms (e.g. Raft Consensus: Leader-based consensus algorithm...) or syllabus..."
+                placeholder="Paste course notes, key terms (e.g. Raft Consensus: Leader-based consensus algorithm...) or syllabus..."
                 className="glass-input rounded p-3 text-body-sm text-on-surface font-sans"
               />
               <button
@@ -571,14 +743,24 @@ export const AcademicUnitsView: React.FC = () => {
 
             <div className="flex flex-col gap-2 max-h-56 overflow-y-auto">
               {data.learningResources.map((r) => (
-                <div key={r.id} className="glass-tint-slate rounded p-3 text-body-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="font-title text-on-surface">{r.title}</span>
-                    <span className="font-mono text-[11px] text-on-surface-variant">
-                      {r.concepts.length} concepts
-                    </span>
+                <div key={r.id} className="glass-tint-slate rounded p-3 text-body-sm flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-title text-on-surface truncate">{r.title}</span>
+                      <span className="font-mono text-[11px] text-on-surface-variant shrink-0">
+                        {r.concepts.length} concepts
+                      </span>
+                    </div>
+                    <p className="text-on-surface-variant mt-1 line-clamp-2">{r.summary}</p>
                   </div>
-                  <p className="text-on-surface-variant mt-1 line-clamp-2">{r.summary}</p>
+                  <button
+                    type="button"
+                    onClick={() => deleteLearningResource(r.id)}
+                    aria-label={`Delete resource ${r.title}`}
+                    className="text-on-surface-variant hover:text-warning p-1 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               ))}
             </div>
@@ -619,19 +801,32 @@ export const AcademicUnitsView: React.FC = () => {
               }}
               className="glass-tint-slate rounded p-3 grid grid-cols-1 sm:grid-cols-2 gap-2"
             >
+              <select
+                value={selectedUnitId}
+                onChange={(e) => setSelectedUnitId(e.target.value)}
+                aria-label="Course or unit for quiz"
+                className="glass-input sm:col-span-2 rounded px-2.5 py-1.5 text-body-sm text-on-surface"
+              >
+                <option value="general">General Study</option>
+                {studyTargetOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
               <input
                 type="text"
                 required
                 value={quizTitle}
                 onChange={(e) => setQuizTitle(e.target.value)}
-                placeholder="Quiz title (e.g. Systems Mock 1)"
+                placeholder="Quiz title (e.g. AWS Networking Drill)"
                 className="glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               />
               <input
                 type="text"
                 value={qTopic}
                 onChange={(e) => setQTopic(e.target.value)}
-                placeholder="Topic tag (e.g. CAP Theorem)"
+                placeholder="Topic tag (e.g. VPC Routing)"
                 className="glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface"
               />
               <input
@@ -740,11 +935,11 @@ export const AcademicUnitsView: React.FC = () => {
               Adaptive Study Plan
             </h2>
             <p className="text-body-sm text-on-surface-variant">
-              Prioritizes due SM-2 cards, weak quiz topics, and upcoming CAT/Exam deliverables.
+              Prioritizes due SM-2 cards, active online course modules, weak quiz topics, and upcoming deliverables.
             </p>
             {adaptivePlan.length === 0 ? (
               <div className="glass-tint-slate border-dashed rounded p-4 text-center text-body-sm text-on-surface-variant">
-                Add deliverables, flashcards, or quizzes to generate your personalized study plan.
+                Add online courses, deliverables, flashcards, or quizzes to generate your personalized study plan.
               </div>
             ) : (
               <div className="flex flex-col gap-2">

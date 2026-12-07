@@ -554,6 +554,58 @@ export interface LearningResourceRecord {
   createdAt: string;
 }
 
+export type OnlineCoursePlatform =
+  | 'Coursera'
+  | 'Udemy'
+  | 'edX'
+  | 'YouTube'
+  | 'freeCodeCamp'
+  | 'MIT OCW'
+  | 'DeepLearning.AI'
+  | 'Frontend Masters'
+  | 'Pluralsight'
+  | 'Book / Docs'
+  | 'Bootcamp'
+  | 'Other';
+
+export type OnlineCourseCategory =
+  | 'Online Course'
+  | 'Certification'
+  | 'Bootcamp'
+  | 'Self-Study / Book'
+  | 'Workshop';
+
+export type OnlineCourseStatus = 'not_started' | 'in_progress' | 'paused' | 'completed';
+
+export interface CourseModuleItem {
+  id: string;
+  title: string;
+  completed: boolean;
+  durationMins?: number;
+}
+
+export interface OnlineCourseRecord {
+  id: string;
+  title: string;
+  platform: OnlineCoursePlatform;
+  category: OnlineCourseCategory;
+  instructorOrOrg?: string;
+  courseUrl?: string;
+  status: OnlineCourseStatus;
+  completedLessons: number;
+  totalLessons: number;
+  hoursSpent: number;
+  targetHours?: number;
+  targetDate?: string;
+  certificateEarned?: boolean;
+  certificateUrl?: string;
+  skillTag?: string;
+  notes?: string;
+  modules: CourseModuleItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FlashcardItem {
   id: string;
   unitId: string;
@@ -862,6 +914,7 @@ export interface HeimdalV2Data {
   financialGoals: FinanceGoal[];
   recurringTransactions: RecurringTransaction[];
   opportunities: OpportunityRecord[];
+  onlineCourses: OnlineCourseRecord[];
   learningResources: LearningResourceRecord[];
   flashcards: FlashcardItem[];
   quizzes: QuizRecord[];

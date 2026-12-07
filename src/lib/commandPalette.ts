@@ -92,11 +92,11 @@ export function buildPaletteItems(
     {
       id: 'route-learning',
       kind: 'route',
-      title: 'Learning & Academic Units',
-      subtitle: `${state.academicUnits.length} units · ${v2Data?.flashcards.length ?? 0} flashcards`,
+      title: 'Study Hub (Online Courses, Certs & School)',
+      subtitle: `${v2Data?.onlineCourses.length ?? 0} online courses · ${state.academicUnits.length} school units · ${v2Data?.flashcards.length ?? 0} flashcards`,
       badge: 'Module',
       route: 'learning',
-      keywords: 'school university academic learning flashcards quizzes exams',
+      keywords: 'study hub online courses coursera udemy certifications bootcamps self-study school university academic learning flashcards quizzes exams',
     },
     {
       id: 'route-wellness',
@@ -205,14 +205,29 @@ export function buildPaletteItems(
   }));
 
   const academicItems: PaletteCommandItem[] = [
+    ...(v2Data?.onlineCourses ?? []).map((c) => {
+      const pct =
+        c.totalLessons > 0
+          ? Math.min(100, Math.round((c.completedLessons / c.totalLessons) * 100))
+          : 0;
+      return {
+        id: `ocrs-${c.id}`,
+        kind: 'entity' as const,
+        title: `${c.title} (${c.platform})`,
+        subtitle: `${c.category} · ${pct}% (${c.completedLessons}/${c.totalLessons}) · ${c.hoursSpent}h`,
+        badge: 'Course',
+        route: 'learning' as const,
+        keywords: `study hub online course certification ${c.platform} ${c.category} ${c.title} ${c.skillTag ?? ''}`,
+      };
+    }),
     ...state.academicUnits.map((u) => ({
       id: `unit-${u.id}`,
       kind: 'entity' as const,
       title: `${u.code} · ${u.title}`,
       subtitle: `Next: ${u.nextMilestone} (${u.dueLabel}) · ${u.gradePct}%`,
-      badge: 'Course',
+      badge: 'Unit',
       route: 'learning' as const,
-      keywords: `school course learning ${u.code} ${u.title} ${u.nextMilestone}`,
+      keywords: `study hub school course learning ${u.code} ${u.title} ${u.nextMilestone}`,
     })),
     ...state.academicDeliverables.map((d) => ({
       id: `deliv-${d.id}`,
@@ -221,7 +236,7 @@ export function buildPaletteItems(
       subtitle: `${d.type.toUpperCase()} · ${d.unitCode}${d.dueDate ? ` · Due ${d.dueDate}` : ''}`,
       badge: d.type.toUpperCase(),
       route: 'learning' as const,
-      keywords: `school ${d.type} cat report assignment ${d.title} ${d.unitCode}`,
+      keywords: `study hub school ${d.type} cat report assignment ${d.title} ${d.unitCode}`,
     })),
   ];
 

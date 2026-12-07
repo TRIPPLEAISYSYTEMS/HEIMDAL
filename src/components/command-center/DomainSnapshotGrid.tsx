@@ -8,8 +8,10 @@ import {
   Rocket,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { useHeimdalV2 } from '../../context/HeimdalV2Context';
 import { computeSemesterPct } from '../../lib/dashboardMetrics';
 import { computeVentureDaysActive, computeVentureTaskStats } from '../../lib/ventures';
+import { computeCourseProgressPct } from '../academic/StudyHubHeroBanner';
 
 export const DomainSnapshotGrid: React.FC = () => {
   const {
@@ -21,12 +23,22 @@ export const DomainSnapshotGrid: React.FC = () => {
     pendingScopeCount,
     longestVentureDaysActive,
   } = useWorkspace();
+  const { data } = useHeimdalV2();
 
   const semesterPct = computeSemesterPct(
     state.settings.degreeCreditsDone,
     state.settings.degreeCreditsTotal
   );
   const leadUnit = state.academicUnits[0];
+  const leadCourse =
+    data.onlineCourses.find((c) => c.status === 'in_progress') ?? data.onlineCourses[0];
+  const avgOnlineCoursePct =
+    data.onlineCourses.length > 0
+      ? Math.round(
+          data.onlineCourses.reduce((sum, c) => sum + computeCourseProgressPct(c), 0) /
+            data.onlineCourses.length
+        )
+      : 0;
   const pendingDeliverables = state.academicDeliverables.filter((d) => !d.completed).slice(0, 2);
   const schoolAssignments = state.academicUnits
     .flatMap((u) => u.assignments.map((a) => ({ unitId: u.id, ...a })))
@@ -57,27 +69,36 @@ export const DomainSnapshotGrid: React.FC = () => {
       aria-label="Domain Snapshots"
       className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-gutter-md items-stretch"
     >
-      {/* Card 1: School */}
+      {/* Card 1: Study Hub */}
       <article className="h-full glass-tint-cyan rounded-2xl p-gutter-lg flex flex-col justify-between gap-4">
         <div className="flex flex-col gap-3">
           <header className="flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setActiveRoute('school')}
+              onClick={() => setActiveRoute('learning')}
               className="flex items-center gap-2 hover:text-primary transition-colors cursor-pointer group"
             >
               <GraduationCap className="w-[18px] h-[18px] text-primary" />
               <h2 className="font-title text-title-sm text-on-surface group-hover:text-primary">
-                School
+                Study Hub
               </h2>
               <ArrowUpRight className="w-3.5 h-3.5 text-on-surface-variant opacity-0 group-hover:opacity-100 transition-opacity" />
             </button>
             <span className="px-2 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-mono text-mono-sm tabular-nums">
-              {state.academicUnits.length} {state.academicUnits.length === 1 ? 'unit' : 'units'}
+              {data.onlineCourses.length} online · {state.academicUnits.length} school
             </span>
           </header>
 
-          {leadUnit ? (
+          {leadCourse ? (
+            <div className="bg-surface-container-low border border-outline-variant rounded p-2.5 flex items-center justify-between gap-2">
+              <span className="text-body-sm text-on-surface-variant truncate">
+                {leadCourse.title}
+              </span>
+              <span className="font-mono text-mono-sm text-primary tabular-nums shrink-0">
+                {computeCourseProgressPct(leadCourse)}%
+              </span>
+            </div>
+          ) : leadUnit ? (
             <div className="bg-surface-container-low border border-outline-variant rounded p-2.5 flex items-center justify-between gap-2">
               <span className="text-body-sm text-on-surface-variant truncate">
                 {leadUnit.nextMilestone}
@@ -89,33 +110,50 @@ export const DomainSnapshotGrid: React.FC = () => {
           ) : (
             <button
               type="button"
-              onClick={() => setActiveRoute('school')}
+              onClick={() => setActiveRoute('learning')}
               className="bg-surface-container-low border border-dashed border-outline-variant rounded p-2.5 flex items-center justify-between text-left hover:border-primary/40 transition-colors cursor-pointer"
             >
-              <span className="text-body-sm text-on-surface-variant">No course units yet</span>
+              <span className="text-body-sm text-on-surface-variant">
+                Add online courses or school units
+              </span>
               <span className="font-mono text-mono-sm text-primary">Add →</span>
             </button>
           )}
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-body-sm text-on-surface-variant">Degree Progress</span>
+              <span className="text-body-sm text-on-surface-variant">
+                {data.onlineCourses.length > 0 ? 'Online Courses Avg' : 'Degree Progress'}
+              </span>
               <span className="font-mono text-mono-sm text-on-surface tabular-nums">
-                {semesterPct}%
+                {data.onlineCourses.length > 0 ? avgOnlineCoursePct : semesterPct}%
               </span>
             </div>
             <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
-              <div className="h-full bg-primary rounded-full" style={{ width: `${semesterPct}%` }} />
+              <div
+                className="h-full bg-primary rounded-full"
+                style={{
+                  width: `${data.onlineCourses.length > 0 ? avgOnlineCoursePct : semesterPct}%`,
+                }}
+              />
             </div>
           </div>
         </div>
 
         <div className="flex flex-col gap-2 pt-2 border-t border-outline-variant">
           <span className="font-label text-label-sm text-on-surface-variant">
-            CATs, Reports &amp; Assignments
+            {data.onlineCourses.length > 0 && pendingDeliverables.length === 0
+              ? 'Active Course Tracks'
+              : 'CATs, Reports & Assignments'}
           </span>
           {pendingDeliverables.length === 0 && schoolAssignments.length === 0 ? (
-            <span className="text-body-sm text-on-surface-variant">No deliverables tracked yet</span>
+            leadCourse ? (
+              <span className="text-body-sm text-on-surface-variant truncate">
+                {leadCourse.platform} · {leadCourse.completedLessons}/{leadCourse.totalLessons} lessons · {leadCourse.hoursSpent}h
+              </span>
+            ) : (
+              <span className="text-body-sm text-on-surface-variant">No deliverables tracked yet</span>
+            )
           ) : (
             <>
               {pendingDeliverables.map((item) => (

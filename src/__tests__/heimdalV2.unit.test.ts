@@ -21,6 +21,7 @@ import {
 } from '../lib/heimdalV2Helpers';
 import { generateDailyBriefingSnapshot } from '../lib/briefingEngine';
 import { createInitialHeimdalV2Data } from '../context/HeimdalV2Context';
+import { computeCourseProgressPct } from '../components/academic/StudyHubHeroBanner';
 import type { CalendarEventItem, FinanceTransaction, WorkspaceState } from '../types/neuralTrack';
 
 describe('Heimdal V2 Core Domain Helpers', () => {
@@ -313,5 +314,62 @@ describe('Heimdal V2 Core Domain Helpers', () => {
     expect(pts.totalPoints).toBe(100);
     expect(pts.byCategory.lift).toBe(35);
     expect(pts.byCategory.lap_timer).toBe(25);
+  });
+
+  it('initializes onlineCourses in Study Hub data and computes lesson, module, and completed course progress accurately', () => {
+    const v2 = createInitialHeimdalV2Data();
+    expect(Array.isArray(v2.onlineCourses)).toBe(true);
+    expect(v2.onlineCourses).toHaveLength(0);
+
+    const byLessons = computeCourseProgressPct({
+      id: 'oc-1',
+      title: 'Designing Data-Intensive Applications',
+      platform: 'Book / Docs',
+      category: 'Self-Study / Book',
+      status: 'in_progress',
+      completedLessons: 6,
+      totalLessons: 12,
+      hoursSpent: 8.5,
+      modules: [],
+      createdAt: '2026-12-06T10:00:00Z',
+      updatedAt: '2026-12-06T10:00:00Z',
+    });
+    expect(byLessons).toBe(50);
+
+    const byModules = computeCourseProgressPct({
+      id: 'oc-2',
+      title: 'AWS Solutions Architect',
+      platform: 'Coursera',
+      category: 'Certification',
+      status: 'in_progress',
+      completedLessons: 0,
+      totalLessons: 0,
+      hoursSpent: 4,
+      modules: [
+        { id: 'm1', title: 'IAM & VPC', completed: true },
+        { id: 'm2', title: 'EC2 & Auto Scaling', completed: true },
+        { id: 'm3', title: 'S3 & Storage', completed: false },
+        { id: 'm4', title: 'Serverless', completed: false },
+      ],
+      createdAt: '2026-12-06T10:00:00Z',
+      updatedAt: '2026-12-06T10:00:00Z',
+    });
+    expect(byModules).toBe(50);
+
+    const completedNoCounts = computeCourseProgressPct({
+      id: 'oc-3',
+      title: 'Docker Workshop',
+      platform: 'YouTube',
+      category: 'Workshop',
+      status: 'completed',
+      completedLessons: 0,
+      totalLessons: 0,
+      hoursSpent: 3,
+      certificateEarned: true,
+      modules: [],
+      createdAt: '2026-12-06T10:00:00Z',
+      updatedAt: '2026-12-06T10:00:00Z',
+    });
+    expect(completedNoCounts).toBe(100);
   });
 });

@@ -55,8 +55,10 @@ import {
   LapTimerSession,
   LearningResourceRecord,
   LiftProgressEntry,
+  CourseModuleItem,
   NoteRecord,
   NutritionEntry,
+  OnlineCourseRecord,
   OpportunityRecord,
   PeriodicReviewRecord,
   QuizRecord,
@@ -137,6 +139,7 @@ export function createInitialHeimdalV2Data(): HeimdalV2Data {
     financialGoals: [],
     recurringTransactions: [],
     opportunities: [],
+    onlineCourses: [],
     learningResources: [],
     flashcards: [],
     quizzes: [],
@@ -201,6 +204,7 @@ function readLocalV2(uid: string | null): HeimdalV2Data {
       liftProgressHistory: Array.isArray(parsed.liftProgressHistory) ? parsed.liftProgressHistory : [],
       lapTimerSessions: Array.isArray(parsed.lapTimerSessions) ? parsed.lapTimerSessions : [],
       achievementPointsLog: Array.isArray(parsed.achievementPointsLog) ? parsed.achievementPointsLog : [],
+      onlineCourses: Array.isArray(parsed.onlineCourses) ? parsed.onlineCourses : [],
       crmStages:
         Array.isArray(parsed.crmStages) && parsed.crmStages.length > 0
           ? parsed.crmStages
@@ -300,7 +304,18 @@ interface HeimdalV2ContextValue {
   updateOpportunity: (id: string, patch: Partial<OpportunityRecord>) => void;
   deleteOpportunity: (id: string) => void;
   // Learning
+  addOnlineCourse: (
+    course: Omit<OnlineCourseRecord, 'id' | 'createdAt' | 'updatedAt'>
+  ) => OnlineCourseRecord;
+  updateOnlineCourse: (id: string, patch: Partial<OnlineCourseRecord>) => void;
+  deleteOnlineCourse: (id: string) => void;
+  addOnlineCourseModule: (courseId: string, title: string, durationMins?: number) => void;
+  toggleOnlineCourseModule: (courseId: string, moduleId: string) => void;
+  deleteOnlineCourseModule: (courseId: string, moduleId: string) => void;
+  incrementCourseProgress: (courseId: string, deltaLessons: number) => void;
+  logCourseStudyTime: (courseId: string, minutes: number) => void;
   addLearningResource: (res: Omit<LearningResourceRecord, 'id' | 'createdAt'>) => LearningResourceRecord;
+  deleteLearningResource: (id: string) => void;
   addFlashcards: (cards: Omit<FlashcardItem, 'id' | 'easeFactor' | 'intervalDays' | 'repetitions' | 'nextReviewAt'>[]) => void;
   reviewFlashcard: (id: string, quality: 0 | 1 | 2 | 3 | 4 | 5) => void;
   deleteFlashcard: (id: string) => void;
@@ -1275,6 +1290,188 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   // Learning
+  const addOnlineCourse = useCallback(
+    (course: Omit<OnlineCourseRecord, 'id' | 'createdAt' | 'updatedAt'>): OnlineCourseRecord => {
+      const now = new Date().toISOString();
+      const totalLessons = Math.max(0, Math.round(course.totalLessons || 0));
+      const completedLessons = Math.max(
+        0,
+        totalLessons > 0 ? Math.min(totalLessons, Math.round(course.completedLessons || 0)) : Math.round(course.completedLessons || 0)
+      );
+      const inferredStatus: OnlineCourseRecord['status'] =
+        course.status ??
+        (totalLessons > 0 && completedLessons >= totalLessons
+          ? 'completed'
+          : completedLessons > 0
+          ? 'in_progress'
+          : 'not_started');
+
+      const entry: OnlineCourseRecord = {
+        ...course,
+        id: createId('ocrs'),
+        totalLessons,
+        completedLessons,
+        hoursSpent: Math.max(0, Math.round((course.hoursSpent || 0) * 100) / 100),
+        status: inferredStatus,
+        modules: Array.isArray(course.modules) ? course.modules : [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setData((prev) => ({ ...prev, onlineCourses: [entry, ...prev.onlineCourses] }));
+      queueSyncOp('online_course', entry.id, 'create');
+      return entry;
+    },
+    [queueSyncOp]
+  );
+
+  const updateOnlineCourse = useCallback((id: string, patch: Partial<OnlineCourseRecord>) => {
+    setData((prev) => ({
+      ...prev,
+      onlineCourses: prev.onlineCourses.map((c) => {
+        if (c.id !== id) return c;
+        const nextTotal =
+          patch.totalLessons !== undefined ? Math.max(0, Math.round(patch.totalLessons)) : c.totalLessons;
+        const rawCompleted =
+          patch.completedLessons !== undefined ? Math.max(0, Math.round(patch.completedLessons)) : c.completedLessons;
+        const nextCompleted = nextTotal > 0 ? Math.min(nextTotal, rawCompleted) : rawCompleted;
+        return {
+          ...c,
+          ...patch,
+          totalLessons: nextTotal,
+          completedLessons: nextCompleted,
+          hoursSpent:
+            patch.hoursSpent !== undefined
+              ? Math.max(0, Math.round(patch.hoursSpent * 100) / 100)
+              : c.hoursSpent,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  }, []);
+
+  const deleteOnlineCourse = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      onlineCourses: prev.onlineCourses.filter((c) => c.id !== id),
+    }));
+  }, []);
+
+  const addOnlineCourseModule = useCallback(
+    (courseId: string, title: string, durationMins?: number) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      const newMod: CourseModuleItem = {
+        id: createId('cmod'),
+        title: trimmed,
+        completed: false,
+        ...(durationMins && durationMins > 0 ? { durationMins: Math.round(durationMins) } : {}),
+      };
+      setData((prev) => ({
+        ...prev,
+        onlineCourses: prev.onlineCourses.map((c) =>
+          c.id === courseId
+            ? {
+                ...c,
+                modules: [...c.modules, newMod],
+                updatedAt: new Date().toISOString(),
+              }
+            : c
+        ),
+      }));
+    },
+    []
+  );
+
+  const toggleOnlineCourseModule = useCallback((courseId: string, moduleId: string) => {
+    setData((prev) => ({
+      ...prev,
+      onlineCourses: prev.onlineCourses.map((c) => {
+        if (c.id !== courseId) return c;
+        const nextModules = c.modules.map((m) =>
+          m.id === moduleId ? { ...m, completed: !m.completed } : m
+        );
+        const doneCount = nextModules.filter((m) => m.completed).length;
+        const allDone = nextModules.length > 0 && doneCount === nextModules.length;
+        const syncLessons =
+          c.totalLessons === c.modules.length || c.totalLessons === 0
+            ? {
+                completedLessons: doneCount,
+                totalLessons: nextModules.length,
+              }
+            : {};
+        const nextStatus: OnlineCourseRecord['status'] = allDone
+          ? 'completed'
+          : doneCount > 0 && c.status === 'not_started'
+          ? 'in_progress'
+          : c.status;
+        return {
+          ...c,
+          ...syncLessons,
+          modules: nextModules,
+          status: nextStatus,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  }, []);
+
+  const deleteOnlineCourseModule = useCallback((courseId: string, moduleId: string) => {
+    setData((prev) => ({
+      ...prev,
+      onlineCourses: prev.onlineCourses.map((c) =>
+        c.id === courseId
+          ? {
+              ...c,
+              modules: c.modules.filter((m) => m.id !== moduleId),
+              updatedAt: new Date().toISOString(),
+            }
+          : c
+      ),
+    }));
+  }, []);
+
+  const incrementCourseProgress = useCallback((courseId: string, deltaLessons: number) => {
+    setData((prev) => ({
+      ...prev,
+      onlineCourses: prev.onlineCourses.map((c) => {
+        if (c.id !== courseId) return c;
+        const rawNext = Math.max(0, c.completedLessons + deltaLessons);
+        const nextCompleted = c.totalLessons > 0 ? Math.min(c.totalLessons, rawNext) : rawNext;
+        let nextStatus = c.status;
+        if (c.totalLessons > 0 && nextCompleted >= c.totalLessons) {
+          nextStatus = 'completed';
+        } else if (nextCompleted > 0 && (c.status === 'not_started' || c.status === 'completed')) {
+          nextStatus = 'in_progress';
+        } else if (nextCompleted === 0 && c.status !== 'paused') {
+          nextStatus = 'not_started';
+        }
+        return {
+          ...c,
+          completedLessons: nextCompleted,
+          status: nextStatus,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  }, []);
+
+  const logCourseStudyTime = useCallback((courseId: string, minutes: number) => {
+    if (!Number.isFinite(minutes) || minutes <= 0) return;
+    setData((prev) => ({
+      ...prev,
+      onlineCourses: prev.onlineCourses.map((c) => {
+        if (c.id !== courseId) return c;
+        const addedHours = minutes / 60;
+        return {
+          ...c,
+          hoursSpent: Math.round((c.hoursSpent + addedHours) * 100) / 100,
+          status: c.status === 'not_started' ? 'in_progress' : c.status,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  }, []);
+
   const addLearningResource = useCallback(
     (res: Omit<LearningResourceRecord, 'id' | 'createdAt'>): LearningResourceRecord => {
       const entry: LearningResourceRecord = {
@@ -1287,6 +1484,13 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
     },
     []
   );
+
+  const deleteLearningResource = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      learningResources: prev.learningResources.filter((r) => r.id !== id),
+    }));
+  }, []);
 
   const addFlashcards = useCallback(
     (
@@ -1901,7 +2105,16 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       addOpportunity,
       updateOpportunity,
       deleteOpportunity,
+      addOnlineCourse,
+      updateOnlineCourse,
+      deleteOnlineCourse,
+      addOnlineCourseModule,
+      toggleOnlineCourseModule,
+      deleteOnlineCourseModule,
+      incrementCourseProgress,
+      logCourseStudyTime,
       addLearningResource,
+      deleteLearningResource,
       addFlashcards,
       reviewFlashcard,
       deleteFlashcard,
@@ -1995,7 +2208,16 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       addOpportunity,
       updateOpportunity,
       deleteOpportunity,
+      addOnlineCourse,
+      updateOnlineCourse,
+      deleteOnlineCourse,
+      addOnlineCourseModule,
+      toggleOnlineCourseModule,
+      deleteOnlineCourseModule,
+      incrementCourseProgress,
+      logCourseStudyTime,
       addLearningResource,
+      deleteLearningResource,
       addFlashcards,
       reviewFlashcard,
       deleteFlashcard,

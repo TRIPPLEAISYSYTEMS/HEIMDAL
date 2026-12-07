@@ -50,7 +50,7 @@ export const MobileNavBar: React.FC = () => {
     { id: 'ventures', label: 'Ventures & Ideas', icon: Rocket },
     { id: 'clients', label: 'Clients & CRM', icon: Briefcase },
     { id: 'finance', label: 'Finance (KES)', icon: Wallet },
-    { id: 'learning', label: 'Learning & School', icon: GraduationCap },
+    { id: 'learning', label: 'Study Hub', icon: GraduationCap },
     { id: 'wellness', label: 'Wellness & Fitness', icon: Dumbbell },
     { id: 'knowledge', label: 'Knowledge & Graph', icon: Network },
     { id: 'automations', label: 'Automations', icon: Workflow },

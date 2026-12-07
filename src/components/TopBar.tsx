@@ -34,7 +34,7 @@ const MODULE_LABELS: Record<V2ModuleRoute, string> = {
   ventures: 'Ventures & Opportunities',
   clients: 'Clients & CRM',
   finance: 'Personal Finance',
-  learning: 'Learning & School',
+  learning: 'Study Hub',
   wellness: 'Wellness & Fitness',
   knowledge: 'Knowledge & Capture',
   automations: 'Automations & Integrations',

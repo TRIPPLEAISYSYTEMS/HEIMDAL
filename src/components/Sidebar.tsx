@@ -91,9 +91,9 @@ export const Sidebar: React.FC = () => {
       items: [
         {
           id: 'learning',
-          label: 'Learning & School',
+          label: 'Study Hub',
           icon: GraduationCap,
-          badge: dueFlashcards || state.academicUnits.length || null,
+          badge: dueFlashcards || (state.academicUnits.length + data.onlineCourses.length) || null,
         },
         {
           id: 'wellness',
