@@ -1,22 +1,29 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
   Code2,
   Download,
   ExternalLink,
   GitBranch,
+  LogIn,
   RefreshCw,
   RotateCcw,
   Shield,
   Sliders,
   SunMoon,
   Trash2,
+  Upload,
   UserCheck,
 } from 'lucide-react';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_AGENT_SETTINGS, type AgentProviderId } from '../lib/agentProviders';
+import { parseFullHeimdalBackupJson } from '../lib/v2CloudSync';
 import {
   configureOllamaEndpoint,
   fetchAiCatalog,
@@ -63,16 +70,29 @@ export const SettingsView: React.FC = () => {
     resolveSyncConflict,
     clearCompletedSyncOps,
     exportAllV2Json,
+    importAllV2Data,
+    v2SyncHealth,
+    forceSyncV2Now,
   } = useHeimdalV2();
-  const { state, pushToast, resetWorkspace, setSettingsOpen } = useWorkspace();
-  const { user, guestMode, signOutUser } = useAuth();
+  const {
+    state,
+    pushToast,
+    resetWorkspace,
+    setSettingsOpen,
+    importWorkspacePayload,
+    v1SyncHealth,
+    forceSyncV1Now,
+  } = useWorkspace();
+  const { user, emailVerified, guestMode, supabaseConfigured, signOutUser, exitGuestMode } = useAuth();
   const apiBaseUrl = state.settings.agent?.apiBaseUrl ?? DEFAULT_AGENT_SETTINGS.apiBaseUrl;
 
   const [activeTab, setActiveTab] = useState<'general' | 'ai' | 'weights' | 'sync' | 'audit'>('general');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [syncingNow, setSyncingNow] = useState(false);
   const [catalogProviders, setCatalogProviders] = useState<ProviderCatalogEntry[]>([]);
   const [testingProviderId, setTestingProviderId] = useState<AgentProviderId | null>(null);
   const [refreshingProviderId, setRefreshingProviderId] = useState<AgentProviderId | 'all' | null>(null);
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadAiCatalog = useCallback(async () => {
     if (guestMode || !user) return;
@@ -110,6 +130,48 @@ export const SettingsView: React.FC = () => {
     pushToast('Exported full workspace backup JSON.', 'success');
   };
 
+  const handleImportBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const parsed = parseFullHeimdalBackupJson(raw);
+      if (parsed.v1Payload) {
+        importWorkspacePayload(parsed.v1Payload);
+      }
+      if (parsed.v2Data) {
+        importAllV2Data(parsed.v2Data);
+      }
+      pushToast('Restored workspace backup from JSON file.', 'success');
+      if (user && emailVerified && supabaseConfigured) {
+        setSyncingNow(true);
+        await Promise.all([forceSyncV1Now(), forceSyncV2Now()]);
+        setSyncingNow(false);
+      }
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to import backup JSON.', 'warning');
+    }
+  };
+
+  const handleForceCloudSync = async () => {
+    if (!user || !emailVerified || !supabaseConfigured) {
+      pushToast('Sign in with a verified account to sync to Supabase.', 'warning');
+      return;
+    }
+    setSyncingNow(true);
+    const [ok1, ok2] = await Promise.all([forceSyncV1Now(), forceSyncV2Now()]);
+    setSyncingNow(false);
+    if (ok1 && ok2) {
+      pushToast('All V1 & V2 workspace data synced to Supabase.', 'success');
+    } else {
+      pushToast(
+        'Cloud sync reported an error — check Sync & Conflicts tab for details.',
+        'warning'
+      );
+    }
+  };
+
   return (
     <main className="flex-1 min-w-0 p-4 lg:p-gutter-xl flex flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -128,6 +190,21 @@ export const SettingsView: React.FC = () => {
             className="px-3 py-2 rounded-lg glass-btn font-label text-label-sm text-on-surface cursor-pointer"
           >
             Provider &amp; Focus Targets Modal
+          </button>
+          <input
+            ref={restoreInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportBackupFile}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => restoreInputRef.current?.click()}
+            className="px-3 py-2 rounded-lg glass-btn-emerald font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Restore JSON Backup</span>
           </button>
           <button
             type="button"
@@ -281,11 +358,90 @@ export const SettingsView: React.FC = () => {
               <h2 className="font-title text-title-sm text-on-surface">Account, Sessions &amp; Danger Zone</h2>
             </div>
 
-            <div className="glass-tint-slate rounded-lg p-3 text-body-sm">
-              <p className="text-on-surface font-medium">
-                {user ? `Signed in as ${user.email ?? user.uid}` : 'Local Offline / Guest Session'}
-              </p>
-              <p className="text-xs text-on-surface-variant mt-1">
+            <div className="glass-tint-slate rounded-lg p-3 text-body-sm flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-on-surface font-medium flex items-center gap-2">
+                  {user && emailVerified && supabaseConfigured ? (
+                    <Cloud className="w-4 h-4 text-success shrink-0" />
+                  ) : (
+                    <CloudOff className="w-4 h-4 text-warning shrink-0" />
+                  )}
+                  <span>
+                    {user ? `Signed in as ${user.email ?? user.uid}` : 'Local Offline / Guest Session'}
+                  </span>
+                </p>
+                {user && emailVerified && supabaseConfigured && (
+                  <button
+                    type="button"
+                    disabled={syncingNow}
+                    onClick={handleForceCloudSync}
+                    className="px-2.5 py-1 rounded-md glass-btn-cyan text-xs font-label inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingNow ? 'animate-spin' : ''}`} />
+                    <span>{syncingNow ? 'Syncing...' : 'Sync Now'}</span>
+                  </button>
+                )}
+              </div>
+
+              {!supabaseConfigured ? (
+                <p className="text-xs text-warning leading-relaxed">
+                  Cloud sync is disabled on this build because <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
+                  <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> are not set. Data stays in this browser only — set those variables in Secrets or use Export/Restore JSON Backup when switching domains.
+                </p>
+              ) : !user ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <p className="text-xs text-warning leading-relaxed">
+                    Guest mode stores data in this browser only. Sign in to sync V1 &amp; V2 data across deployments.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={exitGuestMode}
+                    className="px-3 py-1.5 rounded-lg glass-btn-primary text-xs font-label inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Sign In for Cloud Sync</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
+                  <div className="rounded-md bg-surface-container/60 px-2.5 py-1.5 flex items-center justify-between">
+                    <span className="text-on-surface-variant">Core Workspace (V1):</span>
+                    <span
+                      className={`font-mono ${
+                        v1SyncHealth.status === 'synced'
+                          ? 'text-success'
+                          : v1SyncHealth.status === 'error'
+                          ? 'text-error'
+                          : 'text-warning'
+                      }`}
+                    >
+                      {v1SyncHealth.status}
+                    </span>
+                  </div>
+                  <div className="rounded-md bg-surface-container/60 px-2.5 py-1.5 flex items-center justify-between">
+                    <span className="text-on-surface-variant">Fitness, CRM &amp; V2:</span>
+                    <span
+                      className={`font-mono ${
+                        v2SyncHealth.status === 'synced'
+                          ? 'text-success'
+                          : v2SyncHealth.status === 'error'
+                          ? 'text-error'
+                          : 'text-warning'
+                      }`}
+                    >
+                      {v2SyncHealth.status}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {(v1SyncHealth.errorMessage || v2SyncHealth.errorMessage) && (
+                <p className="text-xs text-warning leading-relaxed">
+                  {v1SyncHealth.errorMessage || v2SyncHealth.errorMessage}
+                </p>
+              )}
+
+              <p className="text-xs text-on-surface-variant mt-0.5">
                 AI keys, provider secrets, and webhook tokens remain strictly server-side in environment variables.
               </p>
             </div>
@@ -534,6 +690,69 @@ export const SettingsView: React.FC = () => {
 
       {activeTab === 'sync' && (
         <div className="flex flex-col gap-4">
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-title text-title-sm text-on-surface flex items-center gap-2">
+                <Cloud className="w-4 h-4 text-primary" />
+                <span>Supabase Cloud Persistence Diagnostics</span>
+              </h2>
+              {user && emailVerified && supabaseConfigured && (
+                <button
+                  type="button"
+                  disabled={syncingNow}
+                  onClick={handleForceCloudSync}
+                  className="px-3 py-1.5 rounded-lg glass-btn-cyan text-xs font-label inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingNow ? 'animate-spin' : ''}`} />
+                  <span>{syncingNow ? 'Syncing All Data...' : 'Sync V1 & V2 to Cloud Now'}</span>
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="glass-tint-slate rounded-lg p-3 flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-label text-on-surface">V1 Workspace Table (`workspaces`)</span>
+                  {v1SyncHealth.status === 'synced' ? (
+                    <CheckCircle2 className="w-4 h-4 text-success" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 text-warning" />
+                  )}
+                </div>
+                <span className="font-mono text-on-surface-variant">
+                  Status: {v1SyncHealth.status}
+                  {v1SyncHealth.lastSyncedAt
+                    ? ` · ${new Date(v1SyncHealth.lastSyncedAt).toLocaleTimeString()}`
+                    : ''}
+                </span>
+                {v1SyncHealth.errorMessage && (
+                  <span className="text-warning">{v1SyncHealth.errorMessage}</span>
+                )}
+              </div>
+              <div className="glass-tint-slate rounded-lg p-3 flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-label text-on-surface">
+                    V2 Snapshot (`heimdal_v2_snapshots`)
+                  </span>
+                  {v2SyncHealth.status === 'synced' ? (
+                    <CheckCircle2 className="w-4 h-4 text-success" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 text-warning" />
+                  )}
+                </div>
+                <span className="font-mono text-on-surface-variant">
+                  Status: {v2SyncHealth.status}
+                  {v2SyncHealth.source ? ` (${v2SyncHealth.source})` : ''}
+                  {v2SyncHealth.lastSyncedAt
+                    ? ` · ${new Date(v2SyncHealth.lastSyncedAt).toLocaleTimeString()}`
+                    : ''}
+                </span>
+                {v2SyncHealth.errorMessage && (
+                  <span className="text-warning">{v2SyncHealth.errorMessage}</span>
+                )}
+              </div>
+            </div>
+          </section>
+
           {unresolvedConflicts.length > 0 && (
             <section className="glass-tint-amber rounded-xl p-4 flex flex-col gap-3">
               <h2 className="font-title text-title-sm text-on-surface">

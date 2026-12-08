@@ -6,6 +6,7 @@ import {
   sanitizeSettings,
   sanitizeWorkspacePayload,
 } from './workspaceSync';
+import { idbWorkspaceGet, idbWorkspaceRemove, idbWorkspaceSet } from './workspaceIdb';
 
 const OFFLINE_CACHE_KEY = 'neural_track_offline_pending_v1';
 const LOCAL_MIRROR_PREFIX = 'neural_track_workspace_v3_';
@@ -41,6 +42,57 @@ function normalizeOwnerUid(val: unknown): string | null {
   return SAFE_UID_PATTERN.test(val) ? val : null;
 }
 
+export function hasMeaningfulWorkspaceData(
+  candidate: WorkspaceState | PersistedWorkspacePayload | null | undefined
+): boolean {
+  if (!candidate) return false;
+  const base = createInitialWorkspaceState();
+  if (
+    candidate.priorityTasks.length > 0 ||
+    candidate.academicUnits.length > 0 ||
+    candidate.academicDeliverables.length > 0 ||
+    candidate.studyBlocks.length > 0 ||
+    candidate.ventures.length > 0 ||
+    candidate.shippedReleases.length > 0 ||
+    candidate.clientProjects.length > 0 ||
+    candidate.scopeCreepItems.length > 0 ||
+    candidate.habits.length > 0 ||
+    candidate.lifts.length > 0 ||
+    candidate.habitTriggers.length > 0 ||
+    candidate.waitlistIdeas.length > 0 ||
+    candidate.workHistory.length > 0 ||
+    candidate.platformAlarms.length > 0 ||
+    candidate.gymRunStreakDays > 0 ||
+    candidate.academicsStreakDays > 0 ||
+    candidate.focusLockActive
+  ) {
+    return true;
+  }
+
+  const defaultDayMap = new Map(base.trainingDays.map((d) => [d.id, d]));
+  const trainingChanged = candidate.trainingDays.some((day) => {
+    const def = defaultDayMap.get(day.id);
+    if (!def) return true;
+    return (
+      day.completed ||
+      (day.volumeKg ?? 0) > 0 ||
+      (day.distanceKm ?? 0) > 0 ||
+      day.title !== def.title ||
+      day.subtitle !== def.subtitle
+    );
+  });
+  if (trainingChanged) return true;
+
+  if (
+    JSON.stringify(sanitizeSettings(candidate.settings)) !==
+    JSON.stringify(sanitizeSettings(base.settings))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export function isTransientOfflineError(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return true;
@@ -72,10 +124,11 @@ export function isTransientOfflineError(error: unknown): boolean {
   );
 }
 
-export function getOfflineCache(forUid?: string | null): OfflineCacheRecord | null {
+function parseOfflineRecordRaw(
+  raw: string,
+  forUid?: string | null
+): OfflineCacheRecord | null {
   try {
-    const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
-    if (!raw) return null;
     const parsed = safeJsonParse(raw);
     if (!isPlainRecord(parsed) || !isPlainRecord(parsed.payload)) {
       return null;
@@ -111,6 +164,38 @@ export function getOfflineCache(forUid?: string | null): OfflineCacheRecord | nu
   }
 }
 
+export function getOfflineCache(forUid?: string | null): OfflineCacheRecord | null {
+  try {
+    const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
+    if (!raw) return null;
+    return parseOfflineRecordRaw(raw, forUid);
+  } catch {
+    return null;
+  }
+}
+
+export async function getOfflineCacheWithIdbFallback(
+  forUid?: string | null
+): Promise<OfflineCacheRecord | null> {
+  const syncRec = getOfflineCache(forUid);
+  if (syncRec) return syncRec;
+  try {
+    const idbRaw = await idbWorkspaceGet(OFFLINE_CACHE_KEY);
+    if (!idbRaw) return null;
+    const parsed = parseOfflineRecordRaw(idbRaw, forUid);
+    if (parsed) {
+      try {
+        localStorage.setItem(OFFLINE_CACHE_KEY, idbRaw);
+      } catch {
+        // Ignore quota errors
+      }
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 export function saveOfflineCache(
   ownerUid: string | null,
   state: WorkspaceState
@@ -136,7 +221,9 @@ export function saveOfflineCache(
         existing && existing.ownerUid === safeUid ? existing.pendingCount + 1 : 1,
     };
 
-    localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify(record));
+    const serialized = JSON.stringify(record);
+    localStorage.setItem(OFFLINE_CACHE_KEY, serialized);
+    void idbWorkspaceSet(OFFLINE_CACHE_KEY, serialized);
     return record;
   } catch {
     return null;
@@ -146,8 +233,10 @@ export function saveOfflineCache(
 export function clearOfflineCache(clearGuestMirror = false): void {
   try {
     localStorage.removeItem(OFFLINE_CACHE_KEY);
+    void idbWorkspaceRemove(OFFLINE_CACHE_KEY);
     if (clearGuestMirror) {
       localStorage.removeItem(`${LOCAL_MIRROR_PREFIX}local`);
+      void idbWorkspaceRemove(`${LOCAL_MIRROR_PREFIX}local`);
     }
     for (const key of LEGACY_KEYS) {
       localStorage.removeItem(key);
@@ -157,19 +246,29 @@ export function clearOfflineCache(clearGuestMirror = false): void {
   }
 }
 
-export function clearUserLocalData(uid: string | null): void {
+export function clearUserLocalData(uid: string | null, preserveUnsynced = true): void {
   const safeUid = normalizeOwnerUid(uid);
   try {
-    if (safeUid) {
+    const existingPending = getOfflineCache();
+    const hasUnsyncedForUser =
+      preserveUnsynced &&
+      existingPending &&
+      (existingPending.ownerUid === safeUid || existingPending.ownerUid === null) &&
+      hasMeaningfulWorkspaceData(existingPending.payload);
+
+    if (safeUid && !hasUnsyncedForUser) {
       localStorage.removeItem(`${LOCAL_MIRROR_PREFIX}${safeUid}`);
+      void idbWorkspaceRemove(`${LOCAL_MIRROR_PREFIX}${safeUid}`);
       localStorage.removeItem(`heimdal_agent_chat_v2_${safeUid}`);
     }
-    localStorage.removeItem('heimdal_agent_chat_v2_local');
-    localStorage.removeItem('heimdal_agent_chat_v1');
-    localStorage.removeItem('heimdal_agent_chat_pending_v2');
-    const existing = getOfflineCache();
-    if (existing && (existing.ownerUid === safeUid || existing.ownerUid === null)) {
+    if (!preserveUnsynced) {
+      localStorage.removeItem('heimdal_agent_chat_v2_local');
+      localStorage.removeItem('heimdal_agent_chat_v1');
+      localStorage.removeItem('heimdal_agent_chat_pending_v2');
+    }
+    if (!hasUnsyncedForUser && existingPending && (existingPending.ownerUid === safeUid || existingPending.ownerUid === null)) {
       localStorage.removeItem(OFFLINE_CACHE_KEY);
+      void idbWorkspaceRemove(OFFLINE_CACHE_KEY);
     }
     for (const key of LEGACY_KEYS) {
       localStorage.removeItem(key);
@@ -184,7 +283,9 @@ export function saveLocalWorkspaceMirror(uid: string | null, state: WorkspaceSta
     const safeUid = normalizeOwnerUid(uid);
     const key = `${LOCAL_MIRROR_PREFIX}${safeUid ?? 'local'}`;
     const payload = sanitizeWorkspacePayload(state);
-    localStorage.setItem(key, JSON.stringify(payload));
+    const serialized = JSON.stringify(payload);
+    localStorage.setItem(key, serialized);
+    void idbWorkspaceSet(key, serialized);
   } catch {
     // Ignore storage quota errors
   }
@@ -202,6 +303,33 @@ export function readLocalWorkspaceMirror(uid: string | null): WorkspaceState | n
       ...createInitialWorkspaceState(),
       ...sanitized,
     };
+  } catch {
+    return null;
+  }
+}
+
+export async function readLocalWorkspaceMirrorWithIdbFallback(
+  uid: string | null
+): Promise<WorkspaceState | null> {
+  const syncMirror = readLocalWorkspaceMirror(uid);
+  if (syncMirror) return syncMirror;
+  try {
+    const safeUid = normalizeOwnerUid(uid);
+    const key = `${LOCAL_MIRROR_PREFIX}${safeUid ?? 'local'}`;
+    const idbRaw = await idbWorkspaceGet(key);
+    if (!idbRaw) return null;
+    const parsed = safeJsonParse(idbRaw);
+    const sanitized = sanitizePersistedPayload(parsed);
+    const restored = {
+      ...createInitialWorkspaceState(),
+      ...sanitized,
+    };
+    try {
+      localStorage.setItem(key, JSON.stringify(sanitized));
+    } catch {
+      // Ignore quota errors
+    }
+    return restored;
   } catch {
     return null;
   }

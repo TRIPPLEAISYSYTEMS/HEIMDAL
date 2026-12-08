@@ -4,19 +4,34 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { useAuth } from './AuthContext';
 import { createId } from '../lib/id';
 import { supabase } from '../lib/supabase';
 import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
+import type { SyncHealthStatus } from '../hooks/useWorkspaceSync';
+import {
+  clearLocalV2Snapshot,
+  createInitialHeimdalV2Data,
+  fetchRemoteV2Snapshot,
+  getV2DirtyFlag,
+  hasMeaningfulHeimdalV2Data,
+  mergeHeimdalV2Data,
+  normalizeHeimdalV2Data,
+  readLocalV2Snapshot,
+  readLocalV2SnapshotWithIdbFallback,
+  saveLocalV2Snapshot,
+  setV2DirtyFlag,
+  upsertRemoteV2Snapshot,
+} from '../lib/v2CloudSync';
 import {
   classifyCaptureHeuristic,
   computeSm2NextReview,
   convertToKes,
   detectCalendarConflicts,
   formatTimezoneDateKey,
-  getDefaultPreferences,
 } from '../lib/heimdalV2Helpers';
 import {
   AIChatMessage,
@@ -38,7 +53,6 @@ import {
   CalendarEventItem,
   CaptureInputType,
   CaptureItem,
-  DEFAULT_CRM_STAGES,
   DailyBriefing,
   ExerciseDefinition,
   FinanceBudget,
@@ -74,153 +88,17 @@ import {
   WorkoutSessionRecord,
 } from '../types/neuralTrack';
 
-const STORAGE_PREFIX = 'heimdal_v2_data_';
+export { createInitialHeimdalV2Data };
 
-const DEFAULT_EXERCISES: ExerciseDefinition[] = [
-  { id: 'ex-bench', name: 'Barbell Bench Press', muscleGroup: 'Chest', equipment: 'Barbell' },
-  { id: 'ex-squat', name: 'Back Squat', muscleGroup: 'Legs', equipment: 'Barbell' },
-  { id: 'ex-deadlift', name: 'Deadlift', muscleGroup: 'Posterior Chain', equipment: 'Barbell' },
-  { id: 'ex-ohp', name: 'Overhead Press', muscleGroup: 'Shoulders', equipment: 'Barbell' },
-  { id: 'ex-pullup', name: 'Pull-Ups', muscleGroup: 'Back', equipment: 'Bodyweight' },
-  { id: 'ex-row', name: 'Pendlay Row', muscleGroup: 'Back', equipment: 'Barbell' },
-  { id: 'ex-run', name: 'Tempo Run', muscleGroup: 'Cardio', equipment: 'Running' },
-];
-
-export function createInitialHeimdalV2Data(): HeimdalV2Data {
-  const nowIso = new Date().toISOString();
-  const defaultConvId = 'conv-default';
-  return {
-    preferences: getDefaultPreferences(),
-    taskPriorityMeta: {},
-    focusSessions: [],
-    dailyBriefings: [],
-    dismissedRecommendations: {},
-    conversations: [
-      {
-        id: defaultConvId,
-        title: 'Executive Briefing & Operations',
-        agentId: 'executive',
-        providerId: 'gemini',
-        modelId: 'gemini-4-hydrogen',
-        attachedContext: [],
-        excludedContextIds: [],
-        messages: [],
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      },
-    ],
-    activeConversationId: defaultConvId,
-    memories: [],
-    usageRecords: [],
-    captureItems: [],
-    notes: [],
-    knowledgeNodes: [],
-    knowledgeEdges: [],
-    calendarEvents: [],
-    scheduleProposals: [],
-    ventureProfiles: {},
-    crmContacts: [],
-    crmStages: [...DEFAULT_CRM_STAGES],
-    crmActivities: [],
-    crmCommunications: [],
-    financialAccounts: [
-      {
-        id: 'acc-mpesa',
-        name: 'Primary M-Pesa / Cash',
-        type: 'mobile_money',
-        currency: 'KES',
-        balance: 0,
-        institution: 'M-Pesa',
-        notes: 'Default mobile money & cash ledger',
-      },
-    ],
-    transactions: [],
-    budgets: [],
-    financialGoals: [],
-    recurringTransactions: [],
-    opportunities: [],
-    onlineCourses: [],
-    learningResources: [],
-    flashcards: [],
-    quizzes: [],
-    exercises: DEFAULT_EXERCISES,
-    workoutPrograms: [],
-    workouts: [],
-    bodyMeasurements: [],
-    nutritionEntries: [],
-    sleepLogs: [],
-    liftProgressHistory: [],
-    lapTimerSessions: [],
-    hydrationConfig: {
-      dailyTargetMl: 3000,
-      reminderEnabled: true,
-      reminderIntervalMinutes: 120,
-    },
-    achievementPointsLog: [],
-    goals: [],
-    skills: [],
-    periodicReviews: [],
-    automationWorkflows: [],
-    automationExecutions: [],
-    auditLogs: [],
-    notifications: [],
-    recentSearches: [],
-    syncQueue: [],
-    syncConflicts: [],
-  };
+export interface HeimdalV2SyncHealth {
+  status: SyncHealthStatus;
+  lastSyncedAt: string | null;
+  errorMessage: string | null;
+  source?: 'heimdal_v2_snapshots' | 'workspaces_fallback';
 }
 
 function readLocalV2(uid: string | null): HeimdalV2Data {
-  const base = createInitialHeimdalV2Data();
-  try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}${uid ?? 'local'}`);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<HeimdalV2Data>;
-    const parsedTheme = parsed.preferences?.theme;
-    const safeTheme: ThemeMode =
-      parsedTheme === 'light' || parsedTheme === 'dark' || parsedTheme === 'god'
-        ? parsedTheme
-        : base.preferences.theme;
-    return {
-      ...base,
-      ...parsed,
-      preferences: {
-        ...base.preferences,
-        ...(parsed.preferences ?? {}),
-        theme: safeTheme,
-        priorityWeights: {
-          ...base.preferences.priorityWeights,
-          ...(parsed.preferences?.priorityWeights ?? {}),
-        },
-        ideaEvaluationWeights: {
-          ...base.preferences.ideaEvaluationWeights,
-          ...(parsed.preferences?.ideaEvaluationWeights ?? {}),
-        },
-      },
-      hydrationConfig: {
-        ...base.hydrationConfig,
-        ...(parsed.hydrationConfig ?? {}),
-      },
-      liftProgressHistory: Array.isArray(parsed.liftProgressHistory) ? parsed.liftProgressHistory : [],
-      lapTimerSessions: Array.isArray(parsed.lapTimerSessions) ? parsed.lapTimerSessions : [],
-      achievementPointsLog: Array.isArray(parsed.achievementPointsLog) ? parsed.achievementPointsLog : [],
-      onlineCourses: Array.isArray(parsed.onlineCourses) ? parsed.onlineCourses : [],
-      crmStages:
-        Array.isArray(parsed.crmStages) && parsed.crmStages.length > 0
-          ? parsed.crmStages
-          : base.crmStages,
-      conversations:
-        Array.isArray(parsed.conversations) && parsed.conversations.length > 0
-          ? parsed.conversations
-          : base.conversations,
-      exercises:
-        Array.isArray(parsed.exercises) && parsed.exercises.length > 0
-          ? parsed.exercises
-          : base.exercises,
-    };
-  } catch {
-    return base;
-  }
+  return readLocalV2Snapshot(uid) ?? createInitialHeimdalV2Data();
 }
 
 interface HeimdalV2ContextValue {
@@ -360,22 +238,75 @@ interface HeimdalV2ContextValue {
   resolveSyncConflict: (id: string, choice: 'local' | 'remote') => void;
   clearCompletedSyncOps: () => void;
   exportAllV2Json: () => string;
+  importAllV2Data: (incoming: unknown) => void;
+  v2SyncHealth: HeimdalV2SyncHealth;
+  forceSyncV2Now: () => Promise<boolean>;
 }
 
 const HeimdalV2Context = createContext<HeimdalV2ContextValue | null>(null);
 
 export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuth();
+  const { user, emailVerified, authReady } = useAuth();
   const uid = user?.uid ?? null;
-  const [data, setData] = useState<HeimdalV2Data>(() => readLocalV2(uid));
+  const userEmail = user?.email ?? null;
+  const userDisplayName = user?.displayName ?? null;
+  const userPhotoURL = user?.photoURL ?? null;
+
+  const [data, setDataState] = useState<HeimdalV2Data>(() => readLocalV2(uid));
+  const dataRef = useRef<HeimdalV2Data>(data);
+  const setData = useCallback<React.Dispatch<React.SetStateAction<HeimdalV2Data>>>((action) => {
+    const next =
+      typeof action === 'function'
+        ? (action as (prev: HeimdalV2Data) => HeimdalV2Data)(dataRef.current)
+        : action;
+    dataRef.current = next;
+    setDataState(next);
+  }, []);
+
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [v2SyncHealth, setV2SyncHealth] = useState<HeimdalV2SyncHealth>({
+    status: 'idle',
+    lastSyncedAt: null,
+    errorMessage: null,
+  });
 
-  // Reload when authenticated user changes
+  const hydratedScopeRef = useRef<string | null>(uid);
+  const v2CloudHydratedRef = useRef<boolean>(false);
+  const applyingRemoteV2Ref = useRef<boolean>(false);
+  const lastV2SyncedJsonRef = useRef<string>('');
+  const v2SyncTimerRef = useRef<number | null>(null);
+
+  // Hydrate local scope cleanly when uid changes (never overwrite new scope with previous scope's state)
   useEffect(() => {
-    setData(readLocalV2(uid));
-  }, [uid]);
+    v2CloudHydratedRef.current = false;
+    lastV2SyncedJsonRef.current = '';
+    if (v2SyncTimerRef.current !== null) {
+      window.clearTimeout(v2SyncTimerRef.current);
+      v2SyncTimerRef.current = null;
+    }
 
-  // Apply theme classes (light, dark, god) to document root + persist locally
+    let cancelled = false;
+    const syncLocal = readLocalV2Snapshot(uid);
+    if (syncLocal) {
+      applyingRemoteV2Ref.current = true;
+      hydratedScopeRef.current = uid;
+      setData(syncLocal);
+    } else {
+      hydratedScopeRef.current = null;
+      void readLocalV2SnapshotWithIdbFallback(uid).then((idbRestored) => {
+        if (cancelled) return;
+        applyingRemoteV2Ref.current = true;
+        hydratedScopeRef.current = uid;
+        setData(idbRestored ?? createInitialHeimdalV2Data());
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, setData]);
+
+  // Apply theme classes (light, dark, god) to document root + mirror locally with strict scope & overwrite protection
   useEffect(() => {
     const theme = data.preferences.theme;
     if (typeof document !== 'undefined') {
@@ -391,17 +322,341 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
         );
       }
     }
-    try {
-      localStorage.setItem(`${STORAGE_PREFIX}${uid ?? 'local'}`, JSON.stringify(data));
-    } catch {
-      // Ignore storage quota errors
+
+    if (hydratedScopeRef.current !== uid) return;
+
+    const existingMirror = readLocalV2Snapshot(uid);
+    if (
+      !hasMeaningfulHeimdalV2Data(data) &&
+      existingMirror &&
+      hasMeaningfulHeimdalV2Data(existingMirror) &&
+      !v2CloudHydratedRef.current
+    ) {
+      return;
     }
+
+    const serialized = JSON.stringify(data);
+    const isRemoteEcho = applyingRemoteV2Ref.current;
+    applyingRemoteV2Ref.current = false;
+    const changedSinceCloud = serialized !== lastV2SyncedJsonRef.current;
+    saveLocalV2Snapshot(uid, data, {
+      updatedAtIso: new Date().toISOString(),
+      markDirty: !isRemoteEcho && changedSinceCloud && hasMeaningfulHeimdalV2Data(data),
+    });
   }, [data, uid]);
 
-  // Sync user preferences to Supabase normalized table if configured & signed in
+  // Initial remote V2 hydration + realtime subscription from Supabase
+  useEffect(() => {
+    if (!authReady) return;
+    if (!uid || !emailVerified || !supabase) {
+      v2CloudHydratedRef.current = false;
+      setV2SyncHealth((prev) => ({
+        ...prev,
+        status: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'idle',
+        errorMessage: null,
+      }));
+      return;
+    }
+
+    let cancelled = false;
+    const client = supabase;
+
+    const applyAndMarkSynced = (
+      nextData: HeimdalV2Data,
+      source?: 'heimdal_v2_snapshots' | 'workspaces_fallback'
+    ) => {
+      if (cancelled) return;
+      const json = JSON.stringify(nextData);
+      lastV2SyncedJsonRef.current = json;
+      v2CloudHydratedRef.current = true;
+      hydratedScopeRef.current = uid;
+      applyingRemoteV2Ref.current = true;
+      setData(nextData);
+      saveLocalV2Snapshot(uid, nextData, {
+        updatedAtIso: new Date().toISOString(),
+        markDirty: false,
+      });
+      setV2SyncHealth({
+        status: 'synced',
+        lastSyncedAt: new Date().toISOString(),
+        errorMessage: null,
+        source,
+      });
+    };
+
+    const hydrateFromCloud = async () => {
+      setV2SyncHealth((prev) => ({
+        ...prev,
+        status: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'syncing',
+        errorMessage: null,
+      }));
+
+      const localUidData =
+        (await readLocalV2SnapshotWithIdbFallback(uid)) ?? createInitialHeimdalV2Data();
+      const guestLocalData = await readLocalV2SnapshotWithIdbFallback(null);
+      if (cancelled) return;
+
+      const remoteRes = await fetchRemoteV2Snapshot(uid);
+      if (cancelled) return;
+
+      const profileInfo = {
+        email: userEmail,
+        displayName: userDisplayName,
+        photoURL: userPhotoURL,
+      };
+
+      if (remoteRes.status === 'error') {
+        hydratedScopeRef.current = uid;
+        setV2SyncHealth((prev) => ({
+          ...prev,
+          status: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error',
+          errorMessage: remoteRes.errorMessage ?? 'Cloud V2 sync unavailable.',
+        }));
+        return;
+      }
+
+      const localHasData = hasMeaningfulHeimdalV2Data(localUidData);
+      const localDirty = getV2DirtyFlag(uid);
+      const guestHasData = Boolean(guestLocalData && hasMeaningfulHeimdalV2Data(guestLocalData));
+
+      if (remoteRes.status === 'found' && remoteRes.data) {
+        let resolved = remoteRes.data;
+        let shouldPushMerged = false;
+
+        if (localDirty && localHasData) {
+          resolved = mergeHeimdalV2Data(localUidData, resolved);
+          shouldPushMerged = true;
+        }
+        if (guestHasData && guestLocalData) {
+          resolved = mergeHeimdalV2Data(resolved, guestLocalData);
+          shouldPushMerged = true;
+        }
+
+        if (shouldPushMerged) {
+          const uploadRes = await upsertRemoteV2Snapshot(
+            uid,
+            resolved,
+            new Date().toISOString(),
+            profileInfo
+          );
+          if (uploadRes.ok && guestHasData) {
+            clearLocalV2Snapshot(null);
+          }
+          if (uploadRes.ok) {
+            applyAndMarkSynced(resolved, uploadRes.source);
+            return;
+          }
+          // Even if upload fails temporarily, keep merged data locally and mark dirty
+          hydratedScopeRef.current = uid;
+          applyingRemoteV2Ref.current = true;
+          setData(resolved);
+          saveLocalV2Snapshot(uid, resolved, { markDirty: true });
+          setV2SyncHealth({
+            status: 'error',
+            lastSyncedAt: null,
+            errorMessage: uploadRes.errorMessage ?? 'Unable to sync merged V2 data.',
+          });
+          return;
+        }
+
+        applyAndMarkSynced(resolved, remoteRes.source);
+        return;
+      }
+
+      // Remote has no V2 snapshot yet: seed with local account data or guest data if meaningful, else initial defaults
+      const seedData = localHasData
+        ? localUidData
+        : guestHasData && guestLocalData
+        ? guestLocalData
+        : localUidData;
+
+      // Also check legacy normalized user_preferences row if seedData has default prefs
+      let enrichedSeed = seedData;
+      if (!localHasData && !guestHasData) {
+        try {
+          const { data: prefRow } = await client
+            .from('user_preferences')
+            .select('*')
+            .eq('user_id', uid)
+            .maybeSingle();
+          if (prefRow && typeof prefRow === 'object') {
+            const p = prefRow as Record<string, unknown>;
+            const t = p.theme;
+            enrichedSeed = normalizeHeimdalV2Data({
+              ...seedData,
+              preferences: {
+                ...seedData.preferences,
+                ...(t === 'light' || t === 'dark' || t === 'god' ? { theme: t } : {}),
+                ...(typeof p.timezone === 'string' ? { timezone: p.timezone } : {}),
+                ...(typeof p.primary_currency === 'string'
+                  ? { primaryCurrency: p.primary_currency }
+                  : {}),
+                ...(typeof p.working_hours_start === 'string'
+                  ? { workingHoursStart: p.working_hours_start }
+                  : {}),
+                ...(typeof p.working_hours_end === 'string'
+                  ? { workingHoursEnd: p.working_hours_end }
+                  : {}),
+                ...(typeof p.ai_permission_level === 'number'
+                  ? { aiPermissionLevel: p.ai_permission_level }
+                  : {}),
+                ...(typeof p.default_agent_id === 'string'
+                  ? { defaultAgentId: p.default_agent_id }
+                  : {}),
+              },
+            });
+          }
+        } catch {
+          // Non-fatal if user_preferences table isn't provisioned yet
+        }
+      }
+
+      const seedUpload = await upsertRemoteV2Snapshot(
+        uid,
+        enrichedSeed,
+        new Date().toISOString(),
+        profileInfo
+      );
+      if (cancelled) return;
+
+      if (seedUpload.ok) {
+        if (guestHasData) {
+          clearLocalV2Snapshot(null);
+        }
+        applyAndMarkSynced(enrichedSeed, seedUpload.source);
+      } else {
+        hydratedScopeRef.current = uid;
+        setV2SyncHealth({
+          status: 'error',
+          lastSyncedAt: null,
+          errorMessage: seedUpload.errorMessage ?? 'Unable to initialize V2 cloud snapshot.',
+        });
+      }
+    };
+
+    void hydrateFromCloud();
+
+    const channel = client
+      .channel(`heimdal-v2:${uid}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'heimdal_v2_snapshots',
+          filter: `user_id=eq.${uid}`,
+        },
+        (change) => {
+          if (cancelled || getV2DirtyFlag(uid)) return;
+          const nextRow = change.new as { payload?: unknown } | null;
+          if (nextRow?.payload && typeof nextRow.payload === 'object') {
+            const normalized = normalizeHeimdalV2Data(nextRow.payload);
+            const nextJson = JSON.stringify(normalized);
+            if (nextJson !== lastV2SyncedJsonRef.current) {
+              applyAndMarkSynced(normalized, 'heimdal_v2_snapshots');
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      void client.removeChannel(channel);
+    };
+  }, [authReady, uid, emailVerified, userEmail, userDisplayName, userPhotoURL, setData]);
+
+  // Debounced full V2 snapshot sync to Supabase whenever hydrated V2 state changes
+  useEffect(() => {
+    if (!authReady || !uid || !emailVerified || !supabase) return;
+    if (hydratedScopeRef.current !== uid) return;
+    if (!v2CloudHydratedRef.current) return;
+
+    const serialized = JSON.stringify(data);
+    if (serialized === lastV2SyncedJsonRef.current && !getV2DirtyFlag(uid)) {
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setV2SyncHealth((prev) => ({ ...prev, status: 'offline' }));
+      return;
+    }
+
+    if (v2SyncTimerRef.current !== null) {
+      window.clearTimeout(v2SyncTimerRef.current);
+    }
+
+    setV2SyncHealth((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
+    const snapshot = data;
+    const snapshotJson = serialized;
+
+    v2SyncTimerRef.current = window.setTimeout(async () => {
+      v2SyncTimerRef.current = null;
+      const res = await upsertRemoteV2Snapshot(
+        uid,
+        snapshot,
+        new Date().toISOString(),
+        { email: userEmail, displayName: userDisplayName, photoURL: userPhotoURL }
+      );
+      if (res.ok) {
+        lastV2SyncedJsonRef.current = snapshotJson;
+        setV2DirtyFlag(uid, false);
+        setV2SyncHealth({
+          status: 'synced',
+          lastSyncedAt: new Date().toISOString(),
+          errorMessage: null,
+          source: res.source,
+        });
+      } else {
+        setV2DirtyFlag(uid, true);
+        setV2SyncHealth((prev) => ({
+          ...prev,
+          status: 'error',
+          errorMessage: res.errorMessage ?? 'Unable to sync V2 data.',
+        }));
+      }
+    }, 900);
+
+    return () => {
+      if (v2SyncTimerRef.current !== null) {
+        window.clearTimeout(v2SyncTimerRef.current);
+        v2SyncTimerRef.current = null;
+      }
+    };
+  }, [data, authReady, uid, emailVerified, userEmail, userDisplayName, userPhotoURL]);
+
+  // Retry dirty V2 cloud upload when browser reconnects online
+  useEffect(() => {
+    if (!authReady || !uid || !emailVerified || !supabase) return;
+    const onOnline = () => {
+      if (!v2CloudHydratedRef.current || !getV2DirtyFlag(uid)) return;
+      const snapshot = dataRef.current;
+      const snapshotJson = JSON.stringify(snapshot);
+      void upsertRemoteV2Snapshot(uid, snapshot, new Date().toISOString(), {
+        email: userEmail,
+        displayName: userDisplayName,
+        photoURL: userPhotoURL,
+      }).then((res) => {
+        if (res.ok) {
+          lastV2SyncedJsonRef.current = snapshotJson;
+          setV2DirtyFlag(uid, false);
+          setV2SyncHealth({
+            status: 'synced',
+            lastSyncedAt: new Date().toISOString(),
+            errorMessage: null,
+            source: res.source,
+          });
+        }
+      });
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [authReady, uid, emailVerified, userEmail, userDisplayName, userPhotoURL]);
+
+  // Also sync normalized user_preferences table when configured & signed in
   useEffect(() => {
     const sb = supabase;
-    if (!uid || !sb) return;
+    if (!uid || !emailVerified || !sb || hydratedScopeRef.current !== uid || !v2CloudHydratedRef.current) return;
     const timer = window.setTimeout(() => {
       void sb
         .from('user_preferences')
@@ -424,7 +679,7 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
         .then(undefined, () => {});
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [data.preferences, uid]);
+  }, [data.preferences, uid, emailVerified]);
 
   const queueSyncOp = useCallback(
     (entityType: string, entityId: string, action: SyncOperationRecord['action']) => {
@@ -2041,6 +2296,48 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const exportAllV2Json = useCallback(() => JSON.stringify(data, null, 2), [data]);
 
+  const importAllV2Data = useCallback(
+    (incoming: unknown) => {
+      const normalized = normalizeHeimdalV2Data(incoming);
+      hydratedScopeRef.current = uid;
+      setData(normalized);
+      saveLocalV2Snapshot(uid, normalized, {
+        updatedAtIso: new Date().toISOString(),
+        markDirty: true,
+      });
+    },
+    [setData, uid]
+  );
+
+  const forceSyncV2Now = useCallback(async (): Promise<boolean> => {
+    if (!supabase || !uid || !emailVerified) return false;
+    setV2SyncHealth((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
+    const snapshot = dataRef.current;
+    const res = await upsertRemoteV2Snapshot(uid, snapshot, new Date().toISOString(), {
+      email: userEmail,
+      displayName: userDisplayName,
+      photoURL: userPhotoURL,
+    });
+    if (res.ok) {
+      lastV2SyncedJsonRef.current = JSON.stringify(snapshot);
+      v2CloudHydratedRef.current = true;
+      setV2DirtyFlag(uid, false);
+      setV2SyncHealth({
+        status: 'synced',
+        lastSyncedAt: new Date().toISOString(),
+        errorMessage: null,
+        source: res.source,
+      });
+      return true;
+    }
+    setV2SyncHealth((prev) => ({
+      ...prev,
+      status: 'error',
+      errorMessage: res.errorMessage ?? 'Manual V2 sync failed.',
+    }));
+    return false;
+  }, [emailVerified, uid, userDisplayName, userEmail, userPhotoURL]);
+
   const value = useMemo<HeimdalV2ContextValue>(
     () => ({
       data,
@@ -2145,6 +2442,9 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       resolveSyncConflict,
       clearCompletedSyncOps,
       exportAllV2Json,
+      importAllV2Data,
+      v2SyncHealth,
+      forceSyncV2Now,
     }),
     [
       data,
@@ -2248,6 +2548,9 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       resolveSyncConflict,
       clearCompletedSyncOps,
       exportAllV2Json,
+      importAllV2Data,
+      v2SyncHealth,
+      forceSyncV2Now,
     ]
   );
 

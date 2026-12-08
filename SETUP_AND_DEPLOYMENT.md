@@ -57,6 +57,7 @@ Apply SQL migrations in order via Supabase SQL Editor or `supabase db push`:
 1. `supabase/schema.sql`
 2. `supabase/migrations/20261206_heimdal_v2.sql`
 3. `supabase/migrations/20261207_multi_model_ai.sql` (non-destructive `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` extending `ai_providers`, `ai_models`, `ai_conversations`, `ai_messages`, and `ai_usage_records`).
+4. `supabase/migrations/20261208_v2_workspace_sync.sql` (full V2 workspace snapshot table `public.heimdal_v2_snapshots` with RLS + realtime sync).
 
 ---
 

@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { Settings, X, RotateCcw, Check, AlertTriangle, Bot, KeyRound, GitBranch, Code2, ExternalLink, Sun, Moon, Sparkles } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Settings, X, RotateCcw, Check, AlertTriangle, Bot, KeyRound, GitBranch, Code2, ExternalLink, Sun, Moon, Sparkles, Download, Upload, RefreshCw } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { useAuth } from '../context/AuthContext';
+import { parseFullHeimdalBackupJson } from '../lib/v2CloudSync';
 
 import { PrimaryFocusCategory } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -26,8 +28,20 @@ export const SettingsModal: React.FC = () => {
     updateSettings,
     updateStreaks,
     resetWorkspace,
+    importWorkspacePayload,
+    forceSyncV1Now,
+    pushToast,
   } = useWorkspace();
-  const { data: v2Data, setTheme } = useHeimdalV2();
+  const {
+    data: v2Data,
+    setTheme,
+    exportAllV2Json,
+    importAllV2Data,
+    forceSyncV2Now,
+  } = useHeimdalV2();
+  const { user, emailVerified, supabaseConfigured } = useAuth();
+  const modalRestoreInputRef = useRef<HTMLInputElement | null>(null);
+  const [syncingModal, setSyncingModal] = useState(false);
 
   const [lockedProjectTitle, setLockedProjectTitle] = useState(state.settings.lockedProjectTitle);
   const [primaryFocusCategory, setPrimaryFocusCategory] = useState<PrimaryFocusCategory>(
@@ -591,6 +605,93 @@ export const SettingsModal: React.FC = () => {
                 <Sparkles className="w-4 h-4 shrink-0" />
                 <span>God Mode</span>
               </button>
+            </div>
+          </section>
+
+          <section className="glass-tint-slate rounded-md p-3.5 flex flex-col gap-2.5">
+            <span className="font-label text-label-sm text-on-surface-variant uppercase">
+              Cloud Sync &amp; JSON Backup
+            </span>
+            <input
+              ref={modalRestoreInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                try {
+                  const raw = await file.text();
+                  const parsed = parseFullHeimdalBackupJson(raw);
+                  if (parsed.v1Payload) importWorkspacePayload(parsed.v1Payload);
+                  if (parsed.v2Data) importAllV2Data(parsed.v2Data);
+                  pushToast('Restored workspace backup from JSON.', 'success');
+                  if (user && emailVerified && supabaseConfigured) {
+                    setSyncingModal(true);
+                    await Promise.all([forceSyncV1Now(), forceSyncV2Now()]);
+                    setSyncingModal(false);
+                  }
+                } catch (err) {
+                  pushToast(
+                    err instanceof Error ? err.message : 'Invalid backup JSON file.',
+                    'warning'
+                  );
+                }
+              }}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const payload = {
+                    exportedAt: new Date().toISOString(),
+                    v1Workspace: state,
+                    v2Data: JSON.parse(exportAllV2Json()),
+                  };
+                  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                    type: 'application/json',
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `heimdal-export-${new Date().toISOString().slice(0, 10)}.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  pushToast('Exported full workspace backup JSON.', 'success');
+                }}
+                className="px-3 py-2 rounded-lg glass-btn-cyan font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>Export Backup</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => modalRestoreInputRef.current?.click()}
+                className="px-3 py-2 rounded-lg glass-btn-emerald font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>Restore Backup</span>
+              </button>
+              {user && emailVerified && supabaseConfigured && (
+                <button
+                  type="button"
+                  disabled={syncingModal}
+                  onClick={async () => {
+                    setSyncingModal(true);
+                    const [ok1, ok2] = await Promise.all([forceSyncV1Now(), forceSyncV2Now()]);
+                    setSyncingModal(false);
+                    pushToast(
+                      ok1 && ok2 ? 'All V1 & V2 data synced to Supabase.' : 'Cloud sync encountered an error.',
+                      ok1 && ok2 ? 'success' : 'warning'
+                    );
+                  }}
+                  className="px-3 py-2 rounded-lg glass-btn font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-4 h-4 shrink-0 ${syncingModal ? 'animate-spin' : ''}`} />
+                  <span>{syncingModal ? 'Syncing...' : 'Sync to Cloud'}</span>
+                </button>
+              )}
             </div>
           </section>
 

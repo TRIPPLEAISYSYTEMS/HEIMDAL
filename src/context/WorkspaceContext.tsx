@@ -54,7 +54,8 @@ import { createId, formatTodayShort, getTodayDateInput } from '../lib/id';
 import { computeVentureDaysActive } from '../lib/ventures';
 import { normalizeEffortTier } from '../lib/effortUrgency';
 import { useToasts } from '../hooks/useToasts';
-import { useWorkspaceSync } from '../hooks/useWorkspaceSync';
+import { useWorkspaceSync, type WorkspaceSyncHealth } from '../hooks/useWorkspaceSync';
+import { sanitizePersistedPayload, type PersistedWorkspacePayload } from '../lib/workspaceSync';
 import {
   buildAdvanceClientProjectState,
   buildCarryOverFocusState,
@@ -98,6 +99,9 @@ export interface WorkspaceContextValue {
   updateSettings: (partial: Partial<WorkspaceSettings>) => void;
   promoteToPrimaryFocus: (input: PromoteFocusInput) => void;
   resetWorkspace: () => void;
+  importWorkspacePayload: (payload: PersistedWorkspacePayload) => void;
+  v1SyncHealth: WorkspaceSyncHealth;
+  forceSyncV1Now: () => Promise<boolean>;
   // Tasks & Context Drawer
   selectTask: (taskId: string) => void;
   togglePriorityTask: (taskId: string) => void;
@@ -289,7 +293,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const { toasts, pushToast } = useToasts();
 
-  useWorkspaceSync({
+  const { syncHealth: v1SyncHealth, forceSyncNow: forceSyncV1Now } = useWorkspaceSync({
     user,
     emailVerified,
     authReady,
@@ -367,6 +371,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setState(fresh);
     pushToast('Workspace reset to default state', 'warning');
   }, [emailVerified, pushToast, user?.uid]);
+
+  const importWorkspacePayload = useCallback(
+    (rawPayload: PersistedWorkspacePayload) => {
+      const sanitized = sanitizePersistedPayload(rawPayload);
+      const restored = stateFromPayload(sanitized, {
+        drawerOpen: stateRef.current.drawerOpen,
+        tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
+        settingsOpen: stateRef.current.settingsOpen,
+      });
+      setState(restored);
+      pushToast('Restored workspace backup', 'success');
+    },
+    [pushToast]
+  );
 
   const selectTask = useCallback((taskId: string) => {
     setState((prev) => ({ ...prev, selectedTaskId: taskId }));
@@ -2487,6 +2505,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateSettings,
       promoteToPrimaryFocus,
       resetWorkspace,
+      importWorkspacePayload,
+      v1SyncHealth,
+      forceSyncV1Now,
       selectTask,
       togglePriorityTask,
       addPriorityTask,
@@ -2598,6 +2619,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateSettings,
       promoteToPrimaryFocus,
       resetWorkspace,
+      importWorkspacePayload,
+      v1SyncHealth,
+      forceSyncV1Now,
       selectTask,
       togglePriorityTask,
       addPriorityTask,

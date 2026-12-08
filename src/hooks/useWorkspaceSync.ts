@@ -6,24 +6,37 @@ import { AppUser } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import {
   hydrateWorkspaceFromDoc,
+  PersistedWorkspacePayload,
   safeHttpsUrl,
   sanitizeWorkspacePayload,
 } from '../lib/workspaceSync';
 import {
   clearOfflineCache,
   getOfflineCache,
+  getOfflineCacheWithIdbFallback,
+  hasMeaningfulWorkspaceData,
   isTransientOfflineError,
   mergeOfflinePayloadWithRemote,
   readLocalWorkspaceMirror,
+  readLocalWorkspaceMirrorWithIdbFallback,
   saveLocalWorkspaceMirror,
   saveOfflineCache,
   stateFromPayload,
 } from '../lib/offlineCache';
 import { flushPendingAttachmentUploads } from '../lib/attachmentStorage';
+import { getV2EmbedForWorkspaceFallback } from '../lib/v2CloudSync';
 
 const INITIAL_PAYLOAD_JSON = JSON.stringify(
   sanitizeWorkspacePayload(createInitialWorkspaceState())
 );
+
+export type SyncHealthStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
+
+export interface WorkspaceSyncHealth {
+  status: SyncHealthStatus;
+  lastSyncedAt: string | null;
+  errorMessage: string | null;
+}
 
 interface UseWorkspaceSyncArgs {
   user: AppUser | null;
@@ -33,6 +46,29 @@ interface UseWorkspaceSyncArgs {
   setState: React.Dispatch<React.SetStateAction<WorkspaceState>>;
   stateRef: React.MutableRefObject<WorkspaceState>;
   pushToast: (message: string, tone?: ToastMessage['tone']) => void;
+}
+
+function attachFallbackV2(
+  uid: string,
+  payload: PersistedWorkspacePayload
+): Record<string, unknown> {
+  const v2Embed = getV2EmbedForWorkspaceFallback(uid);
+  if (!v2Embed) {
+    return payload as unknown as Record<string, unknown>;
+  }
+  const combined: Record<string, unknown> = {
+    ...(payload as unknown as Record<string, unknown>),
+    __v2: v2Embed,
+  };
+  try {
+    const bytes = new TextEncoder().encode(JSON.stringify(combined)).length;
+    if (bytes <= 900_000) {
+      return combined;
+    }
+  } catch {
+    // Fallback to V1 payload only if measurement fails
+  }
+  return payload as unknown as Record<string, unknown>;
 }
 
 export function useWorkspaceSync({
@@ -47,6 +83,11 @@ export function useWorkspaceSync({
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
+  const [syncHealth, setSyncHealth] = useState<WorkspaceSyncHealth>({
+    status: 'idle',
+    lastSyncedAt: null,
+    errorMessage: null,
+  });
 
   const userRef = useRef(user);
   userRef.current = user;
@@ -55,6 +96,7 @@ export function useWorkspaceSync({
   emailVerifiedRef.current = emailVerified;
 
   const cloudHydratedRef = useRef(false);
+  const hydratedUidRef = useRef<string | null>(null);
   const applyingRemoteRef = useRef(false);
   const lastSyncedJsonRef = useRef<string>('');
   const syncTimerRef = useRef<number | null>(null);
@@ -70,6 +112,51 @@ export function useWorkspaceSync({
   const userDisplayName = user?.displayName ?? null;
   const userPhotoURL = user?.photoURL ?? null;
 
+  const ensureProfileRow = useCallback(async (uid: string) => {
+    if (!supabase) return;
+    const currentUser = userRef.current;
+    if (!currentUser?.email) return;
+    const { error: profileError } = await supabase.from('profiles').upsert(
+      {
+        id: uid,
+        email: currentUser.email.slice(0, 254),
+        display_name: (
+          currentUser.displayName ??
+          currentUser.email.split('@')[0] ??
+          'Operator'
+        ).slice(0, 120),
+        avatar_url: safeHttpsUrl(currentUser.photoURL, 512),
+      },
+      { onConflict: 'id' }
+    );
+    if (profileError) throw profileError;
+  }, []);
+
+  const upsertWorkspacePayload = useCallback(
+    async (uid: string, payload: PersistedWorkspacePayload) => {
+      if (!supabase) return;
+      const bodyPayload = attachFallbackV2(uid, payload);
+      const attempt = () =>
+        supabase!.from('workspaces').upsert(
+          {
+            user_id: uid,
+            schema_version: 2,
+            payload: bodyPayload,
+          },
+          { onConflict: 'user_id' }
+        );
+
+      let { error } = await attempt();
+      if (error) {
+        await ensureProfileRow(uid).catch(() => {});
+        const retry = await attempt();
+        error = retry.error;
+      }
+      if (error) throw error;
+    },
+    [ensureProfileRow]
+  );
+
   const flushOfflineQueue = useCallback(
     async (uid: string) => {
       if (!supabase) return;
@@ -78,10 +165,11 @@ export function useWorkspaceSync({
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       if (!emailVerifiedRef.current && !userRef.current?.emailVerified) return;
 
-      const offlineRecord = getOfflineCache(uid);
+      const offlineRecord = await getOfflineCacheWithIdbFallback(uid);
       if (!offlineRecord) return;
 
       flushingOfflineRef.current = true;
+      setSyncHealth((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
 
       try {
         const { data: existingRow, error: fetchError } = await supabase
@@ -92,6 +180,35 @@ export function useWorkspaceSync({
 
         if (fetchError) throw fetchError;
 
+        const remoteHydrated =
+          existingRow && existingRow.payload && typeof existingRow.payload === 'object'
+            ? hydrateWorkspaceFromDoc(existingRow.payload as Record<string, unknown>, {
+                drawerOpen: stateRef.current.drawerOpen,
+                tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
+                settingsOpen: stateRef.current.settingsOpen,
+              })
+            : null;
+
+        // Guard: NEVER let an empty/default offline record overwrite populated remote data!
+        const offlineHasData = hasMeaningfulWorkspaceData(offlineRecord.payload);
+        if (!offlineHasData && remoteHydrated && hasMeaningfulWorkspaceData(remoteHydrated)) {
+          const remoteSanitized = sanitizeWorkspacePayload(remoteHydrated);
+          const remoteJson = JSON.stringify(remoteSanitized);
+          lastSyncedJsonRef.current = remoteJson;
+          cloudHydratedRef.current = true;
+          hydratedUidRef.current = uid;
+          applyingRemoteRef.current = true;
+          setState(remoteHydrated);
+          saveLocalWorkspaceMirror(uid, remoteHydrated);
+          clearOfflineCache(false);
+          setSyncHealth({
+            status: 'synced',
+            lastSyncedAt: new Date().toISOString(),
+            errorMessage: null,
+          });
+          return;
+        }
+
         let payloadToUpload = sanitizeWorkspacePayload(
           stateFromPayload(offlineRecord.payload, {
             drawerOpen: stateRef.current.drawerOpen,
@@ -100,54 +217,20 @@ export function useWorkspaceSync({
           })
         );
 
-        const currentUser = userRef.current;
-        if (!existingRow && currentUser?.email) {
-          const { error: profileError } = await supabase.from('profiles').upsert(
-            {
-              id: uid,
-              email: currentUser.email.slice(0, 254),
-              display_name: (
-                currentUser.displayName ??
-                currentUser.email.split('@')[0] ??
-                'Operator'
-              ).slice(0, 120),
-              avatar_url: safeHttpsUrl(currentUser.photoURL, 512),
-            },
-            { onConflict: 'id' }
-          );
-          if (profileError) throw profileError;
+        if (!existingRow) {
+          await ensureProfileRow(uid);
         }
 
-        if (existingRow && existingRow.payload && typeof existingRow.payload === 'object') {
-          const remoteHydrated = hydrateWorkspaceFromDoc(
-            existingRow.payload as Record<string, unknown>,
-            {
-              drawerOpen: stateRef.current.drawerOpen,
-              tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
-              settingsOpen: stateRef.current.settingsOpen,
-            }
-          );
-          if (offlineRecord.ownerUid === null) {
-            payloadToUpload = mergeOfflinePayloadWithRemote(
-              remoteHydrated,
-              offlineRecord.payload
-            );
-          }
+        if (remoteHydrated && offlineRecord.ownerUid === null) {
+          payloadToUpload = mergeOfflinePayloadWithRemote(remoteHydrated, offlineRecord.payload);
         }
 
-        const { error: upsertError } = await supabase.from('workspaces').upsert(
-          {
-            user_id: uid,
-            schema_version: 2,
-            payload: payloadToUpload,
-          },
-          { onConflict: 'user_id' }
-        );
-        if (upsertError) throw upsertError;
+        await upsertWorkspacePayload(uid, payloadToUpload);
 
         const syncedJson = JSON.stringify(payloadToUpload);
         lastSyncedJsonRef.current = syncedJson;
         cloudHydratedRef.current = true;
+        hydratedUidRef.current = uid;
 
         const nextState = stateFromPayload(payloadToUpload, {
           drawerOpen: stateRef.current.drawerOpen,
@@ -163,15 +246,23 @@ export function useWorkspaceSync({
         void flushPendingAttachmentUploads(uid);
         offlineNotifiedRef.current = false;
         cloudErrorNotifiedRef.current = false;
+        setSyncHealth({
+          status: 'synced',
+          lastSyncedAt: new Date().toISOString(),
+          errorMessage: null,
+        });
         pushToast(
           `Synced ${offlineRecord.pendingCount} offline update${
             offlineRecord.pendingCount === 1 ? '' : 's'
-          } online — offline cache cleared`,
+          } online`,
           'success'
         );
       } catch (err) {
         if (!isTransientOfflineError(err)) {
           console.error('Supabase offline flush failed:', err);
+          const message =
+            err instanceof Error ? err.message : 'Verify Supabase schema is applied.';
+          setSyncHealth((prev) => ({ ...prev, status: 'error', errorMessage: message }));
           if (!cloudErrorNotifiedRef.current) {
             cloudErrorNotifiedRef.current = true;
             pushToast(
@@ -179,12 +270,14 @@ export function useWorkspaceSync({
               'warning'
             );
           }
+        } else {
+          setSyncHealth((prev) => ({ ...prev, status: 'offline' }));
         }
       } finally {
         flushingOfflineRef.current = false;
       }
     },
-    [pushToast, setState, stateRef]
+    [ensureProfileRow, pushToast, setState, stateRef, upsertWorkspacePayload]
   );
 
   // Track browser online/offline transitions
@@ -206,6 +299,7 @@ export function useWorkspaceSync({
     };
     const handleOffline = () => {
       setIsOnline(false);
+      setSyncHealth((prev) => ({ ...prev, status: 'offline' }));
       if (!offlineNotifiedRef.current) {
         offlineNotifiedRef.current = true;
         pushToast(
@@ -234,10 +328,21 @@ export function useWorkspaceSync({
       }
     }, 10000);
     return () => window.clearInterval(interval);
-  }, [authReady, userUid, emailVerified, isOnline, flushOfflineQueue]);
+  }, [authReady, userUid, userProvider, emailVerified, isOnline, flushOfflineQueue]);
 
-  // Mirror state locally for fast offline startup
+  // Mirror state locally ONLY when `state` is verified for the active `userUid`
+  // and NEVER overwrite a populated local mirror with an unhydrated initial blank state.
   useEffect(() => {
+    if (hydratedUidRef.current !== userUid) return;
+    const existingMirror = readLocalWorkspaceMirror(userUid);
+    if (
+      !hasMeaningfulWorkspaceData(state) &&
+      existingMirror &&
+      hasMeaningfulWorkspaceData(existingMirror) &&
+      !cloudHydratedRef.current
+    ) {
+      return;
+    }
     saveLocalWorkspaceMirror(userUid, state);
   }, [state, userUid]);
 
@@ -253,57 +358,88 @@ export function useWorkspaceSync({
       }
       if (prevUidRef.current !== null) {
         prevUidRef.current = null;
+        hydratedUidRef.current = null;
         applyingRemoteRef.current = true;
-        setState(createInitialWorkspaceState());
+        const guestMirror = readLocalWorkspaceMirror(null);
+        setState(guestMirror ?? createInitialWorkspaceState());
+      } else {
+        hydratedUidRef.current = null;
       }
+      setSyncHealth((prev) => ({
+        ...prev,
+        status: isOnline ? 'idle' : 'offline',
+        errorMessage: null,
+      }));
       return;
     }
 
     const uid = userUid;
     prevUidRef.current = uid;
-
-    if (!emailVerified || !supabase || userProvider !== 'supabase') {
-      cloudHydratedRef.current = false;
-      const pendingOffline = getOfflineCache(uid);
-      if (pendingOffline) {
-        applyingRemoteRef.current = true;
-        setState(
-          stateFromPayload(pendingOffline.payload, {
-            drawerOpen: stateRef.current.drawerOpen,
-            tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
-            settingsOpen: stateRef.current.settingsOpen,
-          })
-        );
-      } else {
-        const mirrored = readLocalWorkspaceMirror(uid);
-        if (mirrored) {
-          applyingRemoteRef.current = true;
-          setState(mirrored);
-        }
-      }
-      return;
-    }
-
-    const client = supabase;
     let cancelled = false;
     cloudHydratedRef.current = false;
 
-    const pendingOffline = getOfflineCache(uid);
-    if (pendingOffline) {
-      const restored = stateFromPayload(pendingOffline.payload, {
-        drawerOpen: stateRef.current.drawerOpen,
-        tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
-        settingsOpen: stateRef.current.settingsOpen,
-      });
-      applyingRemoteRef.current = true;
-      setState(restored);
-    } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      const mirrored = readLocalWorkspaceMirror(uid);
-      if (mirrored) {
+    const hydrateLocalForUser = async (): Promise<{ restored: boolean }> => {
+      const syncPending = getOfflineCache(uid);
+      if (syncPending && hasMeaningfulWorkspaceData(syncPending.payload)) {
+        const restored = stateFromPayload(syncPending.payload, {
+          drawerOpen: stateRef.current.drawerOpen,
+          tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
+          settingsOpen: stateRef.current.settingsOpen,
+        });
         applyingRemoteRef.current = true;
-        setState(mirrored);
+        hydratedUidRef.current = uid;
+        setState(restored);
+        return { restored: true };
       }
+
+      const syncMirror = readLocalWorkspaceMirror(uid);
+      if (syncMirror && hasMeaningfulWorkspaceData(syncMirror)) {
+        applyingRemoteRef.current = true;
+        hydratedUidRef.current = uid;
+        setState(syncMirror);
+        return { restored: true };
+      }
+
+      const idbPending = await getOfflineCacheWithIdbFallback(uid);
+      if (!cancelled && idbPending && hasMeaningfulWorkspaceData(idbPending.payload)) {
+        const restored = stateFromPayload(idbPending.payload, {
+          drawerOpen: stateRef.current.drawerOpen,
+          tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
+          settingsOpen: stateRef.current.settingsOpen,
+        });
+        applyingRemoteRef.current = true;
+        hydratedUidRef.current = uid;
+        setState(restored);
+        return { restored: true };
+      }
+
+      const idbMirror = await readLocalWorkspaceMirrorWithIdbFallback(uid);
+      if (!cancelled && idbMirror && hasMeaningfulWorkspaceData(idbMirror)) {
+        applyingRemoteRef.current = true;
+        hydratedUidRef.current = uid;
+        setState(idbMirror);
+        return { restored: true };
+      }
+
+      return { restored: false };
+    };
+
+    if (!emailVerified || !supabase || userProvider !== 'supabase') {
+      void hydrateLocalForUser().then(({ restored }) => {
+        if (!cancelled) {
+          hydratedUidRef.current = uid;
+          if (!restored && prevUidRef.current === uid && !hasMeaningfulWorkspaceData(stateRef.current)) {
+            applyingRemoteRef.current = true;
+            setState(createInitialWorkspaceState());
+          }
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
+
+    const client = supabase;
 
     const applyRemotePayload = (rawPayload: unknown) => {
       if (cancelled || !rawPayload || typeof rawPayload !== 'object') return;
@@ -314,20 +450,39 @@ export function useWorkspaceSync({
         settingsOpen: prev.settingsOpen,
       });
       const remotePayloadJson = JSON.stringify(sanitizeWorkspacePayload(hydrated));
-      if (remotePayloadJson !== lastSyncedJsonRef.current) {
+      if (remotePayloadJson !== lastSyncedJsonRef.current || hydratedUidRef.current !== uid) {
         lastSyncedJsonRef.current = remotePayloadJson;
         applyingRemoteRef.current = true;
+        hydratedUidRef.current = uid;
         setState(hydrated);
       }
       cloudHydratedRef.current = true;
       cloudErrorNotifiedRef.current = false;
+      saveLocalWorkspaceMirror(uid, hydrated);
+      setSyncHealth({
+        status: 'synced',
+        lastSyncedAt: new Date().toISOString(),
+        errorMessage: null,
+      });
     };
 
     const loadInitial = async () => {
+      setSyncHealth((prev) => ({
+        ...prev,
+        status: navigator.onLine ? 'syncing' : 'offline',
+        errorMessage: null,
+      }));
+      await hydrateLocalForUser();
+      if (cancelled) return;
+
       try {
-        if (getOfflineCache(uid)) {
+        const pendingRecord = await getOfflineCacheWithIdbFallback(uid);
+        if (pendingRecord && hasMeaningfulWorkspaceData(pendingRecord.payload)) {
           await flushOfflineQueue(uid);
           return;
+        } else if (pendingRecord && !hasMeaningfulWorkspaceData(pendingRecord.payload)) {
+          // Discard bogus empty offline cache record so it can never clobber cloud data
+          clearOfflineCache(false);
         }
 
         const { data: existingRow, error: fetchError } = await client
@@ -339,48 +494,81 @@ export function useWorkspaceSync({
         if (cancelled) return;
         if (fetchError) throw fetchError;
 
-        if (!existingRow) {
-          const payload = sanitizeWorkspacePayload(stateRef.current);
-          if (userEmail) {
-            const { error: profileError } = await client.from('profiles').upsert(
-              {
-                id: uid,
-                email: userEmail.slice(0, 254),
-                display_name: (
-                  userDisplayName ??
-                  userEmail.split('@')[0] ??
-                  'Operator'
-                ).slice(0, 120),
-                avatar_url: safeHttpsUrl(userPhotoURL, 512),
-              },
-              { onConflict: 'id' }
-            );
-            if (profileError) throw profileError;
-          }
+        // Check if user had unsaved guest data on this origin before signing in
+        const guestMirror = await readLocalWorkspaceMirrorWithIdbFallback(null);
+        const guestHasData = Boolean(guestMirror && hasMeaningfulWorkspaceData(guestMirror));
 
-          const { error: insertError } = await client.from('workspaces').upsert(
-            {
-              user_id: uid,
-              schema_version: 2,
-              payload,
-            },
-            { onConflict: 'user_id' }
-          );
-          if (insertError) throw insertError;
+        if (!existingRow) {
+          const seedState =
+            hasMeaningfulWorkspaceData(stateRef.current)
+              ? stateRef.current
+              : guestHasData && guestMirror
+              ? guestMirror
+              : stateRef.current;
+          const payload = sanitizeWorkspacePayload(seedState);
+          await ensureProfileRow(uid).catch(() => {});
+          await upsertWorkspacePayload(uid, payload);
 
           if (!cancelled) {
+            hydratedUidRef.current = uid;
             lastSyncedJsonRef.current = JSON.stringify(payload);
             cloudHydratedRef.current = true;
-            clearOfflineCache(false);
+            if (guestHasData && guestMirror && !hasMeaningfulWorkspaceData(stateRef.current)) {
+              applyingRemoteRef.current = true;
+              setState(guestMirror);
+            }
+            saveLocalWorkspaceMirror(uid, seedState);
+            clearOfflineCache(guestHasData);
+            setSyncHealth({
+              status: 'synced',
+              lastSyncedAt: new Date().toISOString(),
+              errorMessage: null,
+            });
           }
         } else {
-          applyRemotePayload(existingRow.payload);
+          const remoteHydrated = hydrateWorkspaceFromDoc(
+            existingRow.payload as Record<string, unknown>,
+            {
+              drawerOpen: stateRef.current.drawerOpen,
+              tunnelVisionOpen: stateRef.current.tunnelVisionOpen,
+              settingsOpen: stateRef.current.settingsOpen,
+            }
+          );
+
+          // If remote workspace is blank and guest has real data, promote guest data cleanly!
+          if (!hasMeaningfulWorkspaceData(remoteHydrated) && guestHasData && guestMirror) {
+            const payload = sanitizeWorkspacePayload(guestMirror);
+            await upsertWorkspacePayload(uid, payload);
+            if (!cancelled) {
+              hydratedUidRef.current = uid;
+              lastSyncedJsonRef.current = JSON.stringify(payload);
+              cloudHydratedRef.current = true;
+              applyingRemoteRef.current = true;
+              setState(guestMirror);
+              saveLocalWorkspaceMirror(uid, guestMirror);
+              clearOfflineCache(true);
+              setSyncHealth({
+                status: 'synced',
+                lastSyncedAt: new Date().toISOString(),
+                errorMessage: null,
+              });
+            }
+          } else {
+            applyRemotePayload(existingRow.payload);
+          }
         }
         void flushPendingAttachmentUploads(uid);
       } catch (err) {
-        saveOfflineCache(uid, stateRef.current);
+        // CRITICAL SAFETY GUARD: NEVER write empty initial state into the offline queue!
+        // Only preserve local edits in offline cache if stateRef.current actually holds user data.
+        hydratedUidRef.current = uid;
+        if (hasMeaningfulWorkspaceData(stateRef.current)) {
+          saveOfflineCache(uid, stateRef.current);
+        }
         if (!isTransientOfflineError(err) && !cancelled) {
           console.error('Supabase initial workspace load failed:', err);
+          const msg = err instanceof Error ? err.message : 'Cloud sync unavailable.';
+          setSyncHealth((prev) => ({ ...prev, status: 'error', errorMessage: msg }));
           if (!cloudErrorNotifiedRef.current) {
             cloudErrorNotifiedRef.current = true;
             pushToast(
@@ -388,6 +576,8 @@ export function useWorkspaceSync({
               'warning'
             );
           }
+        } else if (!cancelled) {
+          setSyncHealth((prev) => ({ ...prev, status: 'offline' }));
         }
       }
     };
@@ -430,15 +620,19 @@ export function useWorkspaceSync({
     userDisplayName,
     userPhotoURL,
     emailVerified,
+    isOnline,
+    ensureProfileRow,
     flushOfflineQueue,
     pushToast,
     setState,
     stateRef,
+    upsertWorkspacePayload,
   ]);
 
   // Debounced cloud sync when online; offline cache buffering otherwise
   useEffect(() => {
     if (!authReady) return;
+    if (hydratedUidRef.current !== userUid) return;
 
     if (applyingRemoteRef.current) {
       applyingRemoteRef.current = false;
@@ -464,15 +658,20 @@ export function useWorkspaceSync({
       return;
     }
 
-    saveOfflineCache(userUid, state);
+    if (hasMeaningfulWorkspaceData(payload) || cloudHydratedRef.current) {
+      saveOfflineCache(userUid, state);
+    }
 
     if (!isOnline || !cloudHydratedRef.current) {
-      if (!isOnline && !offlineNotifiedRef.current) {
-        offlineNotifiedRef.current = true;
-        pushToast(
-          'Offline — changes stored in offline cache until back online.',
-          'warning'
-        );
+      if (!isOnline) {
+        setSyncHealth((prev) => ({ ...prev, status: 'offline' }));
+        if (!offlineNotifiedRef.current) {
+          offlineNotifiedRef.current = true;
+          pushToast(
+            'Offline — changes stored in offline cache until back online.',
+            'warning'
+          );
+        }
       }
       return;
     }
@@ -481,29 +680,29 @@ export function useWorkspaceSync({
       window.clearTimeout(syncTimerRef.current);
     }
 
-    const client = supabase;
     const uid = userUid;
+    setSyncHealth((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
 
     syncTimerRef.current = window.setTimeout(async () => {
       syncTimerRef.current = null;
       try {
-        const { error: upsertError } = await client.from('workspaces').upsert(
-          {
-            user_id: uid,
-            schema_version: 2,
-            payload,
-          },
-          { onConflict: 'user_id' }
-        );
-        if (upsertError) throw upsertError;
+        await upsertWorkspacePayload(uid, payload);
 
         lastSyncedJsonRef.current = serialized;
         clearOfflineCache(false);
         offlineNotifiedRef.current = false;
         cloudErrorNotifiedRef.current = false;
+        setSyncHealth({
+          status: 'synced',
+          lastSyncedAt: new Date().toISOString(),
+          errorMessage: null,
+        });
       } catch (err) {
-        saveOfflineCache(uid, stateRef.current);
+        if (hasMeaningfulWorkspaceData(stateRef.current)) {
+          saveOfflineCache(uid, stateRef.current);
+        }
         if (isTransientOfflineError(err)) {
+          setSyncHealth((prev) => ({ ...prev, status: 'offline' }));
           if (!offlineNotifiedRef.current) {
             offlineNotifiedRef.current = true;
             pushToast(
@@ -513,6 +712,8 @@ export function useWorkspaceSync({
           }
         } else {
           console.error('Supabase workspace sync failed:', err);
+          const msg = err instanceof Error ? err.message : 'Supabase sync failed.';
+          setSyncHealth((prev) => ({ ...prev, status: 'error', errorMessage: msg }));
           if (!cloudErrorNotifiedRef.current) {
             cloudErrorNotifiedRef.current = true;
             pushToast(
@@ -530,7 +731,42 @@ export function useWorkspaceSync({
         syncTimerRef.current = null;
       }
     };
-  }, [state, authReady, userUid, userProvider, emailVerified, isOnline, pushToast, stateRef]);
+  }, [
+    state,
+    authReady,
+    userUid,
+    userProvider,
+    emailVerified,
+    isOnline,
+    pushToast,
+    stateRef,
+    upsertWorkspacePayload,
+  ]);
 
-  return { isOnline };
+  const forceSyncNow = useCallback(async (): Promise<boolean> => {
+    if (!supabase || !userUid || !emailVerified || userProvider !== 'supabase') {
+      return false;
+    }
+    setSyncHealth((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
+    try {
+      const payload = sanitizeWorkspacePayload(stateRef.current);
+      await upsertWorkspacePayload(userUid, payload);
+      lastSyncedJsonRef.current = JSON.stringify(payload);
+      cloudHydratedRef.current = true;
+      hydratedUidRef.current = userUid;
+      clearOfflineCache(false);
+      setSyncHealth({
+        status: 'synced',
+        lastSyncedAt: new Date().toISOString(),
+        errorMessage: null,
+      });
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Manual sync failed.';
+      setSyncHealth((prev) => ({ ...prev, status: 'error', errorMessage: msg }));
+      return false;
+    }
+  }, [emailVerified, stateRef, upsertWorkspacePayload, userProvider, userUid]);
+
+  return { isOnline, syncHealth, forceSyncNow };
 }

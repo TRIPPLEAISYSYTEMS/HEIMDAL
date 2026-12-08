@@ -21,7 +21,6 @@ import {
 } from '../lib/googleWorkspaceAuth';
 import { safeHttpsUrl } from '../lib/workspaceSync';
 import { clearUserLocalData } from '../lib/offlineCache';
-import { clearAllAttachmentBlobs } from '../lib/attachmentStorage';
 
 export interface AppUser {
   uid: string;
@@ -721,8 +720,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
       }
     } finally {
-      clearUserLocalData(currentUid);
-      void clearAllAttachmentBlobs();
+      clearUserLocalData(currentUid, true);
       setSupabaseUser(null);
       setGuestMode(false);
       setPasswordRecovery(false);
