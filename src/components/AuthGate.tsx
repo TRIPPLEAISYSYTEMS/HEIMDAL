@@ -945,8 +945,13 @@ export const AuthGate: React.FC = () => {
                     </div>
                     <div className="text-right shrink-0">
                       <div className="font-mono text-headline-md text-primary tabular-nums">$29.00</div>
-                      <div className="text-[11px] text-on-surface-variant">USD / month</div>
+                      <div className="text-[11px] text-on-surface-variant font-mono tabular-nums">
+                        USD/mo · KES 3,770
+                      </div>
                     </div>
+                  </div>
+                  <div className="text-[11px] text-on-surface-variant font-mono tabular-nums">
+                    Direct M-Pesa Payee: <strong className="text-primary">0769038667</strong> (+254 769 038 667) · STK Push &amp; confirmation code ready after sign-in
                   </div>
                   <label className="inline-flex items-start gap-2 text-[12px] text-on-surface cursor-pointer pt-1 border-t border-outline-variant">
                     <input
@@ -957,7 +962,7 @@ export const AuthGate: React.FC = () => {
                       className="accent-primary mt-0.5"
                     />
                     <span>
-                      Activate <strong>$29/mo Autonomous Agent Pass</strong> on registration (workspace billing pass issued immediately alongside your <code className="font-mono text-primary">hmd_agent_*</code> key).
+                      Activate <strong>$29/mo Autonomous Agent Pass</strong> (settled via M-Pesa <code className="font-mono text-primary">0769038667</code> or workspace pass) alongside your <code className="font-mono text-primary">hmd_agent_*</code> key.
                     </span>
                   </label>
                 </div>

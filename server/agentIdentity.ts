@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { validateExternalHttpUrl } from './orchestrator.ts';
 import type { AuthenticatedUser } from './ai/authMiddleware.ts';
+import { getPublicMpesaBillingConfig } from './mpesaBilling.ts';
 
 export const AGENT_SCOPES = [
   'workspace:read',
@@ -29,9 +30,11 @@ export interface AgentSubscriptionRecord {
   planId: 'agent_pro_29';
   planName: string;
   priceUsd: number;
+  priceKes?: number;
+  mpesaPayeeLocal?: string;
   billingCycle: 'monthly';
   status: 'active';
-  billingMode: 'stripe_ready' | 'workspace_pass';
+  billingMode: 'mpesa_direct' | 'mpesa_daraja' | 'stripe_ready' | 'workspace_pass';
   invoiceId: string;
   startedAt: string;
   renewsAt: string;
@@ -272,6 +275,15 @@ export function registerAgentAccount(rawInput: unknown):
   const passwordHash = hashSecretScrypt(data.passphrase, salt);
   const keyMaterial = createApiKeyMaterial();
 
+  const mpesaCfg = getPublicMpesaBillingConfig();
+  const billingMode: AgentSubscriptionRecord['billingMode'] = mpesaCfg.darajaLiveReady
+    ? 'mpesa_daraja'
+    : mpesaCfg.receivingPhoneLocal
+      ? 'mpesa_direct'
+      : process.env.STRIPE_SECRET_KEY?.trim()
+        ? 'stripe_ready'
+        : 'workspace_pass';
+
   const record: StoredAgentRecord = {
     id,
     handle: data.handle,
@@ -291,9 +303,11 @@ export function registerAgentAccount(rawInput: unknown):
       planId: 'agent_pro_29',
       planName: 'Autonomous Agent Pass',
       priceUsd: 29,
+      priceKes: mpesaCfg.kesAmountMonthly,
+      mpesaPayeeLocal: mpesaCfg.receivingPhoneLocal,
       billingCycle: 'monthly',
       status: 'active',
-      billingMode: process.env.STRIPE_SECRET_KEY?.trim() ? 'stripe_ready' : 'workspace_pass',
+      billingMode,
       invoiceId: `INV-HMD-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
       startedAt: now.toISOString(),
       renewsAt: renews.toISOString(),

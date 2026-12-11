@@ -16,6 +16,9 @@ import type {
   AgentRegistrationPayload,
   CustomAgentTool,
   CustomSystemModule,
+  MpesaBillingConfig,
+  MpesaBillingInvoice,
+  MpesaPayoutChannel,
 } from '../../types/agentOs';
 
 let inMemoryAgentToken: string | null = null;
@@ -367,6 +370,91 @@ export async function submitA2ATask(
     {
       method: 'POST',
       body: JSON.stringify({ senderAgent, intent, input }),
+    },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function fetchMpesaBillingConfig(
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; config: MpesaBillingConfig }> {
+  const res = await authorizedAgentFetch('/api/billing/mpesa/config', { method: 'GET' }, apiBaseUrl);
+  return parseJsonOrThrow(res);
+}
+
+export async function updateMpesaBillingConfigClient(
+  patch: {
+    receivingPhone?: string;
+    payoutChannel?: MpesaPayoutChannel;
+    accountName?: string;
+    businessShortCode?: string;
+    accountReferencePrefix?: string;
+    usdToKesRate?: number;
+  },
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; config: MpesaBillingConfig }> {
+  const res = await authorizedAgentFetch(
+    '/api/billing/mpesa/config',
+    {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function fetchMpesaInvoices(
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; config: MpesaBillingConfig; invoices: MpesaBillingInvoice[] }> {
+  const res = await authorizedAgentFetch(
+    '/api/billing/mpesa/invoices',
+    { method: 'GET' },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function triggerMpesaStkPush(
+  payload: {
+    payerPhone: string;
+    amountKes?: number;
+    accountReference?: string;
+    callbackUrl?: string;
+  },
+  apiBaseUrl?: string
+): Promise<{
+  ok: boolean;
+  invoice: MpesaBillingInvoice;
+  instructions: string;
+  config: MpesaBillingConfig;
+}> {
+  const res = await authorizedAgentFetch(
+    '/api/billing/mpesa/stk-push',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function confirmMpesaReceiptClient(
+  payload: {
+    invoiceId?: string;
+    mpesaReceiptNumber: string;
+    payerPhone?: string;
+    amountKes?: number;
+  },
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; invoice: MpesaBillingInvoice; config: MpesaBillingConfig }> {
+  const res = await authorizedAgentFetch(
+    '/api/billing/mpesa/confirm-receipt',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
     },
     apiBaseUrl
   );

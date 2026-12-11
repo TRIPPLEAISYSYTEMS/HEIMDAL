@@ -43,6 +43,10 @@ import {
   createAgentProtectedAuthRouter,
   createMcpRouter,
 } from './server/agentProtocolRouter.ts';
+import {
+  createMpesaCallbackRouter,
+  createMpesaProtectedBillingRouter,
+} from './server/mpesaBilling.ts';
 import { selectRoutePlan } from './server/ai/modelRouter.ts';
 import { ProviderCallError } from './server/ai/providerErrors.ts';
 import { sharedProviderRegistry } from './server/ai/providerRegistry.ts';
@@ -297,6 +301,8 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
   app.use('/api/agent-os', requireAuth, createAgentOsRouter());
   app.use('/api/mcp', requireAuth, createMcpRouter());
   app.use('/api/a2a', requireAuth, createA2ARouter());
+  app.use('/api/billing/mpesa', createMpesaCallbackRouter());
+  app.use('/api/billing/mpesa', requireAuth, createMpesaProtectedBillingRouter());
 
   // Protected AI Catalog & Provider Routes
   app.get('/api/agent/catalog', requireAuth, (req: AuthenticatedRequest, res) => {

@@ -38,6 +38,7 @@ import type {
   CustomToolActionType,
   CustomWidgetKind,
 } from '../types/agentOs';
+import { MpesaCheckoutPanel } from '../components/MpesaCheckoutPanel';
 
 type StudioTab = 'modules' | 'tools-widgets' | 'protocols';
 
@@ -1638,6 +1639,15 @@ export const AgentStudioView: React.FC = () => {
                     <strong className="text-on-surface">Memory Namespace:</strong>{' '}
                     <span className="font-mono">{user.agentProfile.memoryNamespace}</span>
                   </div>
+                  <div>
+                    <strong className="text-on-surface">Direct M-Pesa Payee:</strong>{' '}
+                    <span className="font-mono tabular-nums text-primary">
+                      {user.agentProfile.subscription.mpesaPayeeLocal || '0769038667'}
+                    </span>{' '}
+                    <span className="font-mono tabular-nums">
+                      (KES {(user.agentProfile.subscription.priceKes ?? 3770).toLocaleString()}/mo)
+                    </span>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -1652,6 +1662,13 @@ export const AgentStudioView: React.FC = () => {
                 </p>
               </div>
             )}
+
+            <div className="pt-2 border-t border-outline-variant">
+              <MpesaCheckoutPanel
+                showConfig={false}
+                onStatusToast={(msg, tone) => pushToast(msg, tone)}
+              />
+            </div>
           </section>
 
           {/* MCP & A2A Interactive Playground */}

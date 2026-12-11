@@ -40,6 +40,7 @@ import {
 } from '../types/neuralTrack';
 import { ProviderConnectionsPanel } from '../components/intelligence/ProviderConnectionsPanel';
 import { ConfirmDialogModal } from '../components/ui/UiPrimitives';
+import { MpesaCheckoutPanel } from '../components/MpesaCheckoutPanel';
 
 const COMMON_TIMEZONES = [
   'Africa/Nairobi',
@@ -86,7 +87,7 @@ export const SettingsView: React.FC = () => {
   const { user, emailVerified, guestMode, supabaseConfigured, signOutUser, exitGuestMode } = useAuth();
   const apiBaseUrl = state.settings.agent?.apiBaseUrl ?? DEFAULT_AGENT_SETTINGS.apiBaseUrl;
 
-  const [activeTab, setActiveTab] = useState<'general' | 'ai' | 'weights' | 'sync' | 'audit'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'ai' | 'billing' | 'weights' | 'sync' | 'audit'>('general');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
   const [catalogProviders, setCatalogProviders] = useState<ProviderCatalogEntry[]>([]);
@@ -223,6 +224,7 @@ export const SettingsView: React.FC = () => {
           [
             { id: 'general', label: 'Preferences & Theme' },
             { id: 'ai', label: 'AI Permissions & Providers' },
+            { id: 'billing', label: 'M-Pesa Billing (0769038667)' },
             { id: 'weights', label: 'Priority & Idea Weights' },
             { id: 'sync', label: `Sync & Conflicts (${unresolvedConflicts.length + pendingOps.length})` },
             { id: 'audit', label: `Audit Log (${data.auditLogs.length})` },
@@ -232,7 +234,7 @@ export const SettingsView: React.FC = () => {
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === tab.id ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
             }`}
           >
@@ -844,6 +846,16 @@ export const SettingsView: React.FC = () => {
             )}
           </section>
         </div>
+      )}
+
+      {activeTab === 'billing' && (
+        <section className="flex flex-col gap-4">
+          <MpesaCheckoutPanel
+            apiBaseUrl={apiBaseUrl}
+            showConfig
+            onStatusToast={(msg, tone) => pushToast(msg, tone)}
+          />
+        </section>
       )}
 
       {activeTab === 'audit' && (

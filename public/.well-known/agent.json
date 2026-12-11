@@ -10,9 +10,11 @@
   "pricing": {
     "currency": "USD",
     "amount": 29,
+    "kesEquivalent": 3770,
     "interval": "month",
     "planId": "agent_pro_29",
     "planName": "Autonomous Agent Pass",
+    "mpesaDirectPayeeLocal": "0769038667",
     "limits": "unlimited_custom_modules_tools_widgets"
   },
   "authentication": {
@@ -36,7 +38,8 @@
     "mcpJsonRpc": true,
     "unlimitedSystemBuilder": true,
     "deterministicJson": true,
-    "idempotencyKeys": true
+    "idempotencyKeys": true,
+    "mpesaDirectBilling": true
   },
   "endpoints": {
     "mcp": "/api/mcp",
@@ -45,6 +48,9 @@
     "agentCatalog": "/api/agent/catalog",
     "customModules": "/api/agent-os/modules",
     "customTools": "/api/agent-os/tools",
+    "mpesaBillingConfig": "/api/billing/mpesa/config",
+    "mpesaStkPush": "/api/billing/mpesa/stk-push",
+    "mpesaConfirmReceipt": "/api/billing/mpesa/confirm-receipt",
     "llmsTxt": "/llms.txt"
   },
   "skills": [

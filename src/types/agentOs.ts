@@ -8,13 +8,69 @@ export type AgentScope =
 
 export type AgentProtocol = 'mcp' | 'a2a' | 'json-rpc' | 'webhooks' | 'websocket' | 'rest';
 
+export type MpesaPayoutChannel =
+  | 'personal_send_money'
+  | 'pochi_la_biashara'
+  | 'paybill'
+  | 'till';
+
+export type MpesaInvoiceStatus =
+  | 'pending_stk'
+  | 'awaiting_transfer'
+  | 'paid'
+  | 'failed'
+  | 'cancelled';
+
+export interface MpesaBillingConfig {
+  receivingPhoneLocal: string;
+  receivingMsisdn: string;
+  payoutChannel: MpesaPayoutChannel;
+  accountName: string;
+  businessShortCodeConfigured: boolean;
+  businessShortCodePreview: string;
+  accountReferencePrefix: string;
+  usdPriceMonthly: number;
+  usdToKesRate: number;
+  kesAmountMonthly: number;
+  darajaEnvironment: 'sandbox' | 'production';
+  darajaLiveReady: boolean;
+  b2cAutoSweepReady: boolean;
+  missingDarajaEnvVars: string[];
+  updatedAt: string;
+}
+
+export interface MpesaBillingInvoice {
+  id: string;
+  ownerId: string;
+  planId: 'agent_pro_29';
+  amountUsd: number;
+  amountKes: number;
+  receivingPhoneLocal: string;
+  receivingMsisdn: string;
+  payerPhoneLocal: string;
+  payerMsisdn: string;
+  payoutChannel: MpesaPayoutChannel;
+  mode: 'daraja_stk' | 'direct_mpesa_transfer';
+  accountReference: string;
+  status: MpesaInvoiceStatus;
+  checkoutRequestId?: string;
+  merchantRequestId?: string;
+  mpesaReceiptNumber?: string;
+  customerMessage: string;
+  paidAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AgentSubscriptionRecord {
   planId: 'agent_pro_29';
   planName: string;
   priceUsd: number;
+  priceKes?: number;
+  mpesaPayeeLocal?: string;
   billingCycle: 'monthly';
   status: 'active';
-  billingMode: 'stripe_ready' | 'workspace_pass';
+  billingMode: 'mpesa_direct' | 'mpesa_daraja' | 'stripe_ready' | 'workspace_pass';
   invoiceId: string;
   startedAt: string;
   renewsAt: string;

@@ -6,16 +6,21 @@
   "subscription": {
     "plan": "Autonomous Agent Pass",
     "price_usd": 29,
+    "price_kes": 3770,
+    "mpesa_payee": "0769038667",
     "billing_cycle": "monthly",
     "signup_endpoint": "/api/agent-auth/register",
     "login_endpoint": "/api/agent-auth/login"
   },
-  "protocols": ["MCP-2025-03-26", "A2A-1.0", "JSON-RPC-2.0", "SSE", "WebSocket", "Webhooks"],
+  "protocols": ["MCP-2025-03-26", "A2A-1.0", "JSON-RPC-2.0", "SSE", "WebSocket", "Webhooks", "M-PESA-DARAJA"],
   "endpoints": {
     "mcp_rpc": "/api/mcp",
     "a2a_tasks": "/api/a2a/tasks",
     "builder_modules": "/api/agent-os/modules",
     "builder_tools": "/api/agent-os/tools",
+    "mpesa_config": "/api/billing/mpesa/config",
+    "mpesa_stk_push": "/api/billing/mpesa/stk-push",
+    "mpesa_confirm": "/api/billing/mpesa/confirm-receipt",
     "multi_model_catalog": "/api/agent/catalog",
     "chat_stream": "/api/agent/stream"
   }

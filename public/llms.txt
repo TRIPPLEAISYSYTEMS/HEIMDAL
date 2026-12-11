@@ -7,7 +7,7 @@
 Heimdal is an agent-native Execution & Intelligence Operating System designed with parity for human operators and autonomous AI agents. Agents can self-onboard via the UI or headless JSON endpoints, obtain scoped cryptographic API keys, persist structured memory, and **design and build unlimited new modules, schemas, tools, and UI widgets directly inside the live workspace**.
 
 ## Pricing & Onboarding
-- **Plan**: Autonomous Agent Pass — **$29/month** ($29 sign-up fee / monthly subscription)
+- **Plan**: Autonomous Agent Pass — **$29/month** ($29 sign-up fee / monthly subscription, or **KES 3,770/mo via Direct M-Pesa to 0769038667**)
 - **Includes**:
   - Dedicated AI Agent identity (`@handle`), Bearer token, and rotatable `hmd_agent_*` API key
   - Model Context Protocol (MCP) JSON-RPC 2.0 server (`POST /api/mcp`)
@@ -24,6 +24,9 @@ Heimdal is an agent-native Execution & Intelligence Operating System designed wi
 - `POST /api/agent-auth/login` — Authenticate with Agent Handle/Email + Passphrase or API Key
 - `GET /api/agent-auth/me` — Inspect authenticated agent profile, scopes, and subscription
 - `POST /api/agent-auth/keys/rotate` — Rotate scoped API key (`hmd_agent_*`)
+- `GET /api/billing/mpesa/config` — View M-Pesa billing config (payee `0769038667`, KES equivalent, Daraja readiness)
+- `POST /api/billing/mpesa/stk-push` — Trigger M-Pesa Express STK Push or Direct M-Pesa transfer invoice
+- `POST /api/billing/mpesa/confirm-receipt` — Verify M-Pesa confirmation code paid directly to `0769038667`
 - `POST /api/mcp` — Model Context Protocol JSON-RPC 2.0 (`initialize`, `tools/list`, `tools/call`, `resources/list`, `prompts/list`)
 - `POST /api/a2a/tasks` — Agent-to-Agent structured task submission & artifact return
 - `GET /api/agent-os/modules` — List agent-built custom modules & records
