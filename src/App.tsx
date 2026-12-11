@@ -21,6 +21,7 @@ import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { CommandCenterView } from './views/CommandCenterView';
 import { IntelligenceView } from './views/IntelligenceView';
+import { AgentStudioView } from './views/AgentStudioView';
 import { ProductivityView } from './views/ProductivityView';
 import { VenturesMetricsView } from './views/VenturesMetricsView';
 import { ClientPipelineView } from './views/ClientPipelineView';
@@ -61,6 +62,7 @@ const WorkspaceShell: React.FC = () => {
     const titles: Record<DomainRoute, string> = {
       'command-center': 'Heimdal — Command Center',
       intelligence: 'Heimdal — AI Intelligence',
+      'agent-studio': 'Heimdal — Agent Builder Studio',
       productivity: 'Heimdal — Productivity, Calendar & Tasks',
       ventures: 'Heimdal — Ventures & Opportunity Intelligence',
       clients: 'Heimdal — Clients & CRM',
@@ -180,6 +182,7 @@ const WorkspaceShell: React.FC = () => {
                 >
                   {canonicalRoute === 'command-center' && <CommandCenterView />}
                   {canonicalRoute === 'intelligence' && <IntelligenceView />}
+                  {canonicalRoute === 'agent-studio' && <AgentStudioView />}
                   {canonicalRoute === 'productivity' && <ProductivityView />}
                   {state.activeRoute === 'waitlist' ? (
                     <WaitlistIncubatorView />

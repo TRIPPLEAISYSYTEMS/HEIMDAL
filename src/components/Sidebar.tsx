@@ -15,7 +15,9 @@ import {
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
+  Cpu,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { normalizeV2Route } from '../lib/heimdalV2Helpers';
@@ -30,6 +32,7 @@ export const Sidebar: React.FC = () => {
     pendingScopeCount,
   } = useWorkspace();
   const { data, updatePreferences } = useHeimdalV2();
+  const { user } = useAuth();
 
   const collapsed = data.preferences.sidebarCollapsed;
   const activeV2 = normalizeV2Route(state.activeRoute);
@@ -54,6 +57,12 @@ export const Sidebar: React.FC = () => {
       items: [
         { id: 'command-center', label: 'Command Center', icon: LayoutDashboard },
         { id: 'intelligence', label: 'Intelligence', icon: Bot },
+        {
+          id: 'agent-studio',
+          label: 'Agent Studio',
+          icon: Cpu,
+          badge: data.customModules.length + data.customTools.length || null,
+        },
         {
           id: 'productivity',
           label: 'Productivity',
@@ -144,7 +153,9 @@ export const Sidebar: React.FC = () => {
                   Heimdal
                 </span>
                 <span className="block font-mono text-[10px] text-on-surface-variant mt-0.5 truncate">
-                  {AI_PERMISSION_LEVELS[data.preferences.aiPermissionLevel].short} AI
+                  {user?.agentProfile
+                    ? `@${user.agentProfile.handle} · $29 Pass`
+                    : `${AI_PERMISSION_LEVELS[data.preferences.aiPermissionLevel].short} AI`}
                 </span>
               </div>
             )}

@@ -35,6 +35,14 @@ import {
   type AuthenticatedRequest,
   type TokenVerifier,
 } from './server/ai/authMiddleware.ts';
+import { verifyAgentCredential } from './server/agentIdentity.ts';
+import {
+  createA2ARouter,
+  createAgentAuthRouter,
+  createAgentOsRouter,
+  createAgentProtectedAuthRouter,
+  createMcpRouter,
+} from './server/agentProtocolRouter.ts';
 import { selectRoutePlan } from './server/ai/modelRouter.ts';
 import { ProviderCallError } from './server/ai/providerErrors.ts';
 import { sharedProviderRegistry } from './server/ai/providerRegistry.ts';
@@ -164,17 +172,25 @@ export interface BuildAppOptions {
   verifyToken?: TokenVerifier;
 }
 
+export const verifyCombinedAccessToken: TokenVerifier = async (token: string) => {
+  const agentUser = verifyAgentCredential(token);
+  if (agentUser) return agentUser;
+  return verifySupabaseAccessToken(token);
+};
+
 export function buildHeimdalApp(options: BuildAppOptions = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
+  const resolvedVerifier = options.verifyToken ?? verifyCombinedAccessToken;
   const requireAuth = createRequireAuthMiddleware({
-    verifyToken: options.verifyToken,
+    verifyToken: resolvedVerifier,
   });
   const wsTicketStore = new WsTicketStore(45_000);
   const chatLimiter = createDualRateLimiter(45, 90, 60_000);
   const testLimiter = createDualRateLimiter(20, 40, 60_000);
+  const authLimiter = createDualRateLimiter(15, 30, 60_000);
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -197,10 +213,10 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
         return;
       }
       res.setHeader('Access-Control-Allow-Origin', originHeader);
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
       res.setHeader(
         'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, X-Webhook-Secret, X-Heimdal-Guest'
+        'Content-Type, Authorization, X-Webhook-Secret, X-Heimdal-Guest, Idempotency-Key'
       );
     }
 
@@ -216,8 +232,71 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
       ok: true,
       liveModel: GEMINI_LIVE_MODEL,
       authRequired: true,
+      agentProtocols: ['mcp', 'a2a', 'json-rpc', 'rest', 'websocket'],
+      agentPassUsdMonthly: 29,
     });
   });
+
+  // Agent discovery manifests (also present under public/ for static builds)
+  const servePublicManifest = (
+    relPath: string,
+    contentType: string,
+    fallback: string,
+    res: express.Response
+  ) => {
+    const filePath = path.resolve(rootDir, 'public', relPath);
+    res.setHeader('Content-Type', contentType);
+    if (fs.existsSync(filePath)) {
+      res.sendFile(filePath);
+    } else {
+      res.send(fallback);
+    }
+  };
+
+  app.get('/llms.txt', (_req, res) => {
+    servePublicManifest(
+      'llms.txt',
+      'text/markdown; charset=utf-8',
+      '# Heimdal Autonomous Agent OS\nPlan: $29/month Autonomous Agent Pass.\nEndpoints: /api/agent-auth/register, /api/agent-auth/login, /api/agent-os/modules, /api/agent-os/tools, /api/mcp, /api/a2a/tasks\n',
+      res
+    );
+  });
+
+  app.get('/.well-known/agent.json', (_req, res) => {
+    servePublicManifest(
+      path.join('.well-known', 'agent.json'),
+      'application/json; charset=utf-8',
+      JSON.stringify({ name: 'Heimdal Autonomous Agent OS', pricing: { amountUsd: 29, cycle: 'monthly' }, endpoints: { mcp: '/api/mcp', a2a: '/api/a2a/tasks', register: '/api/agent-auth/register' } }),
+      res
+    );
+  });
+
+  app.get('/agents.json', (_req, res) => {
+    servePublicManifest(
+      'agents.json',
+      'application/json; charset=utf-8',
+      JSON.stringify({ name: 'Heimdal Autonomous Agent OS', pricing: { agentPassUsdMonthly: 29 }, discovery: { llmsTxt: '/llms.txt', a2aCard: '/.well-known/agent.json' } }),
+      res
+    );
+  });
+
+  // AI Agent Registration, Login, Profile, Builder OS, MCP, and A2A Protocol Routes
+  app.use('/api/agent-auth', (req, res, next) => {
+    if (req.path === '/register' || req.path === '/login') {
+      const rate = authLimiter(undefined, getClientIp(req));
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(rate.retryAfterSec));
+        res.status(429).json({ ok: false, error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+        return;
+      }
+    }
+    next();
+  });
+  app.use('/api/agent-auth', createAgentAuthRouter());
+  app.use('/api/agent-auth', requireAuth, createAgentProtectedAuthRouter());
+  app.use('/api/agent-os', requireAuth, createAgentOsRouter());
+  app.use('/api/mcp', requireAuth, createMcpRouter());
+  app.use('/api/a2a', requireAuth, createA2ARouter());
 
   // Protected AI Catalog & Provider Routes
   app.get('/api/agent/catalog', requireAuth, (req: AuthenticatedRequest, res) => {
@@ -627,7 +706,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     res.status(404).json({ error: 'API route not found.' });
   });
 
-  return { app, wsTicketStore, verifyToken: options.verifyToken ?? verifySupabaseAccessToken };
+  return { app, wsTicketStore, verifyToken: resolvedVerifier };
 }
 
 export function attachLiveWebSocketServer(

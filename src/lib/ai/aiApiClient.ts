@@ -9,6 +9,24 @@ import type {
   RoutingMode,
   TaskProfile,
 } from './aiTypes';
+import type {
+  A2ATaskItem,
+  AgentLoginPayload,
+  AgentPublicProfile,
+  AgentRegistrationPayload,
+  CustomAgentTool,
+  CustomSystemModule,
+} from '../../types/agentOs';
+
+let inMemoryAgentToken: string | null = null;
+
+export function setInMemoryAgentToken(token: string | null): void {
+  inMemoryAgentToken = token && token.trim() ? token.trim() : null;
+}
+
+export function getInMemoryAgentToken(): string | null {
+  return inMemoryAgentToken;
+}
 
 export interface CatalogResponse {
   providers: ProviderCatalogEntry[];
@@ -29,6 +47,11 @@ export async function getAgentAuthHeaders(extraHeaders?: Record<string, string>)
     'Content-Type': 'application/json',
     ...extraHeaders,
   };
+
+  if (inMemoryAgentToken) {
+    headers.Authorization = `Bearer ${inMemoryAgentToken}`;
+    return headers;
+  }
 
   if (supabase) {
     try {
@@ -219,3 +242,134 @@ export async function requestLiveVoiceTicket(
   );
   return parseJsonOrThrow(res);
 }
+
+export async function registerAiAgent(
+  payload: AgentRegistrationPayload,
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; token: string; apiKey: string; agent: AgentPublicProfile }> {
+  const res = await fetch(resolveAgentApiUrl('/api/agent-auth/register', apiBaseUrl), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function loginAiAgent(
+  payload: AgentLoginPayload,
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; token: string; agent: AgentPublicProfile }> {
+  const res = await fetch(resolveAgentApiUrl('/api/agent-auth/login', apiBaseUrl), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function fetchAgentIdentityMe(
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; principalType: 'human' | 'ai_agent'; agent?: AgentPublicProfile }> {
+  const res = await authorizedAgentFetch('/api/agent-auth/me', { method: 'GET' }, apiBaseUrl);
+  return parseJsonOrThrow(res);
+}
+
+export async function updateAgentIdentityMe(
+  patch: Partial<AgentPublicProfile>,
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; agent: AgentPublicProfile }> {
+  const res = await authorizedAgentFetch(
+    '/api/agent-auth/me',
+    { method: 'PATCH', body: JSON.stringify(patch) },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function rotateAgentApiKeyClient(
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; apiKey: string; keyPreview: string }> {
+  const res = await authorizedAgentFetch(
+    '/api/agent-auth/keys/rotate',
+    { method: 'POST', body: '{}' },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function syncServerCustomModule(
+  mod: CustomSystemModule,
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; module: CustomSystemModule }> {
+  const res = await authorizedAgentFetch(
+    '/api/agent-os/modules',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        id: mod.id,
+        name: mod.name,
+        slug: mod.slug,
+        description: mod.description,
+        layout: mod.layout,
+        fields: mod.fields,
+        records: mod.records,
+      }),
+    },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function syncServerCustomTool(
+  tool: Omit<CustomAgentTool, 'id' | 'createdAt'>,
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; tool: CustomAgentTool }> {
+  const res = await authorizedAgentFetch(
+    '/api/agent-os/tools',
+    {
+      method: 'POST',
+      body: JSON.stringify(tool),
+    },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function callMcpJsonRpc(
+  method: string,
+  params: Record<string, unknown> = {},
+  apiBaseUrl?: string
+): Promise<{ jsonrpc: string; id: number; result?: unknown; error?: { code: number; message: string } }> {
+  const res = await authorizedAgentFetch(
+    '/api/mcp',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: Date.now(),
+        method,
+        params,
+      }),
+    },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function submitA2ATask(
+  senderAgent: string,
+  intent: string,
+  input: Record<string, unknown>,
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; task: A2ATaskItem }> {
+  const res = await authorizedAgentFetch(
+    '/api/a2a/tasks',
+    {
+      method: 'POST',
+      body: JSON.stringify({ senderAgent, intent, input }),
+    },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+

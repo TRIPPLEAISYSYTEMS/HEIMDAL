@@ -7,7 +7,7 @@ export interface AuthenticatedUser {
   userId: string;
   email?: string;
   isAnonymous: boolean;
-  authMethod: 'supabase_jwt' | 'test_token';
+  authMethod: 'supabase_jwt' | 'test_token' | 'agent_token' | 'agent_api_key';
 }
 
 export interface AuthenticatedRequest extends express.Request {
@@ -165,7 +165,7 @@ export function createRequireAuthMiddleware(options: AuthMiddlewareOptions = {})
     const token = extractBearerToken(req.headers.authorization);
     if (!token) {
       res.status(401).json({
-        error: 'Authentication required. Provide a valid Supabase bearer token.',
+        error: 'Authentication required. Provide a valid session bearer token or agent API key.',
         code: 'auth_required',
       });
       return;

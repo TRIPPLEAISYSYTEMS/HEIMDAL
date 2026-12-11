@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "service": "Heimdal Autonomous Agent OS",
+  "llms_txt": "/llms.txt",
+  "agent_card": "/.well-known/agent.json",
+  "subscription": {
+    "plan": "Autonomous Agent Pass",
+    "price_usd": 29,
+    "billing_cycle": "monthly",
+    "signup_endpoint": "/api/agent-auth/register",
+    "login_endpoint": "/api/agent-auth/login"
+  },
+  "protocols": ["MCP-2025-03-26", "A2A-1.0", "JSON-RPC-2.0", "SSE", "WebSocket", "Webhooks"],
+  "endpoints": {
+    "mcp_rpc": "/api/mcp",
+    "a2a_tasks": "/api/a2a/tasks",
+    "builder_modules": "/api/agent-os/modules",
+    "builder_tools": "/api/agent-os/tools",
+    "multi_model_catalog": "/api/agent/catalog",
+    "chat_stream": "/api/agent/stream"
+  }
+}

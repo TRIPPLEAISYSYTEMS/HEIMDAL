@@ -302,7 +302,7 @@ export const AGENT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
         route: {
           type: Type.STRING,
           description:
-            'command-center | intelligence | productivity | ventures | clients | finance | learning | wellness | knowledge | automations | analytics | settings',
+            'command-center | intelligence | productivity | ventures | clients | finance | learning | wellness | knowledge | automations | analytics | agent-studio | settings',
         },
       },
       required: ['route'],
@@ -585,6 +585,102 @@ export const AGENT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
       properties: {
         limit: { type: Type.NUMBER },
       },
+    },
+  },
+  {
+    name: 'design_custom_module',
+    description:
+      'Design and build an unlimited custom workspace module inside Heimdal with typed schema fields, view layout, optional seed records, and optional Command Center pinning.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING, description: 'Human-readable module title' },
+        slug: { type: Type.STRING, description: 'URL-safe lowercase slug' },
+        description: { type: Type.STRING, description: 'Module purpose and schema notes' },
+        layout: {
+          type: Type.STRING,
+          description: 'table | kanban | metrics | form | json',
+        },
+        fields: {
+          type: Type.ARRAY,
+          description: 'Typed schema fields for each record in the module',
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              key: { type: Type.STRING },
+              label: { type: Type.STRING },
+              type: {
+                type: Type.STRING,
+                description: 'text | number | currency | date | boolean | select | json',
+              },
+              options: { type: Type.ARRAY, items: { type: Type.STRING } },
+              required: { type: Type.BOOLEAN },
+            },
+            required: ['key', 'label', 'type'],
+          },
+        },
+        records: {
+          type: Type.ARRAY,
+          description: 'Optional initial JSON records matching the field keys',
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+            },
+          },
+        },
+        pinToCommandCenter: {
+          type: Type.BOOLEAN,
+          description: 'Pin this module card directly on the Command Center',
+        },
+      },
+      required: ['name', 'fields'],
+    },
+  },
+  {
+    name: 'add_custom_module_record',
+    description: 'Insert a structured JSON record into an existing custom module by slug or name.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        moduleSlug: { type: Type.STRING, description: 'Slug or name of the target custom module' },
+        record: {
+          type: Type.OBJECT,
+          description: 'Field values keyed by the custom module schema',
+          properties: {
+            title: { type: Type.STRING },
+          },
+        },
+      },
+      required: ['moduleSlug', 'record'],
+    },
+  },
+  {
+    name: 'register_custom_tool',
+    description:
+      'Publish a reusable custom AI tool into Heimdal and the MCP/orchestrator registry so agents can execute new workflows.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING, description: 'Snake_case tool identifier' },
+        description: { type: Type.STRING, description: 'What the custom tool accomplishes' },
+        actionType: {
+          type: Type.STRING,
+          description: 'create_note | create_task | log_memory | custom_record | webhook_dispatch',
+        },
+        targetModuleSlug: {
+          type: Type.STRING,
+          description: 'Target custom module slug when actionType is custom_record',
+        },
+        parametersSchema: {
+          type: Type.OBJECT,
+          description: 'Optional JSON schema object describing tool input parameters',
+          properties: {
+            type: { type: Type.STRING },
+          },
+        },
+      },
+      required: ['name', 'description', 'actionType'],
     },
   },
 ];

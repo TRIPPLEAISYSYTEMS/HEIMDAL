@@ -4,6 +4,7 @@ export * from './heimdalV2';
 export type DomainRoute =
   | 'command-center'
   | 'intelligence'
+  | 'agent-studio'
   | 'productivity'
   | 'ventures'
   | 'clients'

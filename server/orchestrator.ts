@@ -163,6 +163,9 @@ export const TOOL_RISK_LEVELS: Record<string, ToolRiskLevel> = {
   update_client: 'consequential',
   create_lead: 'reversible',
   update_lead_stage: 'consequential',
+  design_custom_module: 'reversible',
+  add_custom_module_record: 'reversible',
+  register_custom_tool: 'reversible',
 };
 
 export function getToolRiskLevel(toolName: string): ToolRiskLevel {
@@ -332,6 +335,43 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodTypeAny> = {
     title: z.string().min(1).max(200),
     detail: z.string().optional(),
     triggerAtIso: z.string().optional(),
+  }),
+  design_custom_module: z.object({
+    name: z.string().min(1).max(120),
+    slug: z.string().min(1).max(100).optional(),
+    description: z.string().max(1000).optional(),
+    layout: z.enum(['table', 'kanban', 'metrics', 'form', 'json']).optional(),
+    fields: z
+      .array(
+        z.object({
+          key: z.string().min(1).max(60),
+          label: z.string().min(1).max(120),
+          type: z.enum(['text', 'number', 'currency', 'date', 'boolean', 'select', 'json']),
+          options: z.array(z.string()).optional(),
+          required: z.boolean().optional(),
+        })
+      )
+      .min(1)
+      .max(60),
+    records: z.array(z.record(z.string(), z.unknown())).optional(),
+    pinToCommandCenter: z.boolean().optional(),
+  }),
+  add_custom_module_record: z.object({
+    moduleSlug: z.string().min(1).max(120),
+    record: z.record(z.string(), z.unknown()),
+  }),
+  register_custom_tool: z.object({
+    name: z.string().min(2).max(80),
+    description: z.string().min(2).max(400),
+    actionType: z.enum([
+      'create_note',
+      'create_task',
+      'log_memory',
+      'custom_record',
+      'webhook_dispatch',
+    ]),
+    targetModuleSlug: z.string().optional(),
+    parametersSchema: z.record(z.string(), z.unknown()).optional(),
   }),
 };
 

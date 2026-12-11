@@ -41,7 +41,17 @@ export const CommandCenterView: React.FC = () => {
     setRecommendationState,
     createConversation,
     appendMessageToConversation,
+    updateCustomWidget,
   } = useHeimdalV2();
+
+  const pinnedWidgets = useMemo(
+    () => data.customWidgets.filter((w) => w.pinned),
+    [data.customWidgets]
+  );
+  const pinnedModules = useMemo(
+    () => data.customModules.filter((m) => m.pinnedToCommandCenter),
+    [data.customModules]
+  );
 
   const [selectedBriefingId, setSelectedBriefingId] = useState<string>('');
   const [briefingPeriod, setBriefingPeriod] = useState<'morning' | 'evening'>(() =>
@@ -395,6 +405,106 @@ export const CommandCenterView: React.FC = () => {
           </table>
         </div>
       </section>
+
+      {/* Pinned Agent-Built Modules & Custom Widgets */}
+      {(pinnedWidgets.length > 0 || pinnedModules.length > 0) && (
+        <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-2">
+            <div className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-primary" />
+              <h2 className="font-title text-title-sm text-on-surface">
+                Agent-Built Extensions ({pinnedModules.length + pinnedWidgets.length})
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveRoute('agent-studio')}
+              className="font-label text-xs text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Open Agent Studio</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {pinnedWidgets.map((w) => (
+              <div
+                key={w.id}
+                className="bg-surface-container border border-outline-variant rounded-xl p-3 flex flex-col gap-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-title text-title-sm text-on-surface truncate">
+                    {w.title}
+                  </span>
+                  <span className="font-mono text-[11px] text-primary">{w.kind}</span>
+                </div>
+                {w.metricValue && (
+                  <div className="font-mono text-headline-md text-primary tabular-nums">
+                    {w.metricValue}
+                  </div>
+                )}
+                {w.kind === 'checklist' && w.items ? (
+                  <div className="flex flex-col gap-1 mt-1">
+                    {w.items.map((item) => (
+                      <label
+                        key={item.id}
+                        className="inline-flex items-center gap-2 text-xs text-on-surface cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={item.done}
+                          onChange={() =>
+                            updateCustomWidget(w.id, {
+                              items: w.items?.map((it) =>
+                                it.id === item.id ? { ...it, done: !it.done } : it
+                              ),
+                            })
+                          }
+                          className="accent-primary"
+                        />
+                        <span className={item.done ? 'line-through text-on-surface-variant' : ''}>
+                          {item.label}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  w.content && (
+                    <p className="text-xs text-on-surface-variant whitespace-pre-wrap line-clamp-4">
+                      {w.content}
+                    </p>
+                  )
+                )}
+              </div>
+            ))}
+
+            {pinnedModules.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setActiveRoute('agent-studio')}
+                className="bg-surface-container border border-outline-variant hover:border-primary/60 rounded-xl p-3 text-left flex flex-col justify-between gap-2 cursor-pointer transition-colors"
+              >
+                <div>
+                  <div className="font-title text-title-sm text-on-surface">{m.name}</div>
+                  <div className="font-mono text-[11px] text-primary mt-0.5">
+                    /{m.slug} · {m.layout}
+                  </div>
+                  {m.description && (
+                    <p className="text-xs text-on-surface-variant mt-1 line-clamp-2">
+                      {m.description}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center justify-between text-xs font-mono text-on-surface-variant">
+                  <span>{m.fields.length} fields</span>
+                  <span className="text-primary tabular-nums">{m.records.length} records</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Preserved V1 Domain Snapshot Grid + Analytics Waitlist Row */}
       <DomainSnapshotGrid />

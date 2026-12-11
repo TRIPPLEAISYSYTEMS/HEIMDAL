@@ -52,6 +52,9 @@ const TOOL_RISK_MAP: Record<string, 'read' | 'reversible' | 'consequential'> = {
   update_client: 'consequential',
   create_lead: 'reversible',
   update_lead_stage: 'consequential',
+  design_custom_module: 'reversible',
+  add_custom_module_record: 'reversible',
+  register_custom_tool: 'reversible',
 };
 
 export function evaluateClientToolPermission(
@@ -162,6 +165,19 @@ export function buildUnifiedContextSnapshot(
       capitalKes: o.estimatedCapitalKes,
     })),
     calendarEvents: d.calendarEvents.slice(0, 20),
+    customModules: d.customModules.slice(0, 25).map((m) => ({
+      id: m.id,
+      name: m.name,
+      slug: m.slug,
+      layout: m.layout,
+      recordsCount: m.records.length,
+    })),
+    customTools: d.customTools.slice(0, 25).map((t) => ({
+      id: t.id,
+      name: t.name,
+      actionType: t.actionType,
+      targetModuleSlug: t.targetModuleSlug,
+    })),
   };
 }
 
@@ -448,7 +464,221 @@ export async function executeUnifiedToolCall(
       workspace.setActiveRoute(target);
       return { id: call.id, name: call.name, ok: true, summary: `Navigated to ${target}`, result: { route: target } };
     }
+    case 'design_custom_module': {
+      const name = String(args.name || 'Custom Module').trim();
+      const rawSlug = String(args.slug || name)
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      const validLayouts = new Set(['table', 'kanban', 'metrics', 'form', 'json']);
+      const layout = validLayouts.has(String(args.layout))
+        ? (String(args.layout) as 'table' | 'kanban' | 'metrics' | 'form' | 'json')
+        : 'table';
+      const validFieldTypes = new Set([
+        'text',
+        'number',
+        'currency',
+        'date',
+        'boolean',
+        'select',
+        'json',
+      ]);
+      const rawFields = Array.isArray(args.fields) ? args.fields : [];
+      const fields = rawFields
+        .map((f, idx) => {
+          const rec = f && typeof f === 'object' ? (f as Record<string, unknown>) : {};
+          const rawKey = String(rec.key || `field_${idx + 1}`)
+            .trim()
+            .replace(/[^a-zA-Z0-9_]+/g, '_');
+          const rawType = String(rec.type || 'text');
+          const type = (validFieldTypes.has(rawType) ? rawType : 'text') as
+            | 'text'
+            | 'number'
+            | 'currency'
+            | 'date'
+            | 'boolean'
+            | 'select'
+            | 'json';
+          return {
+            id: `fld_${idx}_${Date.now()}`,
+            key: rawKey || `field_${idx + 1}`,
+            label: String(rec.label || rawKey || `Field ${idx + 1}`).trim(),
+            type,
+            options: Array.isArray(rec.options) ? rec.options.map(String) : undefined,
+            required: Boolean(rec.required),
+          };
+        })
+        .slice(0, 60);
+
+      const initialRecords = Array.isArray(args.records)
+        ? args.records
+            .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+            .map((r, idx) => ({
+              id: typeof r.id === 'string' && r.id ? r.id : `crec_${idx}_${Date.now()}`,
+              createdAt: new Date().toISOString(),
+              ...r,
+            }))
+        : [];
+
+      const created = v2.addCustomModule({
+        name,
+        slug: rawSlug || `module-${Date.now()}`,
+        description: String(args.description || '').trim(),
+        layout,
+        pinnedToCommandCenter: Boolean(args.pinToCommandCenter),
+        authoredBy: 'ai_agent',
+        fields:
+          fields.length > 0
+            ? fields
+            : [{ id: `fld_default_${Date.now()}`, key: 'title', label: 'Title', type: 'text', required: true }],
+        records: initialRecords,
+      });
+
+      return {
+        id: call.id,
+        name: call.name,
+        ok: true,
+        summary: `Designed & created custom module "${created.name}" (${created.fields.length} fields, ${created.records.length} records)`,
+        result: { id: created.id, slug: created.slug, name: created.name, layout: created.layout },
+      };
+    }
+    case 'add_custom_module_record': {
+      const q = String(args.moduleSlug || '').trim().toLowerCase();
+      const target = d.customModules.find(
+        (m) =>
+          m.slug.toLowerCase() === q ||
+          m.name.toLowerCase() === q ||
+          m.name.toLowerCase().includes(q)
+      );
+      if (!target) {
+        return {
+          id: call.id,
+          name: call.name,
+          ok: false,
+          summary: `Custom module "${args.moduleSlug}" not found`,
+          result: { error: 'Not found' },
+        };
+      }
+      const record =
+        args.record && typeof args.record === 'object'
+          ? (args.record as Record<string, unknown>)
+          : {};
+      v2.addCustomModuleRecord(target.id, record);
+      return {
+        id: call.id,
+        name: call.name,
+        ok: true,
+        summary: `Added record to custom module "${target.name}"`,
+        result: { moduleId: target.id, moduleSlug: target.slug, record },
+      };
+    }
+    case 'register_custom_tool': {
+      const validActions = new Set([
+        'create_note',
+        'create_task',
+        'log_memory',
+        'custom_record',
+        'webhook_dispatch',
+      ]);
+      const rawAction = String(args.actionType || 'create_note');
+      const actionType = (validActions.has(rawAction) ? rawAction : 'create_note') as
+        | 'create_note'
+        | 'create_task'
+        | 'log_memory'
+        | 'custom_record'
+        | 'webhook_dispatch';
+      const parametersSchema =
+        args.parametersSchema && typeof args.parametersSchema === 'object'
+          ? (args.parametersSchema as Record<string, unknown>)
+          : { type: 'object', properties: {} };
+      const tool = v2.addCustomTool({
+        name: String(args.name || 'custom_action'),
+        description: String(args.description || 'User/agent-published tool'),
+        parametersSchema,
+        actionType,
+        targetModuleSlug: args.targetModuleSlug ? String(args.targetModuleSlug) : undefined,
+      });
+      return {
+        id: call.id,
+        name: call.name,
+        ok: true,
+        summary: `Published custom tool "${tool.name}" (${tool.actionType})`,
+        result: { id: tool.id, name: tool.name, actionType: tool.actionType },
+      };
+    }
     default: {
+      const userTool = d.customTools.find(
+        (t) => t.name.toLowerCase() === call.name.toLowerCase()
+      );
+      if (userTool) {
+        if (userTool.actionType === 'create_note') {
+          const note = v2.addNote({
+            title: String(args.title || `${userTool.name} output`),
+            content: String(args.content || JSON.stringify(args, null, 2)),
+            category: 'Reference',
+            tags: ['custom-tool', userTool.name],
+            pinned: false,
+          });
+          return {
+            id: call.id,
+            name: call.name,
+            ok: true,
+            summary: `Executed custom tool "${userTool.name}" -> note "${note.title}"`,
+            result: { noteId: note.id },
+          };
+        }
+        if (userTool.actionType === 'create_task') {
+          const title = String(args.title || `${userTool.name} task`);
+          const id = workspace.addPriorityTask(title, 'Deep Focus', '30m');
+          return {
+            id: call.id,
+            name: call.name,
+            ok: true,
+            summary: `Executed custom tool "${userTool.name}" -> task "${title}"`,
+            result: { taskId: id },
+          };
+        }
+        if (userTool.actionType === 'log_memory') {
+          const mem = v2.addMemoryItem({
+            category: 'frequent_workflows',
+            title: String(args.title || userTool.name),
+            content: String(args.content || JSON.stringify(args)),
+            sourceRef: `custom_tool:${userTool.name}`,
+            confidence: 0.9,
+            relevance: 0.9,
+          });
+          return {
+            id: call.id,
+            name: call.name,
+            ok: true,
+            summary: `Executed custom tool "${userTool.name}" -> memory "${mem.title}"`,
+            result: { memoryId: mem.id },
+          };
+        }
+        if (userTool.actionType === 'custom_record' && userTool.targetModuleSlug) {
+          const targetMod = d.customModules.find(
+            (m) => m.slug.toLowerCase() === userTool.targetModuleSlug?.toLowerCase()
+          );
+          if (targetMod) {
+            v2.addCustomModuleRecord(targetMod.id, args);
+            return {
+              id: call.id,
+              name: call.name,
+              ok: true,
+              summary: `Executed custom tool "${userTool.name}" -> module "${targetMod.name}"`,
+              result: { moduleId: targetMod.id },
+            };
+          }
+        }
+        return {
+          id: call.id,
+          name: call.name,
+          ok: true,
+          summary: `Triggered custom tool "${userTool.name}"`,
+          result: { actionType: userTool.actionType, args },
+        };
+      }
       // Fallback to existing V1 tool executor
       const res = await executeAgentToolCalls([call], workspace, uploadedFiles);
       return res[0];

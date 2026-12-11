@@ -10,7 +10,11 @@ import React, {
 import { useAuth } from './AuthContext';
 import { createId } from '../lib/id';
 import { supabase } from '../lib/supabase';
-import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
+import {
+  authorizedAgentFetch,
+  syncServerCustomModule,
+  syncServerCustomTool,
+} from '../lib/ai/aiApiClient';
 import type { SyncHealthStatus } from '../hooks/useWorkspaceSync';
 import {
   clearLocalV2Snapshot,
@@ -53,6 +57,9 @@ import {
   CalendarEventItem,
   CaptureInputType,
   CaptureItem,
+  CustomAgentTool,
+  CustomDashboardWidget,
+  CustomSystemModule,
   DailyBriefing,
   ExerciseDefinition,
   FinanceBudget,
@@ -239,6 +246,26 @@ interface HeimdalV2ContextValue {
   clearCompletedSyncOps: () => void;
   exportAllV2Json: () => string;
   importAllV2Data: (incoming: unknown) => void;
+  // Unlimited System Builder (Custom Modules, Custom Tools, Custom Widgets)
+  addCustomModule: (
+    mod: Omit<CustomSystemModule, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => CustomSystemModule;
+  updateCustomModule: (id: string, patch: Partial<CustomSystemModule>) => void;
+  deleteCustomModule: (id: string) => void;
+  addCustomModuleRecord: (moduleId: string, record: Record<string, unknown>) => void;
+  updateCustomModuleRecord: (
+    moduleId: string,
+    recordId: string,
+    patch: Record<string, unknown>
+  ) => void;
+  deleteCustomModuleRecord: (moduleId: string, recordId: string) => void;
+  addCustomTool: (tool: Omit<CustomAgentTool, 'id' | 'createdAt'>) => CustomAgentTool;
+  deleteCustomTool: (id: string) => void;
+  addCustomWidget: (
+    widget: Omit<CustomDashboardWidget, 'id' | 'createdAt' | 'updatedAt'>
+  ) => CustomDashboardWidget;
+  updateCustomWidget: (id: string, patch: Partial<CustomDashboardWidget>) => void;
+  deleteCustomWidget: (id: string) => void;
   v2SyncHealth: HeimdalV2SyncHealth;
   forceSyncV2Now: () => Promise<boolean>;
 }
@@ -2309,6 +2336,250 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
     [setData, uid]
   );
 
+  // Unlimited Agent System Builder (Custom Modules, Custom Tools, Custom Widgets)
+  const addCustomModule = useCallback(
+    (
+      mod: Omit<CustomSystemModule, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+    ): CustomSystemModule => {
+      const now = new Date().toISOString();
+      const safeSlug =
+        mod.slug
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/^-+|-+$/g, '') || `module-${Date.now()}`;
+      const entry: CustomSystemModule = {
+        ...mod,
+        id: mod.id || createId('cmod'),
+        slug: safeSlug,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setData((prev) => ({
+        ...prev,
+        customModules: [entry, ...prev.customModules.filter((m) => m.id !== entry.id)],
+      }));
+      if (uid) {
+        void syncServerCustomModule(entry).catch(() => {});
+      }
+      recordAuditLog({
+        actor: 'agent',
+        action: 'custom_module_created',
+        resourceType: 'custom_module',
+        resourceId: entry.id,
+        status: 'success',
+        detail: `Designed & built module "${entry.name}" (${entry.fields.length} fields · ${entry.layout})`,
+      });
+      return entry;
+    },
+    [recordAuditLog, uid]
+  );
+
+  const updateCustomModule = useCallback(
+    (id: string, patch: Partial<CustomSystemModule>) => {
+      const now = new Date().toISOString();
+      let updatedModule: CustomSystemModule | null = null;
+      setData((prev) => ({
+        ...prev,
+        customModules: prev.customModules.map((m) => {
+          if (m.id !== id) return m;
+          updatedModule = { ...m, ...patch, updatedAt: now };
+          return updatedModule;
+        }),
+      }));
+      if (uid && updatedModule) {
+        void syncServerCustomModule(updatedModule).catch(() => {});
+      }
+    },
+    [uid]
+  );
+
+  const deleteCustomModule = useCallback(
+    (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        customModules: prev.customModules.filter((m) => m.id !== id),
+      }));
+      if (uid) {
+        void authorizedAgentFetch(`/api/agent-os/modules/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        }).catch(() => {});
+      }
+    },
+    [uid]
+  );
+
+  const addCustomModuleRecord = useCallback(
+    (moduleId: string, record: Record<string, unknown>) => {
+      const now = new Date().toISOString();
+      const recWithId = {
+        id: typeof record.id === 'string' && record.id ? record.id : createId('crec'),
+        createdAt: now,
+        ...record,
+      };
+      let updatedModule: CustomSystemModule | null = null;
+      setData((prev) => ({
+        ...prev,
+        customModules: prev.customModules.map((m) => {
+          if (m.id !== moduleId) return m;
+          updatedModule = {
+            ...m,
+            records: [recWithId, ...m.records],
+            updatedAt: now,
+          };
+          return updatedModule;
+        }),
+      }));
+      if (uid && updatedModule) {
+        void syncServerCustomModule(updatedModule).catch(() => {});
+      }
+    },
+    [uid]
+  );
+
+  const updateCustomModuleRecord = useCallback(
+    (moduleId: string, recordId: string, patch: Record<string, unknown>) => {
+      const now = new Date().toISOString();
+      let updatedModule: CustomSystemModule | null = null;
+      setData((prev) => ({
+        ...prev,
+        customModules: prev.customModules.map((m) => {
+          if (m.id !== moduleId) return m;
+          updatedModule = {
+            ...m,
+            records: m.records.map((r) =>
+              String(r.id) === recordId ? { ...r, ...patch, updatedAt: now } : r
+            ),
+            updatedAt: now,
+          };
+          return updatedModule;
+        }),
+      }));
+      if (uid && updatedModule) {
+        void syncServerCustomModule(updatedModule).catch(() => {});
+      }
+    },
+    [uid]
+  );
+
+  const deleteCustomModuleRecord = useCallback(
+    (moduleId: string, recordId: string) => {
+      const now = new Date().toISOString();
+      let updatedModule: CustomSystemModule | null = null;
+      setData((prev) => ({
+        ...prev,
+        customModules: prev.customModules.map((m) => {
+          if (m.id !== moduleId) return m;
+          updatedModule = {
+            ...m,
+            records: m.records.filter((r) => String(r.id) !== recordId),
+            updatedAt: now,
+          };
+          return updatedModule;
+        }),
+      }));
+      if (uid && updatedModule) {
+        void syncServerCustomModule(updatedModule).catch(() => {});
+      }
+    },
+    [uid]
+  );
+
+  const addCustomTool = useCallback(
+    (tool: Omit<CustomAgentTool, 'id' | 'createdAt'>): CustomAgentTool => {
+      const safeName =
+        tool.name
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_]+/g, '_')
+          .replace(/^_+|_+$/g, '') || `custom_tool_${Date.now()}`;
+      const entry: CustomAgentTool = {
+        ...tool,
+        name: safeName,
+        id: createId('ctool'),
+        createdAt: new Date().toISOString(),
+      };
+      setData((prev) => ({
+        ...prev,
+        customTools: [entry, ...prev.customTools],
+      }));
+      if (uid) {
+        void syncServerCustomTool({
+          name: entry.name,
+          description: entry.description,
+          parametersSchema: entry.parametersSchema,
+          actionType: entry.actionType,
+          targetModuleSlug: entry.targetModuleSlug,
+        }).catch(() => {});
+      }
+      recordAuditLog({
+        actor: 'agent',
+        action: 'custom_tool_published',
+        resourceType: 'custom_tool',
+        resourceId: entry.id,
+        status: 'success',
+        detail: `Published custom tool "${entry.name}" (${entry.actionType})`,
+      });
+      return entry;
+    },
+    [recordAuditLog, uid]
+  );
+
+  const deleteCustomTool = useCallback(
+    (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        customTools: prev.customTools.filter((t) => t.id !== id),
+      }));
+      if (uid) {
+        void authorizedAgentFetch(`/api/agent-os/tools/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        }).catch(() => {});
+      }
+    },
+    [uid]
+  );
+
+  const addCustomWidget = useCallback(
+    (
+      widget: Omit<CustomDashboardWidget, 'id' | 'createdAt' | 'updatedAt'>
+    ): CustomDashboardWidget => {
+      const now = new Date().toISOString();
+      const entry: CustomDashboardWidget = {
+        ...widget,
+        id: createId('cwid'),
+        createdAt: now,
+        updatedAt: now,
+      };
+      setData((prev) => ({
+        ...prev,
+        customWidgets: [entry, ...prev.customWidgets],
+      }));
+      return entry;
+    },
+    []
+  );
+
+  const updateCustomWidget = useCallback(
+    (id: string, patch: Partial<CustomDashboardWidget>) => {
+      const now = new Date().toISOString();
+      setData((prev) => ({
+        ...prev,
+        customWidgets: prev.customWidgets.map((w) =>
+          w.id === id ? { ...w, ...patch, updatedAt: now } : w
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteCustomWidget = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      customWidgets: prev.customWidgets.filter((w) => w.id !== id),
+    }));
+  }, []);
+
   const forceSyncV2Now = useCallback(async (): Promise<boolean> => {
     if (!supabase || !uid || !emailVerified) return false;
     setV2SyncHealth((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
@@ -2443,6 +2714,17 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       clearCompletedSyncOps,
       exportAllV2Json,
       importAllV2Data,
+      addCustomModule,
+      updateCustomModule,
+      deleteCustomModule,
+      addCustomModuleRecord,
+      updateCustomModuleRecord,
+      deleteCustomModuleRecord,
+      addCustomTool,
+      deleteCustomTool,
+      addCustomWidget,
+      updateCustomWidget,
+      deleteCustomWidget,
       v2SyncHealth,
       forceSyncV2Now,
     }),
@@ -2549,6 +2831,17 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       clearCompletedSyncOps,
       exportAllV2Json,
       importAllV2Data,
+      addCustomModule,
+      updateCustomModule,
+      deleteCustomModule,
+      addCustomModuleRecord,
+      updateCustomModuleRecord,
+      deleteCustomModuleRecord,
+      addCustomTool,
+      deleteCustomTool,
+      addCustomWidget,
+      updateCustomWidget,
+      deleteCustomWidget,
       v2SyncHealth,
       forceSyncV2Now,
     ]

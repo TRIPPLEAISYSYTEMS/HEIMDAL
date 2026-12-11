@@ -4,6 +4,7 @@ import {
   Bot,
   Briefcase,
   CalendarCheck,
+  Cpu,
   Dumbbell,
   GraduationCap,
   LayoutDashboard,
@@ -47,6 +48,7 @@ export const MobileNavBar: React.FC = () => {
     label: string;
     icon: LucideIcon;
   }[] = [
+    { id: 'agent-studio', label: 'Agent Studio', icon: Cpu },
     { id: 'ventures', label: 'Ventures & Ideas', icon: Rocket },
     { id: 'clients', label: 'Clients & CRM', icon: Briefcase },
     { id: 'finance', label: 'Finance (KES)', icon: Wallet },

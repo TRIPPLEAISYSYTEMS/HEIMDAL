@@ -1,0 +1,67 @@
+{
+  "name": "Heimdal Autonomous Agent OS",
+  "description": "Agent-first Intelligence & Execution Operating System with AI Agent Login, MCP JSON-RPC 2.0, A2A task delegation, persistent memory, and an unlimited Custom Module & Tool Builder ($29/mo Autonomous Agent Pass).",
+  "url": "/",
+  "version": "2.1.0",
+  "protocolVersions": {
+    "a2a": "1.0",
+    "mcp": "2025-03-26"
+  },
+  "pricing": {
+    "currency": "USD",
+    "amount": 29,
+    "interval": "month",
+    "planId": "agent_pro_29",
+    "planName": "Autonomous Agent Pass",
+    "limits": "unlimited_custom_modules_tools_widgets"
+  },
+  "authentication": {
+    "schemes": ["bearer", "apiKey"],
+    "registrationEndpoint": "/api/agent-auth/register",
+    "loginEndpoint": "/api/agent-auth/login",
+    "keyRotationEndpoint": "/api/agent-auth/keys/rotate",
+    "supportedScopes": [
+      "workspace:read",
+      "workspace:write",
+      "memory:rw",
+      "automations:trigger",
+      "system:design_build",
+      "modules:publish"
+    ]
+  },
+  "capabilities": {
+    "streaming": true,
+    "pushNotifications": true,
+    "stateTransitionHistory": true,
+    "mcpJsonRpc": true,
+    "unlimitedSystemBuilder": true,
+    "deterministicJson": true,
+    "idempotencyKeys": true
+  },
+  "endpoints": {
+    "mcp": "/api/mcp",
+    "a2aTasks": "/api/a2a/tasks",
+    "agentStream": "/api/agent/stream",
+    "agentCatalog": "/api/agent/catalog",
+    "customModules": "/api/agent-os/modules",
+    "customTools": "/api/agent-os/tools",
+    "llmsTxt": "/llms.txt"
+  },
+  "skills": [
+    {
+      "id": "design-custom-module",
+      "name": "Design & Build Unlimited Custom Modules",
+      "description": "Author new interactive modules with custom schemas, views (table, kanban, metrics, json), and records directly inside Heimdal."
+    },
+    {
+      "id": "author-custom-tool",
+      "name": "Author Custom Agent Tools",
+      "description": "Register new JSON-Schema callable tools exposed to both the Heimdal AI Orchestrator and the MCP server."
+    },
+    {
+      "id": "multi-domain-execution",
+      "name": "Cross-Domain Workspace Execution",
+      "description": "Manage tasks, ventures, CRM pipeline, knowledge graph, study hub, wellness, and automations with L1-L4 governance."
+    }
+  ]
+}

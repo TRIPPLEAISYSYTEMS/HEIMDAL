@@ -1,8 +1,17 @@
+import type {
+  CustomAgentTool,
+  CustomDashboardWidget,
+  CustomSystemModule,
+} from './agentOs';
+
+export * from './agentOs';
+
 export type ThemeMode = 'light' | 'dark' | 'god';
 
 export type V2ModuleRoute =
   | 'command-center'
   | 'intelligence'
+  | 'agent-studio'
   | 'productivity'
   | 'ventures'
   | 'clients'
@@ -938,4 +947,7 @@ export interface HeimdalV2Data {
   recentSearches: string[];
   syncQueue: SyncOperationRecord[];
   syncConflicts: SyncConflictRecord[];
+  customModules: CustomSystemModule[];
+  customTools: CustomAgentTool[];
+  customWidgets: CustomDashboardWidget[];
 }

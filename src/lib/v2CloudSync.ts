@@ -106,6 +106,9 @@ export function createInitialHeimdalV2Data(): HeimdalV2Data {
     recentSearches: [],
     syncQueue: [],
     syncConflicts: [],
+    customModules: [],
+    customTools: [],
+    customWidgets: [],
   };
 }
 
@@ -233,6 +236,9 @@ export function normalizeHeimdalV2Data(raw: unknown): HeimdalV2Data {
     recentSearches: asArray(parsed.recentSearches),
     syncQueue: asArray(parsed.syncQueue),
     syncConflicts: asArray(parsed.syncConflicts),
+    customModules: asArray(parsed.customModules),
+    customTools: asArray(parsed.customTools),
+    customWidgets: asArray(parsed.customWidgets),
     ...(rawUpdatedAt ? { updatedAtIso: rawUpdatedAt } : {}),
   } as HeimdalV2Data;
 }
@@ -274,7 +280,10 @@ export function hasMeaningfulHeimdalV2Data(data: HeimdalV2Data): boolean {
     data.focusSessions.length > 0 ||
     data.dailyBriefings.length > 0 ||
     data.usageRecords.length > 0 ||
-    data.recentSearches.length > 0
+    data.recentSearches.length > 0 ||
+    data.customModules.length > 0 ||
+    data.customTools.length > 0 ||
+    data.customWidgets.length > 0
   ) {
     return true;
   }
@@ -408,6 +417,9 @@ export function mergeHeimdalV2Data(primary: HeimdalV2Data, secondary: HeimdalV2D
     ).slice(0, 12),
     syncQueue: primary.syncQueue,
     syncConflicts: primary.syncConflicts,
+    customModules: mergeArrayById(primary.customModules, secondary.customModules),
+    customTools: mergeArrayById(primary.customTools, secondary.customTools),
+    customWidgets: mergeArrayById(primary.customWidgets, secondary.customWidgets),
   };
 }
 
