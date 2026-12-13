@@ -112,6 +112,14 @@ interface HeimdalV2ContextValue {
   data: HeimdalV2Data;
   quickCaptureOpen: boolean;
   setQuickCaptureOpen: (open: boolean) => void;
+  tutorialOpen: boolean;
+  setTutorialOpen: (open: boolean) => void;
+  tutorialStepIndex: number;
+  setTutorialStepIndex: (idx: number) => void;
+  startTutorial: (stepIdx?: number) => void;
+  completeTutorial: () => void;
+  dismissTutorial: () => void;
+  resetTutorial: () => void;
   updatePreferences: (patch: Partial<UserPreferences>) => void;
   setTheme: (theme: ThemeMode) => void;
   setAIPermissionLevel: (level: AIPermissionLevel) => void;
@@ -291,6 +299,8 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialStepIndex, setTutorialStepIndexState] = useState(0);
   const [v2SyncHealth, setV2SyncHealth] = useState<HeimdalV2SyncHealth>({
     status: 'idle',
     lastSyncedAt: null,
@@ -792,6 +802,119 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       preferences: { ...prev.preferences, ...patch },
     }));
   }, []);
+
+  const tutorialStorageKey = useMemo(
+    () => `heimdal_tutorial_status_${uid ?? 'local'}`,
+    [uid]
+  );
+
+  const persistTutorialLocal = useCallback(
+    (patch: { completed?: boolean; dismissed?: boolean; step?: number }) => {
+      try {
+        const raw = localStorage.getItem(tutorialStorageKey);
+        const current = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+        localStorage.setItem(
+          tutorialStorageKey,
+          JSON.stringify({ ...current, ...patch })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+    [tutorialStorageKey]
+  );
+
+  // Auto-open interactive tutorial for new users who have neither completed nor dismissed it
+  useEffect(() => {
+    if (!authReady) return;
+    let localCompleted = false;
+    let localDismissed = false;
+    let localStep = 0;
+    try {
+      const raw = localStorage.getItem(tutorialStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          completed?: boolean;
+          dismissed?: boolean;
+          step?: number;
+        };
+        localCompleted = Boolean(parsed.completed);
+        localDismissed = Boolean(parsed.dismissed);
+        if (typeof parsed.step === 'number') localStep = parsed.step;
+      }
+    } catch {
+      // Ignore parse errors
+    }
+
+    const prefCompleted = Boolean(data.preferences.tutorialCompleted);
+    const prefDismissed = Boolean(data.preferences.tutorialDismissed);
+
+    if (prefCompleted || prefDismissed || localCompleted || localDismissed) {
+      setTutorialOpen(false);
+      return;
+    }
+
+    const resolvedStep =
+      typeof data.preferences.tutorialStepIndex === 'number' && data.preferences.tutorialStepIndex > 0
+        ? data.preferences.tutorialStepIndex
+        : localStep;
+    setTutorialStepIndexState(resolvedStep);
+    setTutorialOpen(true);
+  }, [
+    authReady,
+    tutorialStorageKey,
+    data.preferences.tutorialCompleted,
+    data.preferences.tutorialDismissed,
+    data.preferences.tutorialStepIndex,
+  ]);
+
+  const setTutorialStepIndex = useCallback(
+    (idx: number) => {
+      const clamped = Math.max(0, idx);
+      setTutorialStepIndexState(clamped);
+      persistTutorialLocal({ step: clamped });
+      updatePreferences({ tutorialStepIndex: clamped });
+    },
+    [persistTutorialLocal, updatePreferences]
+  );
+
+  const startTutorial = useCallback(
+    (stepIdx = 0) => {
+      const clamped = Math.max(0, stepIdx);
+      setTutorialStepIndexState(clamped);
+      persistTutorialLocal({ dismissed: false, step: clamped });
+      updatePreferences({ tutorialDismissed: false, tutorialStepIndex: clamped });
+      setTutorialOpen(true);
+    },
+    [persistTutorialLocal, updatePreferences]
+  );
+
+  const completeTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    persistTutorialLocal({ completed: true, dismissed: false, step: 0 });
+    updatePreferences({
+      tutorialCompleted: true,
+      tutorialDismissed: false,
+      tutorialStepIndex: 0,
+    });
+  }, [persistTutorialLocal, updatePreferences]);
+
+  const dismissTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    persistTutorialLocal({ dismissed: true });
+    updatePreferences({ tutorialDismissed: true });
+  }, [persistTutorialLocal, updatePreferences]);
+
+  const resetTutorial = useCallback(() => {
+    setTutorialStepIndexState(0);
+    persistTutorialLocal({ completed: false, dismissed: false, step: 0 });
+    updatePreferences({
+      tutorialCompleted: false,
+      tutorialDismissed: false,
+      tutorialStepIndex: 0,
+    });
+    setTutorialOpen(true);
+  }, [persistTutorialLocal, updatePreferences]);
 
   const setTheme = useCallback((theme: ThemeMode) => {
     setData((prev) => ({
@@ -2614,6 +2737,14 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       data,
       quickCaptureOpen,
       setQuickCaptureOpen,
+      tutorialOpen,
+      setTutorialOpen,
+      tutorialStepIndex,
+      setTutorialStepIndex,
+      startTutorial,
+      completeTutorial,
+      dismissTutorial,
+      resetTutorial,
       updatePreferences,
       setTheme,
       setAIPermissionLevel,
@@ -2731,6 +2862,13 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
     [
       data,
       quickCaptureOpen,
+      tutorialOpen,
+      tutorialStepIndex,
+      setTutorialStepIndex,
+      startTutorial,
+      completeTutorial,
+      dismissTutorial,
+      resetTutorial,
       updatePreferences,
       setTheme,
       setAIPermissionLevel,

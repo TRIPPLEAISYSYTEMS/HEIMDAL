@@ -284,7 +284,7 @@ export const FocusLockHeroCard: React.FC = () => {
     : null;
 
   return (
-    <section aria-label="Primary Focus">
+    <section data-tour="focus-hero" aria-label="Primary Focus">
       <article
         className={`glass-tint-cyan rounded-md p-4 sm:p-gutter-lg flex flex-col gap-gutter-md transition-all ${
           state.focusLockActive

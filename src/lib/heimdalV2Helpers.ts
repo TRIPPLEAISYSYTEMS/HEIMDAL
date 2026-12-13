@@ -60,6 +60,9 @@ export function getDefaultPreferences(): UserPreferences {
     ideaEvaluationWeights: { ...DEFAULT_IDEA_WEIGHTS },
     quickCaptureHotkeys: true,
     autoBriefingsEnabled: true,
+    tutorialCompleted: false,
+    tutorialDismissed: false,
+    tutorialStepIndex: 0,
   };
 }
 

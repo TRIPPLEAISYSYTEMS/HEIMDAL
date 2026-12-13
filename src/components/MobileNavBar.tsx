@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   BarChart3,
+  BookOpen,
   Bot,
   Briefcase,
   CalendarCheck,
@@ -27,7 +28,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 export const MobileNavBar: React.FC = () => {
   const { state, setActiveRoute, toggleFocusLock, setTunnelVisionOpen } = useWorkspace();
-  const { setQuickCaptureOpen, data } = useHeimdalV2();
+  const { setQuickCaptureOpen, data, startTutorial, tutorialStepIndex } = useHeimdalV2();
   const [moreOpen, setMoreOpen] = useState(false);
 
   const activeModule = normalizeV2Route(state.activeRoute);
@@ -137,6 +138,17 @@ export const MobileNavBar: React.FC = () => {
                 className="min-h-[44px] px-3 rounded-xl glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>Focus Timer</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  startTutorial(tutorialStepIndex || 0);
+                }}
+                className="min-h-[44px] px-3 rounded-xl glass-btn-cyan font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Feature Guide</span>
               </button>
               <PWAInstallButton
                 variant="mobile-action"

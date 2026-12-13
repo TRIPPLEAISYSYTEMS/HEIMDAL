@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
   Check,
   CheckCircle2,
   Cloud,
@@ -65,6 +66,9 @@ const AGENT_OPTIONS: { id: AgentId; label: string }[] = [
 export const SettingsView: React.FC = () => {
   const {
     data,
+    tutorialStepIndex,
+    startTutorial,
+    resetTutorial,
     updatePreferences,
     setTheme,
     setAIPermissionLevel,
@@ -483,6 +487,42 @@ export const SettingsView: React.FC = () => {
                   <span>Open AI Studio Dev Environment</span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
                 </a>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-outline-variant flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-title text-title-sm text-on-surface flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4 text-primary shrink-0" />
+                  <span>Interactive Feature Guide &amp; Tutorial</span>
+                </p>
+                <p className="text-xs text-on-surface-variant">
+                  {prefs.tutorialCompleted
+                    ? 'Completed — replay the 14-step tour across all core modules anytime.'
+                    : tutorialStepIndex > 0
+                    ? `In progress at Step ${tutorialStepIndex} of 14.`
+                    : 'Guided walkthrough covering Focus Lock, AI Intelligence, CRM, Finance, Study Hub, and Automations.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => startTutorial(tutorialStepIndex || 0)}
+                  className="px-3 py-2 rounded-lg glass-btn-cyan font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>{tutorialStepIndex > 0 ? 'Resume Guide' : 'Open Guide'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetTutorial();
+                    pushToast('Interactive tutorial restarted from Welcome Overview.', 'primary');
+                  }}
+                  className="px-3 py-2 rounded-lg glass-btn font-label text-label-sm cursor-pointer whitespace-nowrap"
+                >
+                  Restart Tour
+                </button>
               </div>
             </div>
 

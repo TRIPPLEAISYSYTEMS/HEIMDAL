@@ -94,6 +94,9 @@ export interface UserPreferences {
   ideaEvaluationWeights: IdeaEvaluationWeights;
   quickCaptureHotkeys: boolean;
   autoBriefingsEnabled: boolean;
+  tutorialCompleted?: boolean;
+  tutorialDismissed?: boolean;
+  tutorialStepIndex?: number;
 }
 
 export type CurrencyCode = 'KES' | 'USD' | 'EUR' | 'GBP' | 'UGX' | 'TZS';

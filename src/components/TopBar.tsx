@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlarmClock,
   Bell,
+  BookOpen,
   Bot,
   CalendarRange,
   Check,
@@ -57,6 +58,9 @@ export const TopBar: React.FC = () => {
 
   const {
     data,
+    tutorialOpen,
+    tutorialStepIndex,
+    startTutorial,
     setTheme,
     setQuickCaptureOpen,
     markAllNotificationsRead,
@@ -168,6 +172,7 @@ export const TopBar: React.FC = () => {
       <div className="hidden md:flex items-center gap-2 flex-1 max-w-md mx-2">
         <button
           type="button"
+          data-tour="topbar-search"
           onClick={() => setCommandPaletteOpen(true)}
           className="flex-1 min-h-[36px] glass-input rounded-lg px-3 flex items-center justify-between gap-2 text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer"
         >
@@ -182,6 +187,7 @@ export const TopBar: React.FC = () => {
 
         <button
           type="button"
+          data-tour="topbar-capture"
           onClick={() => setQuickCaptureOpen(true)}
           title="Universal Quick Capture (Ctrl+Shift+C)"
           className="min-h-[36px] px-3 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
@@ -222,6 +228,7 @@ export const TopBar: React.FC = () => {
         {/* 3-Mode Theme Switcher: Light / Dark / God Mode */}
         <div
           role="group"
+          data-tour="topbar-theme"
           aria-label="Theme mode"
           className="inline-flex items-center rounded-lg glass-panel p-0.5 gap-0.5"
         >
@@ -282,6 +289,21 @@ export const TopBar: React.FC = () => {
           }`}
         >
           <Bot className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => startTutorial(tutorialStepIndex || 0)}
+          aria-label="Open Step-by-Step Feature Guide"
+          title="Step-by-Step Feature Guide"
+          className={`hidden sm:inline-flex items-center justify-center gap-1.5 px-2.5 h-8 rounded-lg font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0 ${
+            tutorialOpen
+              ? 'glass-btn-cyan text-primary'
+              : 'glass-btn text-on-surface-variant hover:text-primary'
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden xl:inline">Guide</span>
         </button>
 
         <button

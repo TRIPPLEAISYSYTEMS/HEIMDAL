@@ -19,6 +19,7 @@ import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { WeeklyReviewModal } from './components/WeeklyReviewModal';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { OnboardingTutorial } from './components/OnboardingTutorial';
 import { CommandCenterView } from './views/CommandCenterView';
 import { IntelligenceView } from './views/IntelligenceView';
 import { AgentStudioView } from './views/AgentStudioView';
@@ -221,6 +222,7 @@ const WorkspaceShell: React.FC = () => {
           <WeeklyReviewModal />
           <TunnelVisionModal />
           <SettingsModal />
+          <OnboardingTutorial />
         </>
       )}
 

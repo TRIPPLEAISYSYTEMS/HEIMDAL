@@ -232,7 +232,7 @@ export const Sidebar: React.FC = () => {
         )}
 
         {/* 12-Module Navigation Groups */}
-        <nav aria-label="Heimdal Modules" className="flex flex-col gap-3">
+        <nav data-tour="sidebar-nav" aria-label="Heimdal Modules" className="flex flex-col gap-3">
           {groups.map((group) => (
             <div key={group.title} className="flex flex-col gap-1">
               {!collapsed && (
