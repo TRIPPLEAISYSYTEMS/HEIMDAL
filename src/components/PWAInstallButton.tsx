@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download, Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface PWAInstallButtonProps {
   variant?: 'compact' | 'card' | 'mobile-action';
@@ -13,6 +14,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+  const guideDialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(guideDialogRef, showGuide, {
+    onEscape: () => setShowGuide(false),
+  });
 
   if (isInstalled) {
     return null;
@@ -36,6 +42,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       onClick={() => setShowGuide(false)}
     >
       <div
+        ref={guideDialogRef}
+        tabIndex={-1}
         className="w-full max-w-sm glass-modal rounded-xl p-5 flex flex-col gap-3.5"
         onClick={(e) => e.stopPropagation()}
       >

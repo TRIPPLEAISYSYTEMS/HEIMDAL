@@ -278,6 +278,49 @@ export function clearUserLocalData(uid: string | null, preserveUnsynced = true):
   }
 }
 
+export function purgeAllHeimdalBrowserData(uid?: string | null): void {
+  clearUserLocalData(uid ?? null, false);
+  clearOfflineCache(true);
+
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const keysToDelete: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (!k) continue;
+        if (
+          k.startsWith('heimdal') ||
+          k.startsWith('neural_track') ||
+          (uid && k.includes(uid))
+        ) {
+          keysToDelete.push(k);
+        }
+      }
+      for (const k of keysToDelete) {
+        window.localStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // Ignore localStorage cleanup errors
+  }
+
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.clear();
+    }
+  } catch {
+    // Ignore sessionStorage cleanup errors
+  }
+
+  if (uid) {
+    const safeUid = normalizeOwnerUid(uid);
+    if (safeUid) {
+      void idbWorkspaceRemove(`v2_data_${safeUid}`);
+    }
+  }
+  void idbWorkspaceRemove('v2_data_local');
+}
+
 export function saveLocalWorkspaceMirror(uid: string | null, state: WorkspaceState): void {
   try {
     const safeUid = normalizeOwnerUid(uid);

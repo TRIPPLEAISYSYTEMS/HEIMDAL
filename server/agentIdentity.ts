@@ -33,11 +33,12 @@ export interface AgentSubscriptionRecord {
   priceKes?: number;
   mpesaPayeeLocal?: string;
   billingCycle: 'monthly';
-  status: 'active';
+  status: 'active' | 'cancelled';
   billingMode: 'mpesa_direct' | 'mpesa_daraja' | 'stripe_ready' | 'workspace_pass';
   invoiceId: string;
   startedAt: string;
   renewsAt: string;
+  cancelledAt?: string;
 }
 
 export interface AgentPublicProfile {
@@ -189,6 +190,8 @@ export const AgentRegisterSchema = z.object({
     .default('default'),
   webhookCallbackUrl: z.string().trim().max(500).optional().default(''),
   plan: z.literal('agent_pro_29').default('agent_pro_29'),
+  ageConfirmed: z.boolean().optional(),
+  marketingOptIn: z.boolean().optional().default(false),
 });
 
 export const AgentLoginSchema = z.object({
@@ -513,6 +516,58 @@ export function rotateAgentApiKey(agentId: string):
   agentIdByApiKeyHash.set(next.hash, rec.id);
 
   return { ok: true, apiKey: next.rawKey, keyPreview: next.preview };
+}
+
+export function cancelAgentSubscription(agentId: string):
+  | { ok: true; agent: AgentPublicProfile }
+  | { ok: false; status: number; error: string } {
+  const rec = agentsById.get(agentId);
+  if (!rec) return { ok: false, status: 404, error: 'Agent profile not found.' };
+
+  const nowIso = new Date().toISOString();
+  const updated: StoredAgentRecord = {
+    ...rec,
+    subscription: {
+      ...rec.subscription,
+      status: 'cancelled',
+      cancelledAt: rec.subscription.cancelledAt ?? nowIso,
+    },
+    updatedAt: nowIso,
+  };
+  agentsById.set(agentId, updated);
+  return { ok: true, agent: toPublicProfile(updated) };
+}
+
+export function deleteAgentAccount(ownerId: string): {
+  deletedAgent: boolean;
+  deletedModules: number;
+  deletedTools: number;
+  deletedA2ATasks: number;
+} {
+  let deletedAgent = false;
+  const rec = agentsById.get(ownerId);
+  if (rec) {
+    agentsById.delete(ownerId);
+    agentIdByHandle.delete(rec.handle);
+    agentIdByApiKeyHash.delete(rec.apiKeyHash);
+    deletedAgent = true;
+  }
+
+  const deletedModules = customModulesByOwner.get(ownerId)?.length ?? 0;
+  customModulesByOwner.delete(ownerId);
+
+  const deletedTools = customToolsByOwner.get(ownerId)?.length ?? 0;
+  customToolsByOwner.delete(ownerId);
+
+  const deletedA2ATasks = a2aTasksByOwner.get(ownerId)?.length ?? 0;
+  a2aTasksByOwner.delete(ownerId);
+
+  return {
+    deletedAgent,
+    deletedModules,
+    deletedTools,
+    deletedA2ATasks,
+  };
 }
 
 export function listOwnerModules(ownerId: string): ServerCustomModuleRecord[] {

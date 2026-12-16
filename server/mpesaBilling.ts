@@ -290,6 +290,17 @@ export function listOwnerMpesaInvoices(ownerId: string): MpesaBillingInvoice[] {
   return invoicesByOwner.get(ownerId) ?? [];
 }
 
+export function deleteOwnerMpesaInvoices(ownerId: string): number {
+  const existing = invoicesByOwner.get(ownerId) ?? [];
+  for (const inv of existing) {
+    if (inv.checkoutRequestId) {
+      invoiceByCheckoutId.delete(inv.checkoutRequestId);
+    }
+  }
+  invoicesByOwner.delete(ownerId);
+  return existing.length;
+}
+
 const StkPushInputSchema = z.object({
   payerPhone: z.string().trim().min(9).max(20),
   amountKes: z.number().int().min(1).max(500_000).optional(),

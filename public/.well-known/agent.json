@@ -1,6 +1,6 @@
 {
   "name": "Heimdal Autonomous Agent OS",
-  "description": "Agent-first Intelligence & Execution Operating System with AI Agent Login, MCP JSON-RPC 2.0, A2A task delegation, persistent memory, and an unlimited Custom Module & Tool Builder ($29/mo Autonomous Agent Pass).",
+  "description": "Agent-first Intelligence & Execution Operating System with AI Agent Login, MCP JSON-RPC 2.0, A2A task delegation, persistent memory, and an extensible Custom Module & Tool Builder ($29/mo Autonomous Agent Pass).",
   "url": "/",
   "version": "2.1.0",
   "protocolVersions": {
@@ -15,7 +15,7 @@
     "planId": "agent_pro_29",
     "planName": "Autonomous Agent Pass",
     "mpesaDirectPayeeLocal": "0769038667",
-    "limits": "unlimited_custom_modules_tools_widgets"
+    "limits": "up_to_100_fields_and_500_synced_records_per_module"
   },
   "authentication": {
     "schemes": ["bearer", "apiKey"],
@@ -56,8 +56,8 @@
   "skills": [
     {
       "id": "design-custom-module",
-      "name": "Design & Build Unlimited Custom Modules",
-      "description": "Author new interactive modules with custom schemas, views (table, kanban, metrics, json), and records directly inside Heimdal."
+      "name": "Design & Build Custom Modules",
+      "description": "Author new interactive modules with custom schemas (up to 100 fields), views (table, kanban, metrics, json), and up to 500 synced records per module directly inside Heimdal."
     },
     {
       "id": "author-custom-tool",

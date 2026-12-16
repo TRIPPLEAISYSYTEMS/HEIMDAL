@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -23,6 +23,7 @@ import {
   type TutorialCategory,
 } from '../data/tutorialSteps';
 import type { ThemeMode } from '../types/neuralTrack';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const CATEGORIES: TutorialCategory[] = [
   'Core',
@@ -63,9 +64,12 @@ export const OnboardingTutorial: React.FC = () => {
   const [minimized, setMinimized] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
   const [spotlightRect, setSpotlightRect] = useState<SpotlightRect | null>(null);
+  const welcomeDialogRef = useRef<HTMLDivElement>(null);
 
   const totalSteps = TUTORIAL_STEPS.length;
   const isWelcome = tutorialStepIndex === 0;
+
+  useFocusTrap(welcomeDialogRef, tutorialOpen && isWelcome);
   const activeStep = useMemo(() => {
     if (tutorialStepIndex <= 0) return null;
     return TUTORIAL_STEPS[Math.min(tutorialStepIndex - 1, totalSteps - 1)] ?? null;
@@ -207,7 +211,11 @@ export const OnboardingTutorial: React.FC = () => {
         aria-modal="true"
         aria-labelledby="onboarding-welcome-title"
       >
-        <div className="w-full max-w-3xl glass-modal rounded-2xl p-5 sm:p-7 flex flex-col gap-5 my-auto max-h-[92dvh] overflow-y-auto">
+        <div
+          ref={welcomeDialogRef}
+          tabIndex={-1}
+          className="w-full max-w-3xl glass-modal rounded-2xl p-5 sm:p-7 flex flex-col gap-5 my-auto max-h-[92dvh] overflow-y-auto"
+        >
           <div className="flex items-start justify-between gap-4 border-b border-outline-variant pb-4">
             <div className="flex items-start gap-3.5 min-w-0">
               <div className="w-11 h-11 rounded-xl glass-tint-cyan flex items-center justify-center text-primary shrink-0">

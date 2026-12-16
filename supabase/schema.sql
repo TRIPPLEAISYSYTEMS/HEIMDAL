@@ -96,6 +96,13 @@ with check (
   and lower(email) = lower(coalesce(auth.jwt()->>'email', email))
 );
 
+drop policy if exists "profiles_delete_own" on public.profiles;
+create policy "profiles_delete_own"
+on public.profiles
+for delete
+to authenticated
+using (auth.uid() = id);
+
 -- 7. Workspaces RLS Policies (Owner-Isolated, Master Gate on profile existence)
 drop policy if exists "workspaces_select_own" on public.workspaces;
 create policy "workspaces_select_own"

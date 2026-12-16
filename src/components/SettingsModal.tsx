@@ -20,6 +20,7 @@ import {
   type TaskProfile,
 } from '../lib/agentProviders';
 import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -41,7 +42,10 @@ export const SettingsModal: React.FC = () => {
   } = useHeimdalV2();
   const { user, emailVerified, supabaseConfigured } = useAuth();
   const modalRestoreInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [syncingModal, setSyncingModal] = useState(false);
+
+  useFocusTrap(dialogRef, state.settingsOpen);
 
   const [lockedProjectTitle, setLockedProjectTitle] = useState(state.settings.lockedProjectTitle);
   const [primaryFocusCategory, setPrimaryFocusCategory] = useState<PrimaryFocusCategory>(
@@ -182,6 +186,8 @@ export const SettingsModal: React.FC = () => {
       onClick={() => setSettingsOpen(false)}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto glass-modal border-t sm:border border-primary/40 rounded-t-2xl sm:rounded-2xl p-4 sm:p-gutter-xl flex flex-col gap-5 sm:my-auto pb-safe"
         onClick={(e) => e.stopPropagation()}
       >

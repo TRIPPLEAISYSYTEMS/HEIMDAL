@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { AlertTriangle, Inbox, X } from 'lucide-react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 export const EmptyState: React.FC<{
   title: string;
@@ -68,21 +69,27 @@ export const ConfirmDialogModal: React.FC<{
   onConfirm,
   onCancel,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, open, { onEscape: onCancel });
+
   if (!open) return null;
   return (
     <div
       className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="confirm-dialog-title"
       onClick={onCancel}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="w-full max-w-md glass-modal rounded-2xl p-5 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-headline text-headline-md text-on-surface">{title}</h2>
+            <h2 id="confirm-dialog-title" className="font-headline text-headline-md text-on-surface">{title}</h2>
             <p className="text-body-sm text-on-surface-variant mt-1">{description}</p>
           </div>
           <button

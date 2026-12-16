@@ -54,7 +54,7 @@
   --spacing-page-margin: 24px;
 }
 
-/* Light theme defaults */
+/* Light theme defaults (WCAG AA compliant contrast tokens) */
 :root {
   --heimdal-surface: #F4F7FB;
   --heimdal-on-surface: #0F172A;
@@ -63,33 +63,33 @@
   --heimdal-surface-card: #FFFFFF;
   --heimdal-surface-high: #F1F5F9;
   --heimdal-surface-highest: #E2E8F0;
-  --heimdal-outline: #64748B;
-  --heimdal-outline-variant: rgba(15, 23, 42, 0.11);
+  --heimdal-outline: #475569;
+  --heimdal-outline-variant: rgba(15, 23, 42, 0.22);
 
-  --heimdal-primary: #0284C7;
+  --heimdal-primary: #0369A1;
   --heimdal-on-primary: #FFFFFF;
-  --heimdal-primary-container: rgba(2, 132, 199, 0.12);
+  --heimdal-primary-container: rgba(3, 105, 161, 0.12);
   --heimdal-on-primary-container: #075985;
-  --heimdal-accent: #6366F1;
+  --heimdal-accent: #4338CA;
 
-  --heimdal-warning: #D97706;
+  --heimdal-warning: #B45309;
   --heimdal-on-warning: #FFFFFF;
-  --heimdal-warning-container: rgba(217, 119, 6, 0.12);
-  --heimdal-on-warning-container: #92400E;
+  --heimdal-warning-container: rgba(180, 83, 9, 0.12);
+  --heimdal-on-warning-container: #78350F;
 
-  --heimdal-success: #059669;
+  --heimdal-success: #047857;
   --heimdal-on-success: #FFFFFF;
-  --heimdal-success-container: rgba(5, 150, 105, 0.12);
-  --heimdal-on-success-container: #065F46;
+  --heimdal-success-container: rgba(4, 120, 87, 0.12);
+  --heimdal-on-success-container: #064E3B;
 
-  --heimdal-error: #DC2626;
+  --heimdal-error: #B91C1C;
   --heimdal-on-error: #FFFFFF;
-  --heimdal-error-container: rgba(220, 38, 38, 0.12);
-  --heimdal-on-error-container: #991B1B;
+  --heimdal-error-container: rgba(185, 28, 28, 0.12);
+  --heimdal-on-error-container: #7F1D1D;
 
-  --heimdal-chrome-bg: rgba(255, 255, 255, 0.90);
-  --heimdal-panel-bg: rgba(255, 255, 255, 0.94);
-  --heimdal-panel-border: rgba(15, 23, 42, 0.10);
+  --heimdal-chrome-bg: rgba(255, 255, 255, 0.92);
+  --heimdal-panel-bg: rgba(255, 255, 255, 0.96);
+  --heimdal-panel-border: rgba(15, 23, 42, 0.16);
   --heimdal-panel-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px -16px rgba(15, 23, 42, 0.10);
 }
 
@@ -97,54 +97,54 @@
 html.dark {
   --heimdal-surface: #050914;
   --heimdal-on-surface: #F1F5F9;
-  --heimdal-on-surface-variant: #94A3B8;
-  --heimdal-surface-low: rgba(11, 17, 32, 0.72);
-  --heimdal-surface-card: rgba(15, 23, 42, 0.78);
-  --heimdal-surface-high: rgba(22, 33, 62, 0.82);
-  --heimdal-surface-highest: rgba(30, 41, 59, 0.92);
-  --heimdal-outline: #64748B;
-  --heimdal-outline-variant: rgba(148, 163, 184, 0.18);
+  --heimdal-on-surface-variant: #CBD5E1;
+  --heimdal-surface-low: rgba(11, 17, 32, 0.82);
+  --heimdal-surface-card: rgba(15, 23, 42, 0.86);
+  --heimdal-surface-high: rgba(22, 33, 62, 0.88);
+  --heimdal-surface-highest: rgba(30, 41, 59, 0.94);
+  --heimdal-outline: #94A3B8;
+  --heimdal-outline-variant: rgba(148, 163, 184, 0.28);
 
   --heimdal-primary: #22D3EE;
   --heimdal-on-primary: #041621;
-  --heimdal-primary-container: rgba(34, 211, 238, 0.14);
+  --heimdal-primary-container: rgba(34, 211, 238, 0.16);
   --heimdal-on-primary-container: #A5F3FC;
-  --heimdal-accent: #818CF8;
+  --heimdal-accent: #A5B4FC;
 
-  --heimdal-warning: #F59E0B;
+  --heimdal-warning: #FBBF24;
   --heimdal-on-warning: #1C1102;
-  --heimdal-warning-container: rgba(245, 158, 11, 0.15);
-  --heimdal-on-warning-container: #FDE68A;
+  --heimdal-warning-container: rgba(245, 158, 11, 0.18);
+  --heimdal-on-warning-container: #FEF3C7;
 
-  --heimdal-success: #10B981;
+  --heimdal-success: #34D399;
   --heimdal-on-success: #021C12;
-  --heimdal-success-container: rgba(16, 185, 129, 0.15);
-  --heimdal-on-success-container: #A7F3D0;
+  --heimdal-success-container: rgba(16, 185, 129, 0.18);
+  --heimdal-on-success-container: #D1FAE5;
 
-  --heimdal-error: #F87171;
+  --heimdal-error: #FCA5A5;
   --heimdal-on-error: #2B0606;
-  --heimdal-error-container: rgba(248, 113, 113, 0.16);
-  --heimdal-on-error-container: #FECACA;
+  --heimdal-error-container: rgba(248, 113, 113, 0.18);
+  --heimdal-on-error-container: #FEE2E2;
 
-  --heimdal-chrome-bg: rgba(9, 14, 28, 0.84);
-  --heimdal-panel-bg: rgba(13, 20, 40, 0.76);
-  --heimdal-panel-border: rgba(148, 163, 184, 0.20);
+  --heimdal-chrome-bg: rgba(9, 14, 28, 0.88);
+  --heimdal-panel-bg: rgba(13, 20, 40, 0.84);
+  --heimdal-panel-border: rgba(148, 163, 184, 0.28);
   --heimdal-panel-shadow: 0 10px 28px -14px rgba(2, 6, 23, 0.55);
 }
 
-/* God Mode: translucent cosmic glass + electric cyan/gold aura */
+/* God Mode: translucent cosmic glass + high-legibility backdrop */
 html.dark.god-mode {
   --heimdal-surface: #030716;
-  --heimdal-surface-low: rgba(8, 15, 36, 0.58);
-  --heimdal-surface-card: rgba(10, 19, 44, 0.64);
-  --heimdal-surface-high: rgba(16, 29, 64, 0.72);
-  --heimdal-surface-highest: rgba(24, 41, 84, 0.85);
-  --heimdal-primary: #00E5FF;
-  --heimdal-primary-container: rgba(0, 229, 255, 0.16);
-  --heimdal-accent: #FBBF24;
-  --heimdal-chrome-bg: rgba(6, 12, 30, 0.72);
-  --heimdal-panel-bg: rgba(9, 17, 42, 0.62);
-  --heimdal-panel-border: rgba(0, 229, 255, 0.24);
+  --heimdal-surface-low: rgba(8, 15, 36, 0.72);
+  --heimdal-surface-card: rgba(10, 19, 44, 0.78);
+  --heimdal-surface-high: rgba(16, 29, 64, 0.82);
+  --heimdal-surface-highest: rgba(24, 41, 84, 0.90);
+  --heimdal-primary: #22D3EE;
+  --heimdal-primary-container: rgba(0, 229, 255, 0.18);
+  --heimdal-accent: #FCD34D;
+  --heimdal-chrome-bg: rgba(6, 12, 30, 0.82);
+  --heimdal-panel-bg: rgba(9, 17, 42, 0.78);
+  --heimdal-panel-border: rgba(34, 211, 238, 0.30);
   --heimdal-panel-shadow: 0 12px 34px -14px rgba(0, 229, 255, 0.18);
 }
 
@@ -156,6 +156,17 @@ html.dark.god-mode {
     overflow-x: hidden;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--heimdal-primary);
+    outline-offset: 2px;
   }
 
   select option {
@@ -280,7 +291,7 @@ html.dark.god-mode {
   }
   .glass-input::placeholder {
     color: var(--heimdal-on-surface-variant);
-    opacity: 0.75;
+    opacity: 0.9;
   }
 
   /* Consistent Button Hierarchy */

@@ -461,3 +461,70 @@ export async function confirmMpesaReceiptClient(
   return parseJsonOrThrow(res);
 }
 
+export async function cancelAgentSubscriptionClient(
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; agent: AgentPublicProfile }> {
+  const res = await authorizedAgentFetch(
+    '/api/agent-auth/subscription/cancel',
+    { method: 'POST', body: '{}' },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export interface CommunicationPreferenceState {
+  marketingEmails: boolean;
+  productUpdates: boolean;
+  unsubscribedAt: string | null;
+  updatedAt: string;
+}
+
+export async function fetchCommunicationPrefsClient(
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; preferences: CommunicationPreferenceState }> {
+  const res = await authorizedAgentFetch('/api/privacy/communications', { method: 'GET' }, apiBaseUrl);
+  return parseJsonOrThrow(res);
+}
+
+export async function updateCommunicationPrefsClient(
+  patch: { marketingEmails?: boolean; productUpdates?: boolean },
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; preferences: CommunicationPreferenceState }> {
+  const res = await authorizedAgentFetch(
+    '/api/privacy/communications',
+    { method: 'PATCH', body: JSON.stringify(patch) },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function unsubscribeEmailClient(
+  email: string,
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; email: string; message: string; unsubscribedAt: string }> {
+  const res = await fetch(resolveAgentApiUrl('/api/privacy/unsubscribe', apiBaseUrl), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function deleteAccountClient(apiBaseUrl?: string): Promise<{
+  ok: boolean;
+  deletedUserId: string;
+  deletedAt: string;
+  summary: {
+    deletedAgent: boolean;
+    deletedModules: number;
+    deletedTools: number;
+    deletedA2ATasks: number;
+    deletedInvoices: number;
+    supabaseTablesCleared: boolean;
+    supabaseStorageCleared: boolean;
+    supabaseAuthUserDeleted: boolean;
+  };
+}> {
+  const res = await authorizedAgentFetch('/api/account', { method: 'DELETE' }, apiBaseUrl);
+  return parseJsonOrThrow(res);
+}

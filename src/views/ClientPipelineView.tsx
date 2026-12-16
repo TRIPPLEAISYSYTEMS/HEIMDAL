@@ -722,8 +722,16 @@ export const ClientPipelineView: React.FC = () => {
                     filteredContacts.map((c) => (
                       <tr
                         key={c.id}
+                        tabIndex={0}
+                        aria-label={`Open details for ${c.name}`}
                         className="hover:bg-surface-container-low/60 cursor-pointer"
                         onClick={() => setSelectedContactId(c.id)}
+                        onKeyDown={(e) => {
+                          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            setSelectedContactId(c.id);
+                          }
+                        }}
                       >
                         <td className="py-2.5 pr-3 text-on-surface font-medium">{c.name}</td>
                         <td className="py-2.5 pr-3 text-on-surface-variant">{c.organization}</td>

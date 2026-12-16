@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlarmClock } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
@@ -20,6 +20,9 @@ import { WeeklyReviewModal } from './components/WeeklyReviewModal';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OnboardingTutorial } from './components/OnboardingTutorial';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { LegalDocsModal, LegalFooterStrip } from './views/LegalDocsView';
+import { useFocusTrap } from './hooks/useFocusTrap';
 import { CommandCenterView } from './views/CommandCenterView';
 import { IntelligenceView } from './views/IntelligenceView';
 import { AgentStudioView } from './views/AgentStudioView';
@@ -39,7 +42,7 @@ import { DomainRoute, V2ModuleRoute } from './types/neuralTrack';
 import { normalizeV2Route } from './lib/heimdalV2Helpers';
 
 const WorkspaceShell: React.FC = () => {
-  const { state, toasts, pushToast } = useWorkspace();
+  const { state, setActiveRoute, toasts, pushToast } = useWorkspace();
   const { ringingAlarms, snoozeAlarm, dismissAlarm } = useGoogleWorkspace();
   const {
     user,
@@ -56,6 +59,9 @@ const WorkspaceShell: React.FC = () => {
     refreshVerificationStatus,
   } = useAuth();
   const [newRecoveryPassword, setNewRecoveryPassword] = useState('');
+  const recoveryDialogRef = useRef<HTMLFormElement>(null);
+
+  useFocusTrap(recoveryDialogRef, passwordRecovery, dismissPasswordRecovery);
 
   const canonicalRoute: V2ModuleRoute = normalizeV2Route(state.activeRoute);
 
@@ -213,6 +219,10 @@ const WorkspaceShell: React.FC = () => {
                   </ErrorBoundary>
                 )}
               </div>
+
+              <div className="px-4 lg:px-gutter-xl pb-4">
+                <LegalFooterStrip />
+              </div>
             </div>
           </div>
 
@@ -235,6 +245,7 @@ const WorkspaceShell: React.FC = () => {
           aria-labelledby="recovery-modal-title"
         >
           <form
+            ref={recoveryDialogRef}
             onSubmit={async (e) => {
               e.preventDefault();
               const ok = await updatePassword(newRecoveryPassword);
@@ -317,6 +328,12 @@ const WorkspaceShell: React.FC = () => {
         </div>
       )}
       <OfflineIndicator />
+      <CookieConsentBanner />
+      <LegalDocsModal
+        onNavigateSettingsDeletion={
+          user || guestMode ? () => setActiveRoute('settings') : undefined
+        }
+      />
     </div>
   );
 };

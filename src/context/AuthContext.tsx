@@ -20,13 +20,19 @@ import {
   runSupabaseGoogleOAuthInPopup,
 } from '../lib/googleWorkspaceAuth';
 import { safeHttpsUrl } from '../lib/workspaceSync';
-import { clearUserLocalData } from '../lib/offlineCache';
+import { clearUserLocalData, purgeAllHeimdalBrowserData } from '../lib/offlineCache';
+import { clearAllAttachmentBlobs, clearUserCloudAttachments } from '../lib/attachmentStorage';
+import { clearStoredConsentPreferences } from '../lib/consentManager';
+import { parseLegalSectionFromLocation } from '../config/legalConfig';
 import {
+  cancelAgentSubscriptionClient,
+  deleteAccountClient,
   fetchAgentIdentityMe,
   loginAiAgent,
   registerAiAgent,
   rotateAgentApiKeyClient,
   setInMemoryAgentToken,
+  updateCommunicationPrefsClient,
 } from '../lib/ai/aiApiClient';
 import type {
   AgentLoginPayload,
@@ -58,7 +64,12 @@ interface AuthContextValue {
   supabaseConfigured: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
-  signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<void>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    displayName?: string,
+    consents?: { ageConfirmed?: boolean; marketingOptIn?: boolean }
+  ) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<boolean>;
   dismissPasswordRecovery: () => void;
@@ -66,6 +77,7 @@ interface AuthContextValue {
   resendVerificationEmail: () => Promise<void>;
   refreshVerificationStatus: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
+  deleteUserAccount: () => Promise<{ ok: boolean; message: string }>;
   enterGuestMode: () => void;
   exitGuestMode: () => void;
   clearAuthError: () => void;
@@ -75,6 +87,7 @@ interface AuthContextValue {
   signInAsAiAgent: (payload: AgentLoginPayload) => Promise<boolean>;
   refreshAgentProfile: () => Promise<void>;
   rotateAgentKey: () => Promise<string | null>;
+  cancelAgentPass: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -243,7 +256,10 @@ function scrubUrlAuthParams(preserveEmailConfirmedHash = false): void {
     cleaned.searchParams.delete('error');
     cleaned.searchParams.delete('error_code');
     cleaned.searchParams.delete('error_description');
-    const nextHash = preserveEmailConfirmedHash ? '#email-confirmed' : '';
+    const existingLegalHash = parseLegalSectionFromLocation(cleaned.pathname, window.location.hash)
+      ? window.location.hash
+      : '';
+    const nextHash = preserveEmailConfirmedHash ? '#email-confirmed' : existingLegalHash;
     window.history.replaceState({}, document.title, cleaned.pathname + cleaned.search + nextHash);
   } catch {
     // Ignore history API errors
@@ -560,7 +576,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const signUpWithEmail = useCallback(
-    async (rawEmail: string, password: string, rawDisplayName?: string) => {
+    async (
+      rawEmail: string,
+      password: string,
+      rawDisplayName?: string,
+      consents?: { ageConfirmed?: boolean; marketingOptIn?: boolean }
+    ) => {
       const client = requireClient();
       if (!client) return;
       const email = rawEmail.trim().slice(0, 254);
@@ -577,12 +598,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthError(null);
       setAuthNotice(null);
       try {
+        const userMeta: Record<string, unknown> = {
+          ...(displayName ? { full_name: displayName } : {}),
+          ...(consents?.ageConfirmed ? { age_confirmed_at: new Date().toISOString() } : {}),
+          marketing_opt_in: Boolean(consents?.marketingOptIn),
+        };
         const { data, error } = await client.auth.signUp({
           email,
           password,
           options: {
             emailRedirectTo: getEmailConfirmedRedirectUrl(),
-            data: displayName ? { full_name: displayName } : undefined,
+            data: userMeta,
           },
         });
         if (error) {
@@ -595,6 +621,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setGuestMode(false);
           if (mapped) {
             await syncUserProfileRow(mapped);
+            if (consents?.marketingOptIn) {
+              void updateCommunicationPrefsClient({
+                marketingEmails: true,
+                productUpdates: true,
+              }).catch(() => {});
+            }
           }
         } else {
           setAuthNotice(
@@ -813,6 +845,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [agentUser]);
 
+  const cancelAgentPass = useCallback(async (): Promise<boolean> => {
+    if (!agentUser) return false;
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const res = await cancelAgentSubscriptionClient();
+      setAgentUser(mapAgentProfileToAppUser(res.agent));
+      setAuthNotice(
+        `Autonomous Agent Pass cancelled for @${res.agent.handle}. No future renewal charges will apply.`
+      );
+      return true;
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to cancel Agent Pass subscription.');
+      return false;
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [agentUser]);
+
   const clearLastIssuedApiKey = useCallback(() => {
     setLastIssuedApiKey(null);
   }, []);
@@ -849,6 +900,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthLoading(false);
     }
   }, [user?.uid]);
+
+  const deleteUserAccount = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    const currentUid = user?.uid ?? null;
+    const isSupabaseAccount = user?.authProvider === 'supabase';
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthNotice(null);
+
+    try {
+      let serverAuthDeleted = false;
+      if (user) {
+        try {
+          const res = await deleteAccountClient();
+          serverAuthDeleted = Boolean(res.summary?.supabaseAuthUserDeleted);
+        } catch {
+          // Proceed with direct Supabase & local cleanup even if backend proxy isn't reachable
+        }
+      }
+
+      if (isSupabaseAccount && supabase && currentUid) {
+        await clearUserCloudAttachments(currentUid);
+        const { error: rpcErr } = await supabase.rpc('delete_my_account_data');
+        if (rpcErr) {
+          await supabase.from('heimdal_v2_snapshots').delete().eq('user_id', currentUid);
+          await supabase.from('workspaces').delete().eq('user_id', currentUid);
+          await supabase.from('agent_conversations').delete().eq('user_id', currentUid);
+          await supabase.from('user_preferences').delete().eq('user_id', currentUid);
+          await supabase.from('profiles').delete().eq('id', currentUid);
+        }
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
+
+      await clearAllAttachmentBlobs();
+      purgeAllHeimdalBrowserData(currentUid);
+      clearStoredConsentPreferences();
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('heimdal:primary-signout'));
+      }
+
+      setInMemoryAgentToken(null);
+      setLastIssuedApiKey(null);
+      setAgentUser(null);
+      setSupabaseUser(null);
+      setGuestMode(false);
+      setPasswordRecovery(false);
+      setEmailConfirmedPrompt(false);
+
+      const confirmationMessage =
+        isSupabaseAccount && !serverAuthDeleted
+          ? 'All workspace records, cloud files, and local data have been deleted. Contact support if you also need auth-identity removal in a project without a server service key.'
+          : 'Your account and all associated cloud and local workspace data have been permanently deleted.';
+      setAuthNotice(confirmationMessage);
+      return { ok: true, message: confirmationMessage };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to complete account deletion.';
+      setAuthError(msg);
+      return { ok: false, message: msg };
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [user]);
 
   const enterGuestMode = useCallback(() => {
     setAuthError(null);
@@ -891,6 +1004,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       resendVerificationEmail,
       refreshVerificationStatus,
       signOutUser,
+      deleteUserAccount,
       enterGuestMode,
       exitGuestMode,
       clearAuthError,
@@ -900,6 +1014,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       signInAsAiAgent,
       refreshAgentProfile,
       rotateAgentKey,
+      cancelAgentPass,
     }),
     [
       user,
@@ -920,6 +1035,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       resendVerificationEmail,
       refreshVerificationStatus,
       signOutUser,
+      deleteUserAccount,
       enterGuestMode,
       exitGuestMode,
       clearAuthError,
@@ -929,6 +1045,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       signInAsAiAgent,
       refreshAgentProfile,
       rotateAgentKey,
+      cancelAgentPass,
     ]
   );
 

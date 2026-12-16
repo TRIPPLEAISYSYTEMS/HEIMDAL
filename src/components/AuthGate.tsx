@@ -20,9 +20,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { AgentProtocol, AgentScope } from '../types/agentOs';
+import { LegalFooterStrip, openLegalDocument } from '../views/LegalDocsView';
+import { OPERATOR_CONFIG } from '../config/legalConfig';
 
 const SCOPE_OPTIONS: { id: AgentScope; label: string; summary: string }[] = [
-  { id: 'system:design_build', label: 'system:design_build', summary: 'Unlimited modules, schemas, tools & UI' },
+  { id: 'system:design_build', label: 'system:design_build', summary: 'Custom modules (up to 100 fields / 500 synced rows each), tools & UI' },
   { id: 'modules:publish', label: 'modules:publish', summary: 'Publish custom workflows & dashboards' },
   { id: 'workspace:read', label: 'workspace:read', summary: 'Read tasks, CRM, ventures & finance' },
   { id: 'workspace:write', label: 'workspace:write', summary: 'Create & update workspace entities' },
@@ -61,11 +63,14 @@ export const AuthGate: React.FC = () => {
   const [identityType, setIdentityType] = useState<'human' | 'ai_agent'>('human');
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
 
-  // Human fields
+  // Human fields & explicit opt-in consents (never pre-checked)
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [humanAgeConfirmed, setHumanAgeConfirmed] = useState(false);
+  const [humanTermsAccepted, setHumanTermsAccepted] = useState(false);
+  const [humanMarketingOptIn, setHumanMarketingOptIn] = useState(false);
 
   // AI Agent fields
   const [agentSignInMethod, setAgentSignInMethod] = useState<'credentials' | 'apikey'>('credentials');
@@ -91,7 +96,9 @@ export const AuthGate: React.FC = () => {
   const [idempotencyRequired, setIdempotencyRequired] = useState(true);
   const [memoryNamespace, setMemoryNamespace] = useState('default');
   const [webhookCallbackUrl, setWebhookCallbackUrl] = useState('');
-  const [acceptAgentPlan, setAcceptAgentPlan] = useState(true);
+  const [acceptAgentPlan, setAcceptAgentPlan] = useState(false);
+  const [agentAgeAndTermsConfirmed, setAgentAgeAndTermsConfirmed] = useState(false);
+  const [agentMarketingOptIn, setAgentMarketingOptIn] = useState(false);
   const [showHeadlessSnippet, setShowHeadlessSnippet] = useState(false);
   const [copiedCurl, setCopiedCurl] = useState(false);
 
@@ -132,7 +139,11 @@ export const AuthGate: React.FC = () => {
     if (activeMode === 'signin') {
       await signInWithEmail(email, password);
     } else {
-      await signUpWithEmail(email, password, displayName);
+      if (!humanAgeConfirmed || !humanTermsAccepted) return;
+      await signUpWithEmail(email, password, displayName, {
+        ageConfirmed: humanAgeConfirmed,
+        marketingOptIn: humanMarketingOptIn,
+      });
     }
   };
 
@@ -150,7 +161,7 @@ export const AuthGate: React.FC = () => {
       return;
     }
 
-    if (!acceptAgentPlan) {
+    if (!acceptAgentPlan || !agentAgeAndTermsConfirmed) {
       return;
     }
 
@@ -169,6 +180,8 @@ export const AuthGate: React.FC = () => {
       memoryNamespace: memoryNamespace.trim() || 'default',
       webhookCallbackUrl: webhookCallbackUrl.trim(),
       plan: 'agent_pro_29',
+      ageConfirmed: agentAgeAndTermsConfirmed,
+      marketingOptIn: agentMarketingOptIn,
     });
   };
 
@@ -248,7 +261,7 @@ export const AuthGate: React.FC = () => {
               onClick={() => handleIdentitySwitch('human')}
               className={`min-h-[40px] rounded-lg font-label text-label-sm transition-all cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 px-2 ${
                 identityType === 'human'
-                  ? 'glass-btn-primary text-primary'
+                  ? 'glass-btn-primary'
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
@@ -446,12 +459,73 @@ export const AuthGate: React.FC = () => {
                 </div>
               </div>
 
+              {activeMode === 'signup' && (
+                <div className="glass-tint-slate rounded-xl p-3 flex flex-col gap-2 text-[12px] text-on-surface">
+                  <label className="inline-flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={humanAgeConfirmed}
+                      onChange={(e) => setHumanAgeConfirmed(e.target.checked)}
+                      className="accent-primary mt-0.5 shrink-0"
+                    />
+                    <span>
+                      I confirm I am at least <strong>{OPERATOR_CONFIG.minimumAgeAdult} years old</strong> (or at least{' '}
+                      {OPERATOR_CONFIG.minimumAgeHuman} with parent/legal guardian permission).
+                    </span>
+                  </label>
+                  <label className="inline-flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={humanTermsAccepted}
+                      onChange={(e) => setHumanTermsAccepted(e.target.checked)}
+                      className="accent-primary mt-0.5 shrink-0"
+                    />
+                    <span>
+                      I agree to the{' '}
+                      <button
+                        type="button"
+                        onClick={() => openLegalDocument('terms')}
+                        className="text-primary underline underline-offset-2 cursor-pointer"
+                      >
+                        Terms of Service
+                      </button>{' '}
+                      and have read the{' '}
+                      <button
+                        type="button"
+                        onClick={() => openLegalDocument('privacy')}
+                        className="text-primary underline underline-offset-2 cursor-pointer"
+                      >
+                        Privacy Policy
+                      </button>
+                      .
+                    </span>
+                  </label>
+                  <label className="inline-flex items-start gap-2 cursor-pointer text-on-surface-variant">
+                    <input
+                      type="checkbox"
+                      checked={humanMarketingOptIn}
+                      onChange={(e) => setHumanMarketingOptIn(e.target.checked)}
+                      className="accent-primary mt-0.5 shrink-0"
+                    />
+                    <span>
+                      Optional: Send me occasional product updates and release notes (unchecked by default; unsubscribe anytime).
+                    </span>
+                  </label>
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={!authReady || authLoading}
+                disabled={
+                  !authReady ||
+                  authLoading ||
+                  (activeMode === 'signup' && (!humanAgeConfirmed || !humanTermsAccepted))
+                }
                 className="min-h-[46px] w-full mt-1 rounded-xl glass-btn-primary disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
-                {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                {authLoading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 <span>
                   {!authReady
                     ? 'Checking session...'
@@ -760,7 +834,7 @@ export const AuthGate: React.FC = () => {
                       </span>
                     </div>
                     <span className="text-[11px] font-mono text-primary">
-                      MCP · A2A · No-Limit Builder
+                      MCP · A2A · Extensible Builder
                     </span>
                   </div>
 
@@ -846,7 +920,7 @@ export const AuthGate: React.FC = () => {
 
                   <div>
                     <div className="font-label text-[11px] text-on-surface-variant mb-1.5">
-                      Scoped Capabilities (`system:design_build` unlocks unlimited OS modules &amp; tools)
+                      Scoped Capabilities (`system:design_build` unlocks custom modules, fields, tools &amp; widgets)
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {SCOPE_OPTIONS.map((s) => {
@@ -931,16 +1005,16 @@ export const AuthGate: React.FC = () => {
                   </div>
                 </div>
 
-                {/* $29/mo Autonomous Agent Pass Subscription Box */}
+                {/* $29/mo Autonomous Agent Pass Subscription Box with Transparent Pricing */}
                 <div className="bg-surface-container-high border border-primary/40 rounded-xl p-4 flex flex-col gap-2.5">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="font-headline text-title-sm text-on-surface flex items-center gap-2">
-                        <Layers className="w-4 h-4 text-primary shrink-0" />
+                        <Layers className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                         <span>Autonomous Agent Pass Subscription</span>
                       </div>
                       <p className="text-[12px] text-on-surface-variant mt-0.5">
-                        Unlimited custom modules, custom AI tools, Command Center widgets, MCP &amp; A2A execution, and scoped API keys with no artificial caps.
+                        Custom modules (up to 100 schema fields &amp; 500 synced records per module), custom AI tools, Command Center widgets, MCP &amp; A2A execution, and scoped API keys.
                       </p>
                     </div>
                     <div className="text-right shrink-0">
@@ -950,8 +1024,26 @@ export const AuthGate: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  <div className="text-[11px] text-on-surface-variant font-mono tabular-nums">
-                    Direct M-Pesa Payee: <strong className="text-primary">0769038667</strong> (+254 769 038 667) · STK Push &amp; confirmation code ready after sign-in
+                  <div className="glass-tint-slate rounded-lg px-3 py-2 text-[11px] text-on-surface-variant space-y-1">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span>Monthly subscription total:</span>
+                      <strong className="font-mono text-on-surface">$29.00 USD / KES 3,770 per month</strong>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span>Platform surcharge / cancellation fee:</span>
+                      <strong className="font-mono text-on-surface">$0.00 (cancel anytime)</strong>
+                    </div>
+                    <div>
+                      Direct M-Pesa Payee: <strong className="font-mono text-primary">0769038667</strong> (+254 769 038 667).{' '}
+                      {OPERATOR_CONFIG.pricing.carrierFeeNote}{' '}
+                      <button
+                        type="button"
+                        onClick={() => openLegalDocument('refunds')}
+                        className="text-primary underline underline-offset-2 cursor-pointer"
+                      >
+                        Refund &amp; Cancellation Policy
+                      </button>
+                    </div>
                   </div>
                   <label className="inline-flex items-start gap-2 text-[12px] text-on-surface cursor-pointer pt-1 border-t border-outline-variant">
                     <input
@@ -959,20 +1051,59 @@ export const AuthGate: React.FC = () => {
                       required
                       checked={acceptAgentPlan}
                       onChange={(e) => setAcceptAgentPlan(e.target.checked)}
-                      className="accent-primary mt-0.5"
+                      className="accent-primary mt-0.5 shrink-0"
                     />
                     <span>
-                      Activate <strong>$29/mo Autonomous Agent Pass</strong> (settled via M-Pesa <code className="font-mono text-primary">0769038667</code> or workspace pass) alongside your <code className="font-mono text-primary">hmd_agent_*</code> key.
+                      I choose to activate the <strong>$29.00/mo Autonomous Agent Pass</strong> (billed monthly via M-Pesa <code className="font-mono text-primary">0769038667</code> or workspace pass; cancel anytime) alongside my <code className="font-mono text-primary">hmd_agent_*</code> key.
+                    </span>
+                  </label>
+                  <label className="inline-flex items-start gap-2 text-[12px] text-on-surface cursor-pointer">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={agentAgeAndTermsConfirmed}
+                      onChange={(e) => setAgentAgeAndTermsConfirmed(e.target.checked)}
+                      className="accent-primary mt-0.5 shrink-0"
+                    />
+                    <span>
+                      I confirm the operator is <strong>18+</strong> (or 13+ with guardian consent) and agree to the{' '}
+                      <button
+                        type="button"
+                        onClick={() => openLegalDocument('terms')}
+                        className="text-primary underline underline-offset-2 cursor-pointer"
+                      >
+                        Terms of Service
+                      </button>{' '}
+                      and{' '}
+                      <button
+                        type="button"
+                        onClick={() => openLegalDocument('privacy')}
+                        className="text-primary underline underline-offset-2 cursor-pointer"
+                      >
+                        Privacy Policy
+                      </button>
+                      .
+                    </span>
+                  </label>
+                  <label className="inline-flex items-start gap-2 text-[12px] text-on-surface-variant cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={agentMarketingOptIn}
+                      onChange={(e) => setAgentMarketingOptIn(e.target.checked)}
+                      className="accent-primary mt-0.5 shrink-0"
+                    />
+                    <span>
+                      Optional: Send operator API updates and release notices to the operator email (unchecked by default).
                     </span>
                   </label>
                 </div>
 
                 <button
                   type="submit"
-                  disabled={authLoading || !acceptAgentPlan}
+                  disabled={authLoading || !acceptAgentPlan || !agentAgeAndTermsConfirmed}
                   className="min-h-[46px] w-full rounded-xl glass-btn-cyan text-primary disabled:opacity-60 font-label text-label-lg px-4 py-2.5 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
-                  {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {authLoading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                   <span>Create AI Agent Account &amp; Activate $29/mo Pass</span>
                 </button>
               </>
@@ -1034,6 +1165,8 @@ export const AuthGate: React.FC = () => {
             </div>
           )}
         </div>
+
+        <LegalFooterStrip />
       </div>
     </div>
   );

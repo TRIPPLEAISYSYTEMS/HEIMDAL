@@ -17,6 +17,7 @@ import {
   PaletteCommandItem,
 } from '../lib/commandPalette';
 import { extractNaturalLanguageFilter } from '../lib/heimdalV2Helpers';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 function highlightMatch(text: string, query: string) {
   const tokens = query.trim().split(/\s+/).filter((t) => t.length >= 2);
@@ -53,6 +54,9 @@ export const CommandPaletteModal: React.FC = () => {
   const [moduleFilter, setModuleFilter] = useState<'all' | 'route' | 'task' | 'entity' | 'action'>('all');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, commandPaletteOpen, { initialFocus: false });
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -153,6 +157,8 @@ export const CommandPaletteModal: React.FC = () => {
       onClick={() => setCommandPaletteOpen(false)}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="w-full max-w-2xl glass-modal rounded-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >

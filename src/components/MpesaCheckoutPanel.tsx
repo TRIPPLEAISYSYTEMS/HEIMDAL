@@ -20,6 +20,7 @@ import type {
   MpesaBillingInvoice,
   MpesaPayoutChannel,
 } from '../types/agentOs';
+import { openLegalDocument } from '../views/LegalDocsView';
 
 interface MpesaCheckoutPanelProps {
   apiBaseUrl?: string;
@@ -357,6 +358,30 @@ export const MpesaCheckoutPanel: React.FC<MpesaCheckoutPanelProps> = ({
             <p className="text-[12px] text-on-surface-variant mt-0.5">
               Send <span className="font-mono tabular-nums text-on-surface">KES {kesMonthly.toLocaleString()}</span> directly to{' '}
               <span className="font-mono tabular-nums text-primary">{payeeLocal}</span> or initiate an M-Pesa checkout request.
+            </p>
+          </div>
+
+          <div className="rounded-lg bg-surface-container border border-outline-variant p-3 text-[12px] text-on-surface-variant flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span>Autonomous Agent Pass (Monthly)</span>
+              <span className="font-mono tabular-nums text-on-surface">
+                $29.00 USD (KES {kesMonthly.toLocaleString()})
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>Heimdal Platform / Cancellation Fee</span>
+              <span className="font-mono tabular-nums text-on-surface">$0.00</span>
+            </div>
+            <p className="text-[11px] leading-relaxed pt-1 border-t border-outline-variant/60">
+              Standard Safaricom M-Pesa carrier tariffs may apply on sender transfers. Cancel anytime with zero penalty.{' '}
+              <button
+                type="button"
+                onClick={() => openLegalDocument('refunds')}
+                className="text-primary underline cursor-pointer"
+              >
+                Refund &amp; Cancellation Policy
+              </button>
+              .
             </p>
           </div>
 

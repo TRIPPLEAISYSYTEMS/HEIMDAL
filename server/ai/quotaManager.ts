@@ -440,6 +440,15 @@ export class QuotaManager {
     };
   }
 
+  clearUserData(userId: string): void {
+    this.disabledByUser.delete(userId);
+    for (let i = this.usageLog.length - 1; i >= 0; i--) {
+      if (this.usageLog[i].userId === userId) {
+        this.usageLog.splice(i, 1);
+      }
+    }
+  }
+
   resetForTests(): void {
     this.usageLog.length = 0;
     this.runtimeByProvider.clear();

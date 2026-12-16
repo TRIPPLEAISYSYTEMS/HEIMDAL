@@ -590,7 +590,7 @@ export const AGENT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'design_custom_module',
     description:
-      'Design and build an unlimited custom workspace module inside Heimdal with typed schema fields, view layout, optional seed records, and optional Command Center pinning.',
+      'Design and build a custom workspace module inside Heimdal with typed schema fields (up to 100 fields), view layout, optional seed records (up to 500 per synced module), and optional Command Center pinning.',
     parameters: {
       type: Type.OBJECT,
       properties: {

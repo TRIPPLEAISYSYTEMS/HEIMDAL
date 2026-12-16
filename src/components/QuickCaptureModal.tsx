@@ -15,6 +15,7 @@ import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { classifyCaptureHeuristic } from '../lib/heimdalV2Helpers';
 import { CaptureCategory, CaptureInputType } from '../types/neuralTrack';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const CATEGORIES: CaptureCategory[] = [
   'Task',
@@ -48,7 +49,10 @@ export const QuickCaptureModal: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const dialogRef = useRef<HTMLFormElement>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  useFocusTrap(dialogRef, quickCaptureOpen, { initialFocus: false });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -287,6 +291,8 @@ export const QuickCaptureModal: React.FC = () => {
       onClick={() => setQuickCaptureOpen(false)}
     >
       <form
+        ref={dialogRef}
+        tabIndex={-1}
         onSubmit={handleSave}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-xl glass-modal rounded-t-2xl sm:rounded-2xl p-4 sm:p-6 flex flex-col gap-4 max-h-[90dvh] overflow-y-auto"

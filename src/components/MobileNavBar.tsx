@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -25,11 +25,17 @@ import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { normalizeV2Route } from '../lib/heimdalV2Helpers';
 import { V2ModuleRoute } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export const MobileNavBar: React.FC = () => {
   const { state, setActiveRoute, toggleFocusLock, setTunnelVisionOpen } = useWorkspace();
   const { setQuickCaptureOpen, data, startTutorial, tutorialStepIndex } = useHeimdalV2();
   const [moreOpen, setMoreOpen] = useState(false);
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(drawerRef, moreOpen, {
+    onEscape: () => setMoreOpen(false),
+  });
 
   const activeModule = normalizeV2Route(state.activeRoute);
 
@@ -79,6 +85,8 @@ export const MobileNavBar: React.FC = () => {
           onClick={() => setMoreOpen(false)}
         >
           <div
+            ref={drawerRef}
+            tabIndex={-1}
             className="glass-modal border-t border-primary/40 rounded-t-2xl p-4 pb-safe flex flex-col gap-3 max-h-[82dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >

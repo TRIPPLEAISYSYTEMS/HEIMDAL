@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import {
   addOwnerTool,
+  cancelAgentSubscription,
   deleteOwnerModule,
   deleteOwnerTool,
   getAgentProfileById,
@@ -139,6 +140,16 @@ export function createAgentProtectedAuthRouter() {
       return;
     }
     res.json({ ok: true, apiKey: outcome.apiKey, keyPreview: outcome.keyPreview });
+  });
+
+  router.post('/subscription/cancel', (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const outcome = cancelAgentSubscription(userId);
+    if (!outcome.ok) {
+      res.status(outcome.status).json({ ok: false, error: outcome.error });
+      return;
+    }
+    res.json({ ok: true, agent: outcome.agent });
   });
 
   return router;
@@ -332,7 +343,7 @@ export function createMcpRouter() {
           prompts: [
             {
               name: 'design_custom_module',
-              description: 'Scaffold a brand-new unlimited Heimdal custom module schema and starter records.',
+              description: 'Scaffold a Heimdal custom module schema (up to 100 fields) and starter records.',
             },
             {
               name: 'executive_daily_briefing',

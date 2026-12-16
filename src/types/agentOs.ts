@@ -69,11 +69,12 @@ export interface AgentSubscriptionRecord {
   priceKes?: number;
   mpesaPayeeLocal?: string;
   billingCycle: 'monthly';
-  status: 'active';
+  status: 'active' | 'cancelled';
   billingMode: 'mpesa_direct' | 'mpesa_daraja' | 'stripe_ready' | 'workspace_pass';
   invoiceId: string;
   startedAt: string;
   renewsAt: string;
+  cancelledAt?: string;
 }
 
 export interface AgentPublicProfile {
@@ -111,6 +112,8 @@ export interface AgentRegistrationPayload {
   memoryNamespace: string;
   webhookCallbackUrl?: string;
   plan: 'agent_pro_29';
+  ageConfirmed?: boolean;
+  marketingOptIn?: boolean;
 }
 
 export interface AgentLoginPayload {

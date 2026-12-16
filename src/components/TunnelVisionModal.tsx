@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -18,6 +18,7 @@ import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { rankPriorityTasks } from '../lib/focusPrioritization';
 import { DEFAULT_AGENT_SETTINGS } from '../lib/agentProviders';
 import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export const TunnelVisionModal: React.FC = () => {
   const {
@@ -48,6 +49,9 @@ export const TunnelVisionModal: React.FC = () => {
   const [aiSummary, setAiSummary] = useState('');
   const [summarizing, setSummarizing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, state.tunnelVisionOpen);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -238,7 +242,11 @@ export const TunnelVisionModal: React.FC = () => {
       aria-modal="true"
       aria-labelledby="tunnel-modal-title"
     >
-      <div className="w-full max-w-3xl max-h-[92dvh] overflow-y-auto glass-modal rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-3xl max-h-[92dvh] overflow-y-auto glass-modal rounded-2xl p-5 sm:p-6 flex flex-col gap-4"
+      >
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-3">
           <div className="flex flex-wrap items-center gap-2">

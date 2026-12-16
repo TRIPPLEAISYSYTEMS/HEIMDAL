@@ -883,6 +883,7 @@ export const ConstellationBackground: React.FC = () => {
         <img
           src={BG_IMAGE_URL}
           alt=""
+          aria-hidden="true"
           draggable={false}
           className="w-full h-full object-cover object-center opacity-90 select-none"
         />

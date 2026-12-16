@@ -197,7 +197,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     category: 'AI & Capture',
     route: 'agent-studio',
     summary:
-      'Build unlimited custom modules, dashboard widgets, and agent tools tailored to your workflow—or connect external autonomous agents via MCP, A2A, and scoped API keys.',
+      'Build extensible custom modules, dashboard widgets, and agent tools tailored to your workflow—or connect external autonomous agents via MCP, A2A, and scoped API keys.',
     howToUse: [
       {
         heading: 'Scaffold a Custom Module from a prompt or blueprint',

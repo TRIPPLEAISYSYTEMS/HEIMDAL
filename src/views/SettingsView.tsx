@@ -28,9 +28,11 @@ import { parseFullHeimdalBackupJson } from '../lib/v2CloudSync';
 import {
   configureOllamaEndpoint,
   fetchAiCatalog,
+  fetchCommunicationPrefsClient,
   refreshAiCatalog,
   testAiProvider,
   toggleAiProvider,
+  updateCommunicationPrefsClient,
 } from '../lib/ai/aiApiClient';
 import type { ProviderCatalogEntry } from '../lib/ai/aiTypes';
 import {
@@ -42,6 +44,10 @@ import {
 import { ProviderConnectionsPanel } from '../components/intelligence/ProviderConnectionsPanel';
 import { ConfirmDialogModal } from '../components/ui/UiPrimitives';
 import { MpesaCheckoutPanel } from '../components/MpesaCheckoutPanel';
+import { openConsentPreferencesModal } from '../lib/consentManager';
+import { openLegalDocument } from './LegalDocsView';
+import { OPERATOR_CONFIG } from '../config/legalConfig';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const COMMON_TIMEZONES = [
   'Africa/Nairobi',
@@ -88,16 +94,40 @@ export const SettingsView: React.FC = () => {
     v1SyncHealth,
     forceSyncV1Now,
   } = useWorkspace();
-  const { user, emailVerified, guestMode, supabaseConfigured, signOutUser, exitGuestMode } = useAuth();
+  const {
+    user,
+    emailVerified,
+    guestMode,
+    supabaseConfigured,
+    signOutUser,
+    exitGuestMode,
+    deleteUserAccount,
+  } = useAuth();
   const apiBaseUrl = state.settings.agent?.apiBaseUrl ?? DEFAULT_AGENT_SETTINGS.apiBaseUrl;
 
-  const [activeTab, setActiveTab] = useState<'general' | 'ai' | 'billing' | 'weights' | 'sync' | 'audit'>('general');
+  const [activeTab, setActiveTab] = useState<
+    'general' | 'ai' | 'billing' | 'weights' | 'sync' | 'audit' | 'privacy'
+  >('general');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [marketingEmails, setMarketingEmails] = useState(false);
+  const [productUpdates, setProductUpdates] = useState(false);
+  const [commPrefsLoaded, setCommPrefsLoaded] = useState(false);
+  const [savingCommPrefs, setSavingCommPrefs] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
   const [catalogProviders, setCatalogProviders] = useState<ProviderCatalogEntry[]>([]);
   const [testingProviderId, setTestingProviderId] = useState<AgentProviderId | null>(null);
   const [refreshingProviderId, setRefreshingProviderId] = useState<AgentProviderId | 'all' | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(deleteDialogRef, deleteModalOpen, {
+    onEscape: () => {
+      if (!deletingAccount) setDeleteModalOpen(false);
+    },
+  });
 
   const loadAiCatalog = useCallback(async () => {
     if (guestMode || !user) return;
@@ -114,6 +144,24 @@ export const SettingsView: React.FC = () => {
       void loadAiCatalog();
     }
   }, [activeTab, loadAiCatalog]);
+
+  useEffect(() => {
+    if (activeTab !== 'privacy' || !user || commPrefsLoaded) return;
+    let active = true;
+    void fetchCommunicationPrefsClient(apiBaseUrl)
+      .then((res) => {
+        if (!active) return;
+        setMarketingEmails(res.preferences.marketingEmails);
+        setProductUpdates(res.preferences.productUpdates);
+        setCommPrefsLoaded(true);
+      })
+      .catch(() => {
+        if (active) setCommPrefsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, apiBaseUrl, commPrefsLoaded, user]);
 
   const prefs = data.preferences;
   const unresolvedConflicts = data.syncConflicts.filter((c) => !c.resolved);
@@ -223,7 +271,7 @@ export const SettingsView: React.FC = () => {
       </header>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-outline-variant pb-3">
+      <div className="flex flex-wrap gap-1.5 border-b border-outline-variant pb-3" role="tablist" aria-label="Settings sections">
         {(
           [
             { id: 'general', label: 'Preferences & Theme' },
@@ -232,11 +280,14 @@ export const SettingsView: React.FC = () => {
             { id: 'weights', label: 'Priority & Idea Weights' },
             { id: 'sync', label: `Sync & Conflicts (${unresolvedConflicts.length + pendingOps.length})` },
             { id: 'audit', label: `Audit Log (${data.auditLogs.length})` },
+            { id: 'privacy', label: 'Privacy, Legal & Data' },
           ] as const
         ).map((tab) => (
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === tab.id ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
@@ -938,6 +989,192 @@ export const SettingsView: React.FC = () => {
         </section>
       )}
 
+      {activeTab === 'privacy' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-4">
+            <div className="flex items-center gap-2">
+              <Shield className="w-4 h-4 text-primary" aria-hidden="true" />
+              <h2 className="font-title text-title-sm text-on-surface">
+                Legal Policies, Operator Identity &amp; Cookie Consent
+              </h2>
+            </div>
+            <p className="text-body-sm text-on-surface-variant">
+              Review Heimdal policies, inspect the operator identity record ({OPERATOR_CONFIG.businessName}), or update your browser cookie and storage consent preferences anytime.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => openLegalDocument('privacy')}
+                className="px-3 py-2 rounded-lg glass-btn text-xs font-label text-on-surface cursor-pointer"
+              >
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => openLegalDocument('terms')}
+                className="px-3 py-2 rounded-lg glass-btn text-xs font-label text-on-surface cursor-pointer"
+              >
+                Terms of Service
+              </button>
+              <button
+                type="button"
+                onClick={() => openLegalDocument('refunds')}
+                className="px-3 py-2 rounded-lg glass-btn text-xs font-label text-on-surface cursor-pointer"
+              >
+                Refund &amp; Cancellation Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => openLegalDocument('cookies')}
+                className="px-3 py-2 rounded-lg glass-btn text-xs font-label text-on-surface cursor-pointer"
+              >
+                Cookie &amp; Storage Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => openLegalDocument('business')}
+                className="px-3 py-2 rounded-lg glass-btn text-xs font-label text-on-surface cursor-pointer"
+              >
+                Business Details
+              </button>
+            </div>
+            <div className="pt-2 border-t border-outline-variant flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-on-surface-variant">
+                Optional browser storage &amp; client diagnostics are off until you opt in.
+              </span>
+              <button
+                type="button"
+                onClick={() => openConsentPreferencesModal()}
+                className="px-3 py-2 rounded-lg glass-btn-cyan text-xs font-label cursor-pointer"
+              >
+                Manage Cookie Preferences
+              </button>
+            </div>
+          </section>
+
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-4">
+            <h2 className="font-title text-title-sm text-on-surface">
+              Email Communications &amp; Unsubscribe
+            </h2>
+            <p className="text-body-sm text-on-surface-variant">
+              Optional marketing and product release emails are opt-in only and disabled by default. Essential account verification and billing receipts are always delivered when you trigger them.
+            </p>
+            <div className="flex flex-col gap-3">
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <span className="text-body-sm text-on-surface">
+                  Product release notes &amp; feature announcements
+                </span>
+                <input
+                  type="checkbox"
+                  checked={productUpdates}
+                  disabled={savingCommPrefs || !user}
+                  onChange={async (e) => {
+                    const nextVal = e.target.checked;
+                    setProductUpdates(nextVal);
+                    setSavingCommPrefs(true);
+                    try {
+                      await updateCommunicationPrefsClient(
+                        { productUpdates: nextVal },
+                        apiBaseUrl
+                      );
+                      pushToast('Email preference updated.', 'success');
+                    } catch {
+                      pushToast('Could not save communication preference.', 'warning');
+                    } finally {
+                      setSavingCommPrefs(false);
+                    }
+                  }}
+                  className="w-4 h-4 accent-primary mt-0.5 shrink-0"
+                />
+              </label>
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <span className="text-body-sm text-on-surface">
+                  Optional tips, guides &amp; promotional emails
+                </span>
+                <input
+                  type="checkbox"
+                  checked={marketingEmails}
+                  disabled={savingCommPrefs || !user}
+                  onChange={async (e) => {
+                    const nextVal = e.target.checked;
+                    setMarketingEmails(nextVal);
+                    setSavingCommPrefs(true);
+                    try {
+                      await updateCommunicationPrefsClient(
+                        { marketingEmails: nextVal },
+                        apiBaseUrl
+                      );
+                      pushToast('Marketing opt-in preference updated.', 'success');
+                    } catch {
+                      pushToast('Could not save communication preference.', 'warning');
+                    } finally {
+                      setSavingCommPrefs(false);
+                    }
+                  }}
+                  className="w-4 h-4 accent-primary mt-0.5 shrink-0"
+                />
+              </label>
+            </div>
+            <div className="pt-2 border-t border-outline-variant flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => openLegalDocument('unsubscribe')}
+                className="text-xs text-primary underline cursor-pointer"
+              >
+                Open Public Email Unsubscribe Page
+              </button>
+              {user && (
+                <button
+                  type="button"
+                  disabled={savingCommPrefs}
+                  onClick={async () => {
+                    setSavingCommPrefs(true);
+                    try {
+                      await updateCommunicationPrefsClient(
+                        { marketingEmails: false, productUpdates: false },
+                        apiBaseUrl
+                      );
+                      setMarketingEmails(false);
+                      setProductUpdates(false);
+                      pushToast('Unsubscribed from all optional emails.', 'success');
+                    } catch {
+                      pushToast('Could not update unsubscribe status.', 'warning');
+                    } finally {
+                      setSavingCommPrefs(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg glass-btn text-xs font-label text-on-surface cursor-pointer"
+                >
+                  Unsubscribe from All Optional Emails
+                </button>
+              )}
+            </div>
+          </section>
+
+          <section className="lg:col-span-2 glass-tint-rose rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-col gap-1 max-w-2xl">
+              <h2 className="font-title text-title-sm text-on-surface">
+                Danger Zone · Delete Account &amp; All Workspace Data
+              </h2>
+              <p className="text-body-sm text-on-surface-variant">
+                Permanently erase your local workspace, IndexedDB cache, attachments, M-Pesa session invoices, AI Agent Pass credentials, and cloud Supabase records. Export a JSON backup first if you want a personal copy.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteConfirmText('');
+                setDeleteModalOpen(true);
+              }}
+              className="px-4 py-2.5 rounded-xl glass-btn-rose font-label text-label-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              <span>Delete Account &amp; Data</span>
+            </button>
+          </section>
+        </div>
+      )}
+
       <ConfirmDialogModal
         open={confirmResetOpen}
         title="Restore Default Workspace?"
@@ -951,6 +1188,76 @@ export const SettingsView: React.FC = () => {
           pushToast('Workspace defaults restored.', 'primary');
         }}
       />
+
+      {deleteModalOpen && (
+        <div
+          className="fixed inset-0 z-[72] bg-[#020614]/70 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-modal-title"
+          onClick={() => {
+            if (!deletingAccount) setDeleteModalOpen(false);
+          }}
+        >
+          <div
+            ref={deleteDialogRef}
+            tabIndex={-1}
+            className="w-full max-w-md glass-modal rounded-2xl p-5 flex flex-col gap-4 border border-error/40"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="delete-account-modal-title" className="font-headline text-title-sm text-on-surface">
+              Permanently Delete Account &amp; All Data?
+            </h2>
+            <p className="text-body-sm text-on-surface-variant leading-relaxed">
+              This removes your cloud Supabase records, storage attachments, AI Agent identity &amp; keys, and browser storage. This action cannot be undone.
+            </p>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-label text-on-surface">
+                Type <code className="font-mono text-error">DELETE</code> to confirm
+              </span>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="DELETE"
+                disabled={deletingAccount}
+                className="glass-input rounded-lg px-3 py-2 font-mono text-body-sm text-on-surface"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteModalOpen(false)}
+                className="px-4 py-2 rounded-lg glass-btn text-xs font-label text-on-surface cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                onClick={async () => {
+                  setDeletingAccount(true);
+                  try {
+                    const res = await deleteUserAccount();
+                    setDeleteModalOpen(false);
+                    if (res.ok) {
+                      pushToast(res.message, 'primary');
+                    } else {
+                      pushToast(res.message, 'warning');
+                    }
+                  } finally {
+                    setDeletingAccount(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg glass-btn-rose text-xs font-label cursor-pointer disabled:opacity-50"
+              >
+                {deletingAccount ? 'Deleting All Data...' : 'Permanently Delete All Data'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };

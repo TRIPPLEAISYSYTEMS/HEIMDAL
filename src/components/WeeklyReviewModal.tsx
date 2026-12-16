@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   ArrowRight,
   CalendarRange,
@@ -12,6 +12,7 @@ import {
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { buildWeeklyReviewSummary } from '../lib/weeklyReview';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export const WeeklyReviewModal: React.FC = () => {
   const {
@@ -25,6 +26,9 @@ export const WeeklyReviewModal: React.FC = () => {
     logMilestone,
   } = useWorkspace();
   const { tasks, events } = useGoogleWorkspace();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, weeklyReviewOpen);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -58,6 +62,8 @@ export const WeeklyReviewModal: React.FC = () => {
       onClick={() => setWeeklyReviewOpen(false)}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="w-full max-w-4xl max-h-[90dvh] overflow-y-auto glass-modal rounded-2xl p-5 sm:p-gutter-xl flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
       >

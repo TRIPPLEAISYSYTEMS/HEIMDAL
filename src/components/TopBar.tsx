@@ -139,11 +139,13 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveRoute('command-center')}
+          aria-label="Go to Heimdal Command Center"
           className="inline-flex lg:hidden items-center gap-1.5 font-headline text-title-sm text-on-surface shrink-0 cursor-pointer"
         >
           <img
             src={`${import.meta.env.BASE_URL}assets/aistudio/Electric_Blue_Cosmic_God_1c2c57f0.png`}
-            alt="Heimdal"
+            alt=""
+            aria-hidden="true"
             className="w-7 h-7 rounded object-cover object-top border border-primary/40"
           />
         </button>
@@ -484,6 +486,7 @@ export const TopBar: React.FC = () => {
                       <img
                         src={safeAvatarUrl}
                         alt=""
+                        aria-hidden="true"
                         referrerPolicy="no-referrer"
                         className="w-9 h-9 rounded-full object-cover shrink-0"
                       />

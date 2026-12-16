@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { AlertTriangle, ShieldAlert, X } from 'lucide-react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export interface PendingGoogleConfirmation {
   title: string;
@@ -22,6 +23,13 @@ export const GoogleConfirmDialog: React.FC<GoogleConfirmDialogProps> = ({
   onCancel,
   onConfirm,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, Boolean(confirmation), {
+    onEscape: () => {
+      if (!busy) onCancel();
+    },
+  });
+
   if (!confirmation) return null;
 
   const isWarning = confirmation.tone !== 'primary';
@@ -37,6 +45,8 @@ export const GoogleConfirmDialog: React.FC<GoogleConfirmDialogProps> = ({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="w-full max-w-md glass-modal rounded-2xl p-5 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
       >

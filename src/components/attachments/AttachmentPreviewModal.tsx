@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink, FileText, Film, Image as ImageIcon, Link2, Music, X, AlertCircle } from 'lucide-react';
 import { AttachmentItem } from '../../types/neuralTrack';
 import { formatFileBytes, getAttachmentBlob } from '../../lib/attachmentStorage';
 import { safeHttpUrl } from '../../lib/workspaceSync';
 import { useAuth } from '../../context/AuthContext';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 interface AttachmentPreviewModalProps {
   attachment: AttachmentItem | null;
@@ -27,6 +28,9 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
   const [textPreview, setTextPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [missingLocally, setMissingLocally] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, Boolean(attachment));
 
   useEffect(() => {
     if (!attachment) return;
@@ -140,6 +144,8 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="w-full max-w-3xl max-h-[90vh] glass-modal rounded-md flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >

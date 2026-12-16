@@ -39,6 +39,8 @@ import type {
   CustomWidgetKind,
 } from '../types/agentOs';
 import { MpesaCheckoutPanel } from '../components/MpesaCheckoutPanel';
+import { ConfirmDialogModal } from '../components/ui/UiPrimitives';
+import { openLegalDocument } from './LegalDocsView';
 
 type StudioTab = 'modules' | 'tools-widgets' | 'protocols';
 
@@ -198,14 +200,20 @@ function scaffoldModuleFromPrompt(prompt: string): Omit<CustomSystemModule, 'id'
         status: 'Active',
         ...(isFinance ? { amount: 2500 } : { score: 85 }),
         targetDate: new Date().toISOString().slice(0, 10),
-        notes: 'Scaffolded automatically — extend or add unlimited rows anytime.',
+        notes: 'Scaffolded automatically — extend schema fields (up to 100) or add rows (up to 500 synced per module).',
       },
     ],
   };
 }
 
 export const AgentStudioView: React.FC = () => {
-  const { user, lastIssuedApiKey, clearLastIssuedApiKey, rotateAgentKey } = useAuth();
+  const {
+    user,
+    lastIssuedApiKey,
+    clearLastIssuedApiKey,
+    rotateAgentKey,
+    cancelAgentPass,
+  } = useAuth();
   const {
     data,
     addCustomModule,
@@ -278,6 +286,8 @@ export const AgentStudioView: React.FC = () => {
   const [a2aPayloadJson, setA2APayloadJson] = useState('{"priority": "high", "region": "global"}');
   const [copiedKey, setCopiedKey] = useState(false);
   const [rotatingKey, setRotatingKey] = useState(false);
+  const [confirmCancelPassOpen, setConfirmCancelPassOpen] = useState(false);
+  const [cancellingPass, setCancellingPass] = useState(false);
 
   const selectedModule = useMemo(
     () =>
@@ -600,8 +610,8 @@ export const AgentStudioView: React.FC = () => {
       <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-outline-variant pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-label-sm font-mono text-primary">
-            <Cpu className="w-4 h-4 shrink-0" />
-            <span>Agent Builder Studio · Unlimited Extensibility</span>
+            <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Agent Builder Studio · Extensible Modules</span>
             {user?.agentProfile && (
               <>
                 <span className="text-on-surface-variant">·</span>
@@ -610,10 +620,10 @@ export const AgentStudioView: React.FC = () => {
             )}
           </div>
           <h2 className="font-headline text-headline-lg text-on-surface mt-1">
-            Design &amp; Build Into Heimdal — No Limits
+            Design &amp; Build Into Heimdal
           </h2>
           <p className="text-body-sm text-on-surface-variant mt-0.5">
-            Create unlimited custom modules, schemas, executable AI tools, dashboard widgets, and MCP / A2A workflows.
+            Create custom modules (up to 100 fields &amp; 500 synced records each), executable AI tools, dashboard widgets, and MCP / A2A workflows.
           </p>
         </div>
 
@@ -723,7 +733,7 @@ export const AgentStudioView: React.FC = () => {
         </button>
       </div>
 
-      {/* TAB 1: UNLIMITED CUSTOM MODULES */}
+      {/* TAB 1: CUSTOM MODULES */}
       {activeTab === 'modules' && (
         <div className="flex flex-col gap-5">
           {/* AI Architect Prompt + Starter Blueprints */}
@@ -1649,6 +1659,32 @@ export const AgentStudioView: React.FC = () => {
                     </span>
                   </div>
                 </div>
+
+                <div className="pt-2 border-t border-outline-variant flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openLegalDocument('refunds')}
+                    className="text-xs text-primary underline cursor-pointer"
+                  >
+                    Refund &amp; Cancellation Policy
+                  </button>
+                  {user.agentProfile.subscription.status === 'active' ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCancelPassOpen(true)}
+                      className="min-h-[34px] px-3 rounded-lg glass-btn-rose text-xs font-label cursor-pointer whitespace-nowrap"
+                    >
+                      Cancel Agent Pass ($0 fee)
+                    </button>
+                  ) : (
+                    <span className="text-xs font-mono text-warning">
+                      Pass cancelled
+                      {user.agentProfile.subscription.cancelledAt
+                        ? ` (${new Date(user.agentProfile.subscription.cancelledAt).toLocaleDateString()})`
+                        : ''}
+                    </span>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="bg-surface-container border border-outline-variant rounded-xl p-4 text-body-sm text-on-surface-variant flex flex-col gap-2">
@@ -1792,6 +1828,31 @@ export const AgentStudioView: React.FC = () => {
           </section>
         </div>
       )}
+
+      <ConfirmDialogModal
+        open={confirmCancelPassOpen}
+        title="Cancel Autonomous Agent Pass?"
+        description="Cancelling stops recurring $29/mo (KES 3,770/mo) billing with $0 cancellation fees. Your remaining workspace data stays intact unless you delete your account."
+        confirmLabel={cancellingPass ? 'Cancelling...' : 'Cancel Agent Pass'}
+        danger
+        onCancel={() => {
+          if (!cancellingPass) setConfirmCancelPassOpen(false);
+        }}
+        onConfirm={async () => {
+          setCancellingPass(true);
+          try {
+            const ok = await cancelAgentPass();
+            setConfirmCancelPassOpen(false);
+            if (ok) {
+              pushToast('Autonomous Agent Pass cancelled with $0 fee.', 'primary');
+            } else {
+              pushToast('Could not cancel pass right now — please try again.', 'warning');
+            }
+          } finally {
+            setCancellingPass(false);
+          }
+        }}
+      />
     </main>
   );
 };
