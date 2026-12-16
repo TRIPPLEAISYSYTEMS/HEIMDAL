@@ -130,8 +130,8 @@ export const AGENT_PROVIDERS: AgentProviderDefinition[] = [
         contextWindow: 1000000,
       },
       {
-        id: 'gemini-3.1-flash-lite',
-        label: 'Gemini 3.1 Flash Lite',
+        id: 'gemini-3.5-flash-lite',
+        label: 'Gemini 3.5 Flash Lite',
         tierHint: 'Fast Tasks',
         freeTierStatus: 'verified_free',
         supportsStreaming: true,
@@ -715,12 +715,18 @@ export function getProviderDefinition(id: AgentProviderId | string): AgentProvid
   return AGENT_PROVIDERS.find((p) => p.id === id) ?? AGENT_PROVIDERS[0];
 }
 
+let runtimeAgentBaseUrl = '';
+
+export function setRuntimeAgentBaseUrl(raw?: string): void {
+  runtimeAgentBaseUrl = raw?.trim() || '';
+}
+
 export function normalizeAgentBaseUrl(raw?: string): string {
   const envBase =
     typeof import.meta !== 'undefined' && import.meta.env
       ? (import.meta.env.VITE_AGENT_API_BASE as string | undefined)
       : undefined;
-  const candidate = (raw?.trim() || envBase?.trim() || '').replace(/\/+$/, '');
+  const candidate = (raw?.trim() || runtimeAgentBaseUrl || envBase?.trim() || '').replace(/\/+$/, '');
   if (!candidate) return '';
   try {
     const parsed = new URL(candidate);

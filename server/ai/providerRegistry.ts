@@ -117,7 +117,10 @@ export class ProviderRegistry {
         ? ('verified_free' as const)
         : providerId === 'ollama'
         ? ('verified_free' as const)
-        : providerId === 'gemini' && (modelId === 'gemini-4-hydrogen' || modelId === 'gemini-3.1-flash-lite')
+        : providerId === 'gemini' &&
+          (modelId === 'gemini-4-hydrogen' ||
+            modelId === 'gemini-3.5-flash-lite' ||
+            modelId === 'gemini-3.1-flash-lite')
         ? ('verified_free' as const)
         : def.freeTierSummary;
     return {

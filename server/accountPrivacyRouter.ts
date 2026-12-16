@@ -37,6 +37,23 @@ function defaultCommPrefs(): CommunicationPreferenceRecord {
   };
 }
 
+export function initializeCommPrefsForNewAccount(
+  userId: string,
+  email: string | undefined,
+  marketingOptIn: boolean
+): void {
+  const nowIso = new Date().toISOString();
+  commPrefsByUserId.set(userId, {
+    marketingEmails: marketingOptIn,
+    productUpdates: marketingOptIn,
+    unsubscribedAt: null,
+    updatedAt: nowIso,
+  });
+  if (marketingOptIn && email) {
+    unsubscribedEmails.delete(email.toLowerCase());
+  }
+}
+
 export function getStoredCommPrefsForUser(
   userId: string,
   email?: string

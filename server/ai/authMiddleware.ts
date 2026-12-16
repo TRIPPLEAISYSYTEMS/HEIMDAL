@@ -24,6 +24,7 @@ interface RateBucket {
 interface WsTicketRecord {
   userId: string;
   email?: string;
+  authMethod: AuthenticatedUser['authMethod'];
   expiresAt: number;
 }
 
@@ -276,6 +277,7 @@ export class WsTicketStore {
     this.tickets.set(ticket, {
       userId: user.userId,
       email: user.email,
+      authMethod: user.authMethod,
       expiresAt,
     });
     return {
@@ -296,7 +298,7 @@ export class WsTicketStore {
       userId: rec.userId,
       email: rec.email,
       isAnonymous: false,
-      authMethod: 'supabase_jwt',
+      authMethod: rec.authMethod,
     };
   }
 }

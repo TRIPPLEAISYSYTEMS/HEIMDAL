@@ -19,6 +19,7 @@ import {
   parseLegalSectionFromLocation,
 } from '../config/legalConfig';
 import { openConsentPreferencesModal } from '../lib/consentManager';
+import { unsubscribeEmailClient } from '../lib/ai/aiApiClient';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const legalOpenListeners = new Set<(section: LegalDocSectionId) => void>();
@@ -88,11 +89,8 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ onNavigateSettin
 
   const close = () => {
     setActiveSection(null);
-    if (typeof window !== 'undefined' && parseLegalSectionFromLocation()) {
-      window.history.replaceState(null, '', window.location.pathname === '/' ? '/' : '/');
-      if (window.location.hash) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
+    if (typeof window !== 'undefined' && window.location.hash && parseLegalSectionFromLocation()) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
   };
 
@@ -140,15 +138,7 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ onNavigateSettin
     setUnsubState('loading');
     setUnsubMessage(null);
     try {
-      const res = await fetch('/api/privacy/unsubscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleaned }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not process unsubscribe request.');
-      }
+      const data = await unsubscribeEmailClient(cleaned);
       setUnsubState('done');
       setUnsubMessage(
         data.message ||

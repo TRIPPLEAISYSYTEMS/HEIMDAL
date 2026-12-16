@@ -41,9 +41,12 @@ function resolveOpenAiCompatibleTarget(providerId: AgentProviderId): {
         message: check.error || 'Custom endpoint URL failed SSRF validation.',
       });
     }
-    const targetUrl = check.url.endsWith('/chat/completions')
-      ? check.url
-      : `${check.url.replace(/\/+$/, '')}/v1/chat/completions`;
+    const normalizedUrl = check.url.replace(/\/+$/, '');
+    const targetUrl = normalizedUrl.endsWith('/chat/completions')
+      ? normalizedUrl
+      : normalizedUrl.endsWith('/v1')
+      ? `${normalizedUrl}/chat/completions`
+      : `${normalizedUrl}/v1/chat/completions`;
     return {
       targetUrl,
       apiKey: process.env.CUSTOM_AI_API_KEY?.trim() || 'custom-key',

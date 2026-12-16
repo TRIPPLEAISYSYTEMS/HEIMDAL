@@ -25,6 +25,8 @@ let cachedStandardKey = '';
 let cachedStandardClient: GoogleGenAI | null = null;
 let cachedLiveKey = '';
 let cachedLiveClient: GoogleGenAI | null = null;
+let cachedAudioKey = '';
+let cachedAudioClient: GoogleGenAI | null = null;
 
 export function createGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
@@ -42,6 +44,25 @@ export function createGeminiClient(): GoogleGenAI | null {
     },
   });
   return cachedStandardClient;
+}
+
+export function createGeminiAudioClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  if (!apiKey) return null;
+  if (cachedAudioClient && cachedAudioKey === apiKey) {
+    return cachedAudioClient;
+  }
+  cachedAudioKey = apiKey;
+  cachedAudioClient = new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+  return cachedAudioClient;
 }
 
 export function createGeminiLiveClient(): GoogleGenAI | null {
@@ -142,6 +163,9 @@ export function buildGeminiContents(messages: AgentChatMessageInput[]): Content[
 
 function resolveSafeGeminiModel(requestedModel: string): string {
   const clean = requestedModel?.trim() || 'gemini-4-hydrogen';
+  if (clean === 'gemini-3.1-flash-lite') {
+    return 'gemini-3.5-flash-lite';
+  }
   if (PAID_OR_RESTRICTED_GEMINI_MODELS.has(clean)) {
     return 'gemini-4-hydrogen';
   }
@@ -164,7 +188,7 @@ function buildGeminiConfig(ctx: ProviderInvokeContext, model: string): Record<st
   if (ctx.supportsTools) {
     config.tools = [{ functionDeclarations: AGENT_FUNCTION_DECLARATIONS }];
   }
-  if (isGeminiSeries && model !== 'gemini-3.1-flash-lite') {
+  if (isGeminiSeries && model !== 'gemini-3.5-flash-lite' && model !== 'gemini-3.1-flash-lite') {
     config.thinkingConfig = { thinkingLevel };
   }
   return config;

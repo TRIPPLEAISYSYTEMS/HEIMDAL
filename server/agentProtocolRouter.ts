@@ -16,6 +16,7 @@ import {
   updateAgentProfile,
   upsertOwnerModule,
 } from './agentIdentity.ts';
+import { initializeCommPrefsForNewAccount } from './accountPrivacyRouter.ts';
 import { AGENT_FUNCTION_DECLARATIONS } from './agentTools.ts';
 import { getProvidersWithStatus } from './agentService.ts';
 import type { AuthenticatedRequest } from './ai/authMiddleware.ts';
@@ -79,6 +80,11 @@ export function createAgentAuthRouter() {
       res.status(result.status).json({ ok: false, error: result.error });
       return;
     }
+    initializeCommPrefsForNewAccount(
+      result.agent.id,
+      result.agent.operatorEmail,
+      result.marketingOptIn
+    );
     res.status(201).json({
       ok: true,
       token: result.token,

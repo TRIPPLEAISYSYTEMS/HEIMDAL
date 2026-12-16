@@ -1,8 +1,11 @@
 import express from 'express';
-import { getProvidersWithStatus } from './agentService.ts';
+import { AGENT_PROVIDERS, type AgentProviderId } from '../src/lib/agentProviders.ts';
+import { getProvidersWithStatus, testProviderConnection } from './agentService.ts';
 import { validateExternalHttpUrl } from './orchestrator.ts';
 
 import type { AuthenticatedRequest } from './ai/authMiddleware.ts';
+
+const VALID_AI_PROVIDER_IDS = new Set<AgentProviderId>(AGENT_PROVIDERS.map((p) => p.id));
 
 export function createIntegrationsRouter() {
   const router = express.Router();
@@ -55,7 +58,7 @@ export function createIntegrationsRouter() {
         name: 'WhatsApp Business Cloud',
         category: 'Messaging Capture',
         status: process.env.WHATSAPP_BUSINESS_TOKEN ? 'configured' : 'awaiting_credentials',
-        envVars: ['WHATSAPP_BUSINESS_TOKEN'],
+        envVars: ['WHATSAPP_BUSINESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID'],
         description: 'Client message notifications and verified intake routing.',
       },
       ...aiProviders.map((p) => ({
@@ -63,7 +66,7 @@ export function createIntegrationsRouter() {
         name: `AI · ${p.name}`,
         category: 'AI Provider',
         status: p.configured ? 'configured' : 'awaiting_credentials',
-        envVars: [p.envVar],
+        envVars: p.secondaryEnvVar ? [p.envVar, p.secondaryEnvVar] : [p.envVar],
         description: p.description,
       })),
     ];
@@ -76,8 +79,23 @@ export function createIntegrationsRouter() {
     const pathSuffix = typeof body.webhookPath === 'string' ? body.webhookPath.trim() : '';
     const customUrl = typeof body.webhookUrl === 'string' ? body.webhookUrl.trim() : '';
 
+    if (
+      pathSuffix &&
+      (pathSuffix.includes('://') ||
+        pathSuffix.includes('..') ||
+        pathSuffix.includes('@') ||
+        /[\r\n]/.test(pathSuffix))
+    ) {
+      res.status(400).json({ ok: false, error: 'Invalid webhookPath format.' });
+      return;
+    }
+
     const baseUrl = process.env.N8N_WEBHOOK_BASE_URL?.trim() || '';
-    const targetUrl = customUrl || (baseUrl && pathSuffix ? `${baseUrl.replace(/\/+$/, '')}/${pathSuffix.replace(/^\/+/, '')}` : baseUrl);
+    const targetUrl =
+      customUrl ||
+      (baseUrl && pathSuffix
+        ? `${baseUrl.replace(/\/+$/, '')}/${pathSuffix.replace(/^\/+/, '')}`
+        : baseUrl);
 
     if (!targetUrl) {
       res.status(400).json({
@@ -125,9 +143,9 @@ export function createIntegrationsRouter() {
     }
   });
 
-  router.post('/test', async (req, res) => {
+  router.post('/test', async (req: AuthenticatedRequest, res) => {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const integrationId = typeof body.integrationId === 'string' ? body.integrationId : '';
+    const integrationId = typeof body.integrationId === 'string' ? body.integrationId.trim() : '';
     if (!integrationId) {
       res.status(400).json({ ok: false, error: 'integrationId is required.' });
       return;
@@ -174,20 +192,95 @@ export function createIntegrationsRouter() {
       return;
     }
 
+    if (integrationId === 'whatsapp') {
+      const token = process.env.WHATSAPP_BUSINESS_TOKEN?.trim();
+      if (!token) {
+        res.json({ ok: false, message: 'Awaiting WHATSAPP_BUSINESS_TOKEN in server environment.' });
+        return;
+      }
+      const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+      const targetPath = phoneId ? `${encodeURIComponent(phoneId)}?fields=id` : 'me?fields=id';
+      try {
+        const waRes = await fetch(`https://graph.facebook.com/v21.0/${targetPath}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        res.json({
+          ok: waRes.ok,
+          message: waRes.ok
+            ? 'WhatsApp Business Cloud credentials verified.'
+            : `WhatsApp Graph API returned HTTP ${waRes.status}.`,
+        });
+      } catch {
+        res.json({ ok: false, message: 'WhatsApp Business API verification failed.' });
+      }
+      return;
+    }
+
     if (integrationId === 'n8n') {
       const url = process.env.N8N_WEBHOOK_BASE_URL?.trim();
+      if (!url) {
+        res.json({
+          ok: false,
+          message: 'Awaiting N8N_WEBHOOK_BASE_URL in server environment.',
+        });
+        return;
+      }
+      const allowLocal = process.env.ALLOW_LOCAL_AI === 'true';
+      const check = validateExternalHttpUrl(url, allowLocal);
+      if (!check.ok || !check.url) {
+        res.json({
+          ok: false,
+          message: check.error || 'Configured N8N_WEBHOOK_BASE_URL is invalid.',
+        });
+        return;
+      }
+      const hostname = new URL(check.url).hostname;
       res.json({
-        ok: Boolean(url),
-        message: url
-          ? `n8n webhook base URL configured (${new URL(url).hostname}). Use Workflow Test Run to dispatch a payload.`
-          : 'Awaiting N8N_WEBHOOK_BASE_URL in server environment.',
+        ok: true,
+        message: `n8n webhook base URL configured (${hostname}). Use Workflow Test Run to dispatch a payload.`,
       });
       return;
     }
 
-    res.json({
+    if (integrationId === 'google-calendar' || integrationId === 'gmail') {
+      const oauthReady = Boolean(
+        process.env.VITE_GOOGLE_CLIENT_ID?.trim() || process.env.VITE_SUPABASE_URL?.trim()
+      );
+      res.json({
+        ok: oauthReady,
+        message: oauthReady
+          ? 'Client-side Google Workspace OAuth is available. Connect your Google account in Settings.'
+          : 'Awaiting VITE_GOOGLE_CLIENT_ID (or Supabase Google OAuth) in client environment.',
+      });
+      return;
+    }
+
+    if (integrationId.startsWith('ai-')) {
+      const providerRaw = integrationId.slice(3).trim().toLowerCase();
+      if (providerRaw === 'openai') {
+        res.status(400).json({
+          ok: false,
+          message: 'OpenAI API provider is disabled in HEIMDAL.',
+        });
+        return;
+      }
+      if (!VALID_AI_PROVIDER_IDS.has(providerRaw as AgentProviderId)) {
+        res.status(400).json({ ok: false, message: `Unknown AI integration "${integrationId}".` });
+        return;
+      }
+      const outcome = await testProviderConnection(
+        providerRaw as AgentProviderId,
+        undefined,
+        req.authUser?.userId
+      );
+      res.json(outcome);
+      return;
+    }
+
+    res.status(400).json({
       ok: false,
-      message: 'Verify OAuth or environment credentials in Settings & environment variables.',
+      message: `Unknown integration ID "${integrationId}".`,
     });
   });
 

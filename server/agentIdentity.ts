@@ -240,6 +240,7 @@ export function registerAgentAccount(rawInput: unknown):
       token: string;
       apiKey: string;
       agent: AgentPublicProfile;
+      marketingOptIn: boolean;
     }
   | { ok: false; status: number; error: string } {
   const parsed = AgentRegisterSchema.safeParse(rawInput);
@@ -332,6 +333,7 @@ export function registerAgentAccount(rawInput: unknown):
     token,
     apiKey: keyMaterial.rawKey,
     agent: toPublicProfile(record),
+    marketingOptIn: Boolean(data.marketingOptIn),
   };
 }
 
@@ -374,22 +376,27 @@ export function loginAgentAccount(rawInput: unknown):
 
   const normalized = identifier.trim().toLowerCase().replace(/^@/, '');
   let rec: StoredAgentRecord | undefined;
+  let passwordVerified = false;
 
   const byHandleId = agentIdByHandle.get(normalized);
   if (byHandleId) {
     rec = agentsById.get(byHandleId);
+    if (rec) {
+      passwordVerified = verifySecretScrypt(passphrase, rec.passwordSalt, rec.passwordHash);
+    }
   } else {
     for (const candidate of agentsById.values()) {
       if (candidate.operatorEmail === normalized) {
         if (verifySecretScrypt(passphrase, candidate.passwordSalt, candidate.passwordHash)) {
           rec = candidate;
+          passwordVerified = true;
           break;
         }
       }
     }
   }
 
-  if (!rec || !verifySecretScrypt(passphrase, rec.passwordSalt, rec.passwordHash)) {
+  if (!rec || !passwordVerified) {
     return { ok: false, status: 401, error: 'Incorrect agent handle, email, or passphrase.' };
   }
 

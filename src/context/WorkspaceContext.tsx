@@ -3,9 +3,11 @@ import React, {
   useContext,
   useState,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
 } from 'react';
+import { setRuntimeAgentBaseUrl } from '../lib/agentProviders';
 import {
   WorkspaceState,
   WorkspaceSettings,
@@ -279,6 +281,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
 
   const stateRef = useRef<WorkspaceState>(state);
+  useEffect(() => {
+    setRuntimeAgentBaseUrl(state.settings.agent?.apiBaseUrl);
+  }, [state.settings.agent?.apiBaseUrl]);
   const setState = useCallback<React.Dispatch<React.SetStateAction<WorkspaceState>>>(
     (action) => {
       const next =

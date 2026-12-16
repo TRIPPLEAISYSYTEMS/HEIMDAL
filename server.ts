@@ -118,13 +118,33 @@ function isOriginAllowed(
     return true;
   }
 
+  const normalizeHostHeader = (rawHost: string, protocol: string): string => {
+    const cleaned = rawHost.trim().toLowerCase();
+    if (protocol === 'https:' && cleaned.endsWith(':443')) {
+      return cleaned.slice(0, -4);
+    }
+    if (protocol === 'http:' && cleaned.endsWith(':80')) {
+      return cleaned.slice(0, -3);
+    }
+    return cleaned;
+  };
+
+  const forwardedHeader = typeof req.headers.forwarded === 'string' ? req.headers.forwarded : '';
+  const forwardedHostMatch = forwardedHeader.match(/host=([^;\s,]+)/i);
+  const rfcForwardedHost = forwardedHostMatch ? forwardedHostMatch[1].replace(/^"|"$/g, '').trim() : '';
+
   const forwardedHost =
     typeof req.headers['x-forwarded-host'] === 'string'
       ? req.headers['x-forwarded-host'].split(',')[0].trim()
       : '';
   const hostHeader =
-    forwardedHost || (typeof req.headers.host === 'string' ? req.headers.host.trim() : '');
-  if (hostHeader && parsedOrigin.host === hostHeader) {
+    forwardedHost ||
+    rfcForwardedHost ||
+    (typeof req.headers.host === 'string' ? req.headers.host.trim() : '');
+  if (
+    hostHeader &&
+    parsedOrigin.host.toLowerCase() === normalizeHostHeader(hostHeader, parsedOrigin.protocol)
+  ) {
     return true;
   }
 
@@ -652,6 +672,20 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     res.json(wsTicketStore.issue(req.authUser!));
   });
 
+  const ALLOWED_AUDIO_MIME_TYPES = new Set([
+    'audio/webm',
+    'audio/wav',
+    'audio/wave',
+    'audio/x-wav',
+    'audio/mp3',
+    'audio/mpeg',
+    'audio/ogg',
+    'audio/mp4',
+    'audio/aac',
+    'audio/flac',
+    'audio/l16',
+  ]);
+
   app.post('/api/ai/transcribe', requireAuth, async (req: AuthenticatedRequest, res) => {
     const userId = req.authUser!.userId;
     const rate = chatLimiter(userId, getClientIp(req));
@@ -661,17 +695,25 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
       return;
     }
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const data = typeof body.base64Data === 'string' ? body.base64Data : '';
-    const mimeType = typeof body.mimeType === 'string' ? body.mimeType : 'audio/webm';
-    if (!data || data.length > 12_000_000) {
-      res.status(400).json({ error: 'Audio base64Data is required (<= 12MB).' });
+    const rawData = typeof body.base64Data === 'string' ? body.base64Data.trim() : '';
+    const cleanedData = rawData.replace(/^data:[^;]+;base64,/i, '').trim();
+    const rawMime = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : 'audio/webm';
+    const baseMime = rawMime.split(';')[0].trim() || 'audio/webm';
+    if (!ALLOWED_AUDIO_MIME_TYPES.has(baseMime)) {
+      res.status(400).json({ error: `Unsupported audio MIME type "${baseMime}".` });
+      return;
+    }
+    if (!cleanedData || cleanedData.length > 12_000_000 || !/^[A-Za-z0-9+/=\s]+$/.test(cleanedData)) {
+      res.status(400).json({ error: 'Valid audio base64Data is required (<= 12MB).' });
       return;
     }
     try {
-      const out = await transcribeAudioWithGemini(data, mimeType);
+      const out = await transcribeAudioWithGemini(cleanedData, rawMime);
       res.json(out);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Transcription failed.' });
+      const status = httpStatusForProviderError(err);
+      const code = err instanceof ProviderCallError ? err.details.code : 'unknown';
+      res.status(status).json({ error: err instanceof Error ? err.message : 'Transcription failed.', code });
     }
   });
 
@@ -695,7 +737,9 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
       const out = await synthesizeSpeechWithGemini(text, voiceName);
       res.json(out);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'TTS synthesis failed.' });
+      const status = httpStatusForProviderError(err);
+      const code = err instanceof ProviderCallError ? err.details.code : 'unknown';
+      res.status(status).json({ error: err instanceof Error ? err.message : 'TTS synthesis failed.', code });
     }
   });
 
@@ -718,7 +762,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     });
   });
 
-  app.all('/api/*', (_req, res) => {
+  app.all(['/api', '/api/*'], (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
   });
 

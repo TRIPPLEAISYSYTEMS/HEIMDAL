@@ -31,6 +31,7 @@ import { messageHasImageAttachment } from './ai/providers/adapterTypes.ts';
 import { anthropicProviderAdapter } from './ai/providers/anthropicProvider.ts';
 import { cloudflareProviderAdapter } from './ai/providers/cloudflareProvider.ts';
 import {
+  createGeminiAudioClient,
   createGeminiClient,
   createGeminiLiveClient,
   GEMINI_LIVE_MODEL,
@@ -42,6 +43,7 @@ import { ollamaProviderAdapter } from './ai/providers/ollamaProvider.ts';
 import { openAiCompatibleProviderAdapter } from './ai/providers/openAiCompatibleProvider.ts';
 
 export {
+  createGeminiAudioClient,
   createGeminiClient,
   createGeminiLiveClient,
   GEMINI_LIVE_MODEL,
@@ -759,54 +761,91 @@ export async function transcribeAudioWithGemini(
   base64Data: string,
   mimeType: string
 ): Promise<{ text: string }> {
-  const ai = createGeminiClient();
-  if (!ai) {
-    throw new Error('GEMINI_API_KEY is not configured for transcription.');
+  const audioAi = createGeminiAudioClient();
+  if (!audioAi) {
+    throw new ProviderCallError({
+      providerId: 'gemini',
+      modelId: GEMINI_TRANSCRIBE_MODEL,
+      code: 'auth_failed',
+      retryable: false,
+      message: 'GEMINI_API_KEY is not configured for transcription.',
+    });
   }
-  const response = await ai.models.generateContent({
-    model: GEMINI_TRANSCRIBE_MODEL,
-    contents: [
-      {
-        role: 'user',
-        parts: [
-          { inlineData: { data: base64Data, mimeType } },
-          { text: 'Transcribe this audio accurately. Return only the spoken text.' },
-        ],
-      },
-    ],
-  });
-  return { text: (response.text ?? '').trim() };
+
+  const cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/i, '').trim();
+  try {
+    const interaction = await audioAi.interactions.create({
+      model: GEMINI_TRANSCRIBE_MODEL,
+      input: [
+        {
+          type: 'audio',
+          data: cleanBase64,
+          mime_type: mimeType,
+        },
+        {
+          type: 'text',
+          text: 'Transcribe this audio accurately. Return only the spoken text.',
+        },
+      ],
+      store: false,
+    });
+    return { text: (interaction.output_text ?? '').trim() };
+  } catch (err) {
+    throw normalizeProviderError('gemini', err, '', null, GEMINI_TRANSCRIBE_MODEL);
+  }
 }
 
 export async function synthesizeSpeechWithGemini(
   text: string,
   voiceName: AgentVoiceName = 'Zephyr'
 ): Promise<{ audioBase64: string; mimeType: string }> {
-  const ai = createGeminiLiveClient();
-  if (!ai) {
-    throw new Error('GEMINI_API_KEY is not configured for speech synthesis.');
+  const audioAi = createGeminiAudioClient();
+  if (!audioAi) {
+    throw new ProviderCallError({
+      providerId: 'gemini',
+      modelId: GEMINI_TTS_MODEL,
+      code: 'auth_failed',
+      retryable: false,
+      message: 'GEMINI_API_KEY is not configured for speech synthesis.',
+    });
   }
-  const response = await ai.models.generateContent({
-    model: GEMINI_TTS_MODEL,
-    contents: text.slice(0, 1800),
-    config: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName },
+
+  try {
+    const interaction = await audioAi.interactions.create({
+      model: GEMINI_TTS_MODEL,
+      input: [
+        {
+          type: 'text',
+          text: text.slice(0, 1800),
         },
+      ],
+      response_format: { type: 'audio' },
+      generation_config: {
+        speech_config: [
+          {
+            language: 'en-US',
+            voice: voiceName,
+          },
+        ],
       },
-    },
-  });
-  const part = response.candidates?.[0]?.content?.parts?.[0] as
-    | { inlineData?: { data?: string; mimeType?: string } }
-    | undefined;
-  const audioBase64 = part?.inlineData?.data ?? '';
-  if (!audioBase64) {
-    throw new Error('TTS model returned no audio data.');
+      store: false,
+    });
+    const audio = interaction.output_audio;
+    const audioBase64 = audio?.data ?? '';
+    if (!audioBase64) {
+      throw new ProviderCallError({
+        providerId: 'gemini',
+        modelId: GEMINI_TTS_MODEL,
+        code: 'model_unavailable',
+        retryable: true,
+        message: 'TTS model returned no audio data.',
+      });
+    }
+    return {
+      audioBase64,
+      mimeType: audio?.mime_type || 'audio/wav',
+    };
+  } catch (err) {
+    throw normalizeProviderError('gemini', err, '', null, GEMINI_TTS_MODEL);
   }
-  return {
-    audioBase64,
-    mimeType: part?.inlineData?.mimeType || 'audio/pcm;rate=24000',
-  };
 }
