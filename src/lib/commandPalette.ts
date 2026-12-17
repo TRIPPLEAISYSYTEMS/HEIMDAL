@@ -47,11 +47,11 @@ export function buildPaletteItems(
     {
       id: 'route-intelligence',
       kind: 'route',
-      title: 'AI Intelligence & Multi-Agent',
-      subtitle: '7 specialized agents, streaming workspace, memory & tool approvals',
+      title: 'AI Intelligence & Multi-Model Hub',
+      subtitle: 'AI Chat Menu, Model Library & Provider Keys, Agent Memory & Credits Usage',
       badge: 'Module',
       route: 'intelligence',
-      keywords: 'ai intelligence agent voice memory orchestrator',
+      keywords: 'ai intelligence chat model library api keys memory credits usage',
     },
     {
       id: 'route-productivity',

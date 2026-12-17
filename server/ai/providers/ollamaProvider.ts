@@ -103,7 +103,13 @@ export function setOllamaEndpointForUser(
   return { ok: true, url: check.url };
 }
 
-export function resolveOllamaEndpoint(userId?: string): string {
+export function resolveOllamaEndpoint(userId?: string, baseUrlOverride?: string): string {
+  if (baseUrlOverride !== undefined) {
+    const trimmed = baseUrlOverride.trim();
+    if (!trimmed) return '';
+    const check = validateOllamaEndpointUrl(trimmed);
+    return check.ok ? check.url : '';
+  }
   if (userId && userOllamaEndpoints.has(userId)) {
     return userOllamaEndpoints.get(userId) || '';
   }
@@ -202,7 +208,7 @@ export async function discoverOllamaModels(
 export const ollamaProviderAdapter: ProviderAdapter = {
   async generate(ctx: ProviderInvokeContext): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const baseUrl = resolveOllamaEndpoint(ctx.userId);
+    const baseUrl = resolveOllamaEndpoint(ctx.userId, ctx.baseUrlOverride);
     if (!baseUrl) {
       throw new ProviderCallError({
         providerId: 'ollama',
@@ -273,7 +279,7 @@ export const ollamaProviderAdapter: ProviderAdapter = {
     onDelta: (text: string) => void
   ): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const baseUrl = resolveOllamaEndpoint(ctx.userId);
+    const baseUrl = resolveOllamaEndpoint(ctx.userId, ctx.baseUrlOverride);
     if (!baseUrl) {
       throw new ProviderCallError({
         providerId: 'ollama',
@@ -383,9 +389,9 @@ export const ollamaProviderAdapter: ProviderAdapter = {
     }
   },
 
-  async healthCheck(ctx: { userId?: string }) {
+  async healthCheck(ctx: { userId?: string; baseUrlOverride?: string }) {
     const startedAt = Date.now();
-    const baseUrl = resolveOllamaEndpoint(ctx.userId);
+    const baseUrl = resolveOllamaEndpoint(ctx.userId, ctx.baseUrlOverride);
     if (!baseUrl) {
       return {
         ok: false,

@@ -302,7 +302,7 @@ export const AGENT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
         route: {
           type: Type.STRING,
           description:
-            'command-center | intelligence | productivity | ventures | clients | finance | learning | wellness | knowledge | automations | analytics | agent-studio | settings',
+            'command-center | intelligence | productivity | ventures | clients | finance | learning | wellness | knowledge | automations | analytics | settings',
         },
       },
       required: ['route'],

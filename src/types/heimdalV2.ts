@@ -11,7 +11,6 @@ export type ThemeMode = 'light' | 'dark' | 'god';
 export type V2ModuleRoute =
   | 'command-center'
   | 'intelligence'
-  | 'agent-studio'
   | 'productivity'
   | 'ventures'
   | 'clients'

@@ -4,6 +4,7 @@ import { AGENT_FUNCTION_DECLARATIONS } from '../../agentTools.ts';
 import type { AgentToolCall } from '../../agentTools.ts';
 import type { AgentChatMessageInput } from '../../agentService.ts';
 import { normalizeProviderError, ProviderCallError } from '../providerErrors.ts';
+import { getUserProviderCredential } from '../userProviderCredentials.ts';
 import {
   buildTextWithAttachments,
   type AdapterGenerationResult,
@@ -28,7 +29,32 @@ let cachedLiveClient: GoogleGenAI | null = null;
 let cachedAudioKey = '';
 let cachedAudioClient: GoogleGenAI | null = null;
 
-export function createGeminiClient(): GoogleGenAI | null {
+export function createGeminiClient(
+  userId?: string,
+  apiKeyOverride?: string
+): GoogleGenAI | null {
+  const override = apiKeyOverride?.trim();
+  if (override) {
+    return new GoogleGenAI({
+      apiKey: override,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  const userKey = getUserProviderCredential(userId, 'gemini')?.apiKey?.trim();
+  if (userKey) {
+    return new GoogleGenAI({
+      apiKey: userKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
   const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
   if (!apiKey) return null;
   if (cachedStandardClient && cachedStandardKey === apiKey) {
@@ -197,14 +223,14 @@ function buildGeminiConfig(ctx: ProviderInvokeContext, model: string): Record<st
 export const geminiProviderAdapter: ProviderAdapter = {
   async generate(ctx: ProviderInvokeContext): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const ai = createGeminiClient();
+    const ai = createGeminiClient(ctx.userId, ctx.apiKeyOverride);
     if (!ai) {
       throw new ProviderCallError({
         providerId: 'gemini',
         modelId: ctx.modelId,
         code: 'auth_failed',
         retryable: false,
-        message: 'GEMINI_API_KEY is not configured on the server.',
+        message: 'GEMINI_API_KEY is not configured. Plug in your Gemini API key in Model Library & API Keys.',
       });
     }
 
@@ -258,14 +284,14 @@ export const geminiProviderAdapter: ProviderAdapter = {
     onDelta: (text: string) => void
   ): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const ai = createGeminiClient();
+    const ai = createGeminiClient(ctx.userId, ctx.apiKeyOverride);
     if (!ai) {
       throw new ProviderCallError({
         providerId: 'gemini',
         modelId: ctx.modelId,
         code: 'auth_failed',
         retryable: false,
-        message: 'GEMINI_API_KEY is not configured on the server.',
+        message: 'GEMINI_API_KEY is not configured. Plug in your Gemini API key in Model Library & API Keys.',
       });
     }
 
@@ -342,19 +368,19 @@ export const geminiProviderAdapter: ProviderAdapter = {
     }
   },
 
-  async healthCheck(ctx: { modelId: string }) {
+  async healthCheck(ctx: { modelId: string; userId?: string; apiKeyOverride?: string }) {
     const startedAt = Date.now();
-    const ai = createGeminiClient();
+    const ai = createGeminiClient(ctx.userId, ctx.apiKeyOverride);
     if (!ai) {
       return {
         ok: false,
         latencyMs: 0,
-        message: 'GEMINI_API_KEY is not configured on the server.',
+        message: 'GEMINI_API_KEY is not configured.',
         error: {
           providerId: 'gemini',
           code: 'auth_failed' as const,
           retryable: false,
-          message: 'GEMINI_API_KEY is not configured on the server.',
+          message: 'GEMINI_API_KEY is not configured.',
         },
       };
     }

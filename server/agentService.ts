@@ -757,6 +757,134 @@ export async function testProviderConnection(
   };
 }
 
+export async function testByokProviderConnection(params: {
+  providerId: AgentProviderId;
+  model?: string;
+  apiKey?: string;
+  secondaryKey?: string;
+  baseUrl?: string;
+}): Promise<{ ok: boolean; latencyMs: number; message: string; errorCode?: string }> {
+  const def = getProviderDefinition(params.providerId);
+  if (params.providerId === 'ollama' || params.providerId === 'custom') {
+    if (!params.baseUrl?.trim()) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        message: 'Endpoint URL is required.',
+        errorCode: 'auth_failed',
+      };
+    }
+  } else if (!params.apiKey?.trim()) {
+    return {
+      ok: false,
+      latencyMs: 0,
+      message: `${def.envVar} is required.`,
+      errorCode: 'auth_failed',
+    };
+  }
+  if (params.providerId === 'cloudflare' && !params.secondaryKey?.trim()) {
+    return {
+      ok: false,
+      latencyMs: 0,
+      message: 'Cloudflare Account ID is required.',
+      errorCode: 'auth_failed',
+    };
+  }
+
+  const targetModel =
+    params.model ||
+    sharedProviderRegistry.getModelsForProvider(params.providerId)[0]?.modelId ||
+    def.models[0].id;
+  const adapter = getAdapterForProvider(params.providerId);
+  const outcome = await adapter.healthCheck({
+    providerId: params.providerId,
+    modelId: targetModel,
+    apiKeyOverride: params.apiKey?.trim(),
+    secondaryKeyOverride: params.secondaryKey?.trim(),
+    baseUrlOverride: params.baseUrl?.trim(),
+  });
+  return {
+    ok: outcome.ok,
+    latencyMs: outcome.latencyMs,
+    message: outcome.message,
+    errorCode: outcome.error?.code,
+  };
+}
+
+export async function runByokTurnStream(
+  req: AgentChatRequest,
+  byok: { apiKey?: string; secondaryKey?: string; baseUrl?: string },
+  callbacks: StreamEventCallbacks = {}
+): Promise<AgentChatResponse> {
+  if (req.provider === 'ollama' || req.provider === 'custom') {
+    if (!byok.baseUrl?.trim()) {
+      throw new ProviderCallError({
+        providerId: req.provider,
+        modelId: req.model,
+        code: 'auth_failed',
+        retryable: false,
+        message: 'Plug in an endpoint URL before starting chat.',
+      });
+    }
+  } else if (!byok.apiKey?.trim()) {
+    throw new ProviderCallError({
+      providerId: req.provider,
+      modelId: req.model,
+      code: 'auth_failed',
+      retryable: false,
+      message: 'Plug in a provider API key before starting chat.',
+    });
+  }
+
+  const adapter = getAdapterForProvider(req.provider);
+  const modelDesc = sharedProviderRegistry.findModelDescriptor(req.provider, req.model);
+  const systemInstruction = buildAgentSystemInstruction(
+    req.agentConfig,
+    req.workspaceContext,
+    false,
+    'Respond directly using the user-provided context and AI Agent Memories.'
+  );
+
+  const invokeCtx = {
+    providerId: req.provider,
+    modelId: req.model,
+    systemInstruction,
+    messages: req.messages,
+    agentConfig: req.agentConfig,
+    supportsTools: false,
+    supportsVision: modelDesc?.supportsVision ?? false,
+    abortSignal: callbacks.abortSignal,
+    apiKeyOverride: byok.apiKey?.trim(),
+    secondaryKeyOverride: byok.secondaryKey?.trim(),
+    baseUrlOverride: byok.baseUrl?.trim(),
+  };
+
+  let result: AdapterGenerationResult;
+  if (modelDesc?.supportsStreaming !== false) {
+    result = await adapter.stream(invokeCtx, (delta) => {
+      if (delta) callbacks.onDelta?.(delta);
+    });
+  } else {
+    result = await adapter.generate(invokeCtx);
+    if (result.replyText) callbacks.onDelta?.(result.replyText);
+  }
+
+  return {
+    replyText: result.replyText,
+    toolCalls: [],
+    providerUsed: req.provider,
+    modelUsed: req.model,
+    agentUsed: req.agentId ?? 'executive',
+    streamed: result.streamed,
+    usage: {
+      inputTokens: result.inputTokens,
+      outputTokens: result.outputTokens,
+      estimatedCostUsd: result.estimatedCostUsd,
+      latencyMs: result.latencyMs,
+    },
+  };
+}
+
 export async function transcribeAudioWithGemini(
   base64Data: string,
   mimeType: string

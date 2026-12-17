@@ -15,7 +15,6 @@ import {
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
-  Cpu,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -57,12 +56,6 @@ export const Sidebar: React.FC = () => {
       items: [
         { id: 'command-center', label: 'Command Center', icon: LayoutDashboard },
         { id: 'intelligence', label: 'Intelligence', icon: Bot },
-        {
-          id: 'agent-studio',
-          label: 'Agent Studio',
-          icon: Cpu,
-          badge: data.customModules.length + data.customTools.length || null,
-        },
         {
           id: 'productivity',
           label: 'Productivity',

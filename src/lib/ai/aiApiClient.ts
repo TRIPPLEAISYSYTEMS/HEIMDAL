@@ -185,6 +185,165 @@ export async function configureOllamaEndpoint(
   return parseJsonOrThrow(res);
 }
 
+export async function saveUserProviderKey(
+  params: {
+    provider: AgentProviderId;
+    apiKey?: string;
+    secondaryKey?: string;
+    baseUrl?: string;
+  },
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; keyPreview: string; catalog: CatalogResponse }> {
+  const res = await authorizedAgentFetch(
+    '/api/agent/providers/key',
+    {
+      method: 'POST',
+      body: JSON.stringify(params),
+    },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function deleteUserProviderKey(
+  provider: AgentProviderId,
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; catalog: CatalogResponse }> {
+  const res = await authorizedAgentFetch(
+    `/api/agent/providers/key/${encodeURIComponent(provider)}`,
+    { method: 'DELETE' },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
+export async function testByokProvider(
+  params: {
+    provider: AgentProviderId;
+    model?: string;
+    apiKey?: string;
+    secondaryKey?: string;
+    baseUrl?: string;
+  },
+  apiBaseUrl?: string
+): Promise<{ ok: boolean; latencyMs: number; message: string; errorCode?: string }> {
+  const res = await fetch(resolveAgentApiUrl('/api/agent/byok/test', apiBaseUrl), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function streamByokAgentTurn(params: {
+  provider: AgentProviderId;
+  model: string;
+  apiKey?: string;
+  secondaryKey?: string;
+  baseUrl?: string;
+  agentConfig: unknown;
+  workspaceContext: unknown;
+  messages: {
+    id: string;
+    role: 'user' | 'assistant' | 'tool';
+    text: string;
+    attachments?: { name: string; mimeType: string; textContent?: string; base64Data?: string }[];
+  }[];
+  abortSignal?: AbortSignal;
+  onDelta?: (chunk: string) => void;
+}): Promise<{
+  replyText: string;
+  providerUsed: AgentProviderId;
+  modelUsed: string;
+  usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };
+}> {
+  const res = await fetch(resolveAgentApiUrl('/api/agent/byok/stream'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: params.provider,
+      model: params.model,
+      routingMode: 'manual',
+      taskProfile: 'general',
+      apiKey: params.apiKey,
+      secondaryKey: params.secondaryKey,
+      baseUrl: params.baseUrl,
+      agentId: 'executive',
+      agentConfig: params.agentConfig,
+      workspaceContext: params.workspaceContext,
+      messages: params.messages,
+    }),
+    signal: params.abortSignal,
+  });
+
+  if (!res.ok) {
+    const errJson = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(errJson?.error || `Chat request failed (${res.status}).`);
+  }
+  if (!res.body) {
+    throw new Error('Streaming response body unavailable.');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let currentEvent = 'message';
+  let finalResult: {
+    replyText: string;
+    providerUsed: AgentProviderId;
+    modelUsed: string;
+    usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };
+  } | null = null;
+  let streamError: string | null = null;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        if (!line.trim()) {
+          currentEvent = 'message';
+          continue;
+        }
+        if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim();
+          continue;
+        }
+        if (line.startsWith('data:')) {
+          const payload = line.slice(5).trim();
+          if (!payload) continue;
+          try {
+            const parsed = JSON.parse(payload);
+            if (currentEvent === 'delta' && typeof parsed.text === 'string') {
+              params.onDelta?.(parsed.text);
+            } else if (currentEvent === 'result') {
+              finalResult = parsed;
+            } else if (currentEvent === 'error') {
+              streamError = parsed.error || 'AI stream failed.';
+            }
+          } catch {
+            // Ignore malformed SSE lines
+          }
+        }
+      }
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore
+    }
+  }
+
+  if (streamError) throw new Error(streamError);
+  if (!finalResult) throw new Error('Stream ended without a final response.');
+  return finalResult;
+}
+
 export async function previewAiRoute(
   params: {
     routingMode: RoutingMode;

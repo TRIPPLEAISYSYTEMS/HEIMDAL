@@ -4,6 +4,7 @@ import { getOpenAIToolsSchema, type AgentToolCall } from '../../agentTools.ts';
 import { validateExternalHttpUrl } from '../../orchestrator.ts';
 import { normalizeProviderError, ProviderCallError } from '../providerErrors.ts';
 import { sharedQuotaManager } from '../quotaManager.ts';
+import { getUserProviderCredential } from '../userProviderCredentials.ts';
 import {
   buildTextWithAttachments,
   mergeAbortSignals,
@@ -15,20 +16,29 @@ import {
 
 const UPSTREAM_TIMEOUT_MS = 45_000;
 
-function resolveOpenAiCompatibleTarget(providerId: AgentProviderId): {
+function resolveOpenAiCompatibleTarget(
+  providerId: AgentProviderId,
+  userId?: string,
+  overrides?: { apiKeyOverride?: string; baseUrlOverride?: string }
+): {
   targetUrl: string;
   apiKey: string;
   providerName: string;
 } {
   const provider = getProviderDefinition(providerId);
+  const userCred = getUserProviderCredential(userId, providerId);
+  const hasExplicitOverride = Boolean(overrides?.apiKeyOverride || overrides?.baseUrlOverride);
+
   if (providerId === 'custom') {
-    const rawBase = process.env.CUSTOM_AI_BASE_URL?.trim() || '';
+    const rawBase = hasExplicitOverride
+      ? overrides?.baseUrlOverride?.trim() || ''
+      : userCred?.baseUrl?.trim() || process.env.CUSTOM_AI_BASE_URL?.trim() || '';
     if (!rawBase) {
       throw new ProviderCallError({
         providerId,
         code: 'auth_failed',
         retryable: false,
-        message: 'CUSTOM_AI_BASE_URL is not configured on the server.',
+        message: 'Custom endpoint URL is not configured.',
       });
     }
     const allowLocal = process.env.ALLOW_LOCAL_AI === 'true';
@@ -47,20 +57,25 @@ function resolveOpenAiCompatibleTarget(providerId: AgentProviderId): {
       : normalizedUrl.endsWith('/v1')
       ? `${normalizedUrl}/chat/completions`
       : `${normalizedUrl}/v1/chat/completions`;
+    const apiKey = hasExplicitOverride
+      ? overrides?.apiKeyOverride?.trim() || 'custom-key'
+      : userCred?.apiKey?.trim() || process.env.CUSTOM_AI_API_KEY?.trim() || 'custom-key';
     return {
       targetUrl,
-      apiKey: process.env.CUSTOM_AI_API_KEY?.trim() || 'custom-key',
+      apiKey,
       providerName: provider.name,
     };
   }
 
-  const apiKey = process.env[provider.envVar]?.trim() || '';
+  const apiKey = hasExplicitOverride
+    ? overrides?.apiKeyOverride?.trim() || ''
+    : userCred?.apiKey?.trim() || process.env[provider.envVar]?.trim() || '';
   if (!apiKey) {
     throw new ProviderCallError({
       providerId,
       code: 'auth_failed',
       retryable: false,
-      message: `${provider.envVar} is not configured on the server.`,
+      message: `${provider.envVar} is not configured. Plug in your API key in Model Library & API Keys.`,
     });
   }
   const targetUrl = provider.baseUrl || '';
@@ -170,7 +185,10 @@ function safeParseToolCalls(
 export const openAiCompatibleProviderAdapter: ProviderAdapter = {
   async generate(ctx: ProviderInvokeContext): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const { targetUrl, apiKey } = resolveOpenAiCompatibleTarget(ctx.providerId);
+    const { targetUrl, apiKey } = resolveOpenAiCompatibleTarget(ctx.providerId, ctx.userId, {
+      apiKeyOverride: ctx.apiKeyOverride,
+      baseUrlOverride: ctx.baseUrlOverride,
+    });
     const openAiMessages = buildOpenAiMessages(ctx);
     const headers = buildHeaders(ctx.providerId, apiKey);
     const temperature =
@@ -272,7 +290,10 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
     onDelta: (text: string) => void
   ): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const { targetUrl, apiKey } = resolveOpenAiCompatibleTarget(ctx.providerId);
+    const { targetUrl, apiKey } = resolveOpenAiCompatibleTarget(ctx.providerId, ctx.userId, {
+      apiKeyOverride: ctx.apiKeyOverride,
+      baseUrlOverride: ctx.baseUrlOverride,
+    });
     const openAiMessages = buildOpenAiMessages(ctx);
     const headers = buildHeaders(ctx.providerId, apiKey);
     const temperature =
@@ -461,10 +482,20 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
     }
   },
 
-  async healthCheck(ctx: { providerId: AgentProviderId; modelId: string }) {
+  async healthCheck(ctx: {
+    providerId: AgentProviderId;
+    modelId: string;
+    userId?: string;
+    apiKeyOverride?: string;
+    baseUrlOverride?: string;
+  }) {
     const startedAt = Date.now();
     try {
-      const { targetUrl, apiKey, providerName } = resolveOpenAiCompatibleTarget(ctx.providerId);
+      const { targetUrl, apiKey, providerName } = resolveOpenAiCompatibleTarget(
+        ctx.providerId,
+        ctx.userId,
+        { apiKeyOverride: ctx.apiKeyOverride, baseUrlOverride: ctx.baseUrlOverride }
+      );
       const { signal, cleanup } = mergeAbortSignals(undefined, 15_000);
       try {
         const res = await fetch(targetUrl, {

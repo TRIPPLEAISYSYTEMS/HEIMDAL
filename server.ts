@@ -12,8 +12,10 @@ import {
   getProvidersWithStatus,
   runAgentTurn,
   runAgentTurnStream,
+  runByokTurnStream,
   runCompareTurns,
   synthesizeSpeechWithGemini,
+  testByokProviderConnection,
   testProviderConnection,
   transcribeAudioWithGemini,
   validateChatRequest,
@@ -57,6 +59,11 @@ import { ProviderCallError } from './server/ai/providerErrors.ts';
 import { sharedProviderRegistry } from './server/ai/providerRegistry.ts';
 import { setOllamaEndpointForUser } from './server/ai/providers/ollamaProvider.ts';
 import { sharedQuotaManager } from './server/ai/quotaManager.ts';
+import {
+  clearUserProviderCredential,
+  maskSecretPreview,
+  setUserProviderCredential,
+} from './server/ai/userProviderCredentials.ts';
 import {
   AGENT_PROVIDERS,
   AGENT_VOICE_OPTIONS,
@@ -458,6 +465,192 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
 
   app.post('/api/agent/providers/test', requireAuth, handleProviderTest);
   app.post('/api/agent/test-connection', requireAuth, handleProviderTest);
+
+  app.post('/api/agent/providers/key', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const providerRaw = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : '';
+    if (providerRaw === 'openai') {
+      res.status(400).json({ ok: false, error: 'OpenAI API provider is disabled in HEIMDAL.' });
+      return;
+    }
+    if (!VALID_PROVIDER_IDS.has(providerRaw as AgentProviderId)) {
+      res.status(400).json({ ok: false, error: 'Invalid provider ID.' });
+      return;
+    }
+    const providerId = providerRaw as AgentProviderId;
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const secondaryKey = typeof body.secondaryKey === 'string' ? body.secondaryKey.trim() : '';
+    const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
+
+    if (providerId === 'ollama') {
+      const updated = setOllamaEndpointForUser(userId, baseUrl);
+      if (!updated.ok) {
+        res.status(400).json({ ok: false, error: updated.error });
+        return;
+      }
+      setUserProviderCredential(userId, 'ollama', { baseUrl: updated.url });
+      res.json({
+        ok: true,
+        keyPreview: updated.url,
+        catalog: sharedProviderRegistry.getFullCatalogResponse(userId),
+      });
+      return;
+    }
+
+    if (providerId === 'custom') {
+      if (!baseUrl) {
+        res.status(400).json({ ok: false, error: 'Endpoint base URL is required for Custom provider.' });
+        return;
+      }
+      setUserProviderCredential(userId, 'custom', {
+        apiKey: apiKey || undefined,
+        baseUrl,
+      });
+      res.json({
+        ok: true,
+        keyPreview: baseUrl,
+        catalog: sharedProviderRegistry.getFullCatalogResponse(userId),
+      });
+      return;
+    }
+
+    if (!apiKey || apiKey.length < 6 || /[\r\n\s]/.test(apiKey)) {
+      res.status(400).json({ ok: false, error: 'Provide a valid non-empty API key (no spaces).' });
+      return;
+    }
+    if (providerId === 'cloudflare' && (!secondaryKey || !/^[a-zA-Z0-9_-]{8,80}$/.test(secondaryKey))) {
+      res.status(400).json({
+        ok: false,
+        error: 'Cloudflare Workers AI requires a valid Account ID.',
+      });
+      return;
+    }
+
+    setUserProviderCredential(userId, providerId, {
+      apiKey,
+      ...(secondaryKey ? { secondaryKey } : {}),
+    });
+    res.json({
+      ok: true,
+      keyPreview: maskSecretPreview(apiKey),
+      catalog: sharedProviderRegistry.getFullCatalogResponse(userId),
+    });
+  });
+
+  app.delete('/api/agent/providers/key/:providerId', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const providerRaw = String(req.params.providerId || '').trim().toLowerCase();
+    if (!VALID_PROVIDER_IDS.has(providerRaw as AgentProviderId)) {
+      res.status(400).json({ ok: false, error: 'Invalid provider ID.' });
+      return;
+    }
+    const providerId = providerRaw as AgentProviderId;
+    clearUserProviderCredential(userId, providerId);
+    if (providerId === 'ollama') {
+      setOllamaEndpointForUser(userId, '');
+    }
+    res.json({
+      ok: true,
+      catalog: sharedProviderRegistry.getFullCatalogResponse(userId),
+    });
+  });
+
+  // Isolated BYOK endpoints (strictly require caller-supplied credentials; never access server process.env keys)
+  app.post('/api/agent/byok/test', async (req, res) => {
+    const rate = testLimiter(undefined, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ ok: false, message: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+      return;
+    }
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const providerRaw = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : '';
+    if (providerRaw === 'openai' || !VALID_PROVIDER_IDS.has(providerRaw as AgentProviderId)) {
+      res.status(400).json({ ok: false, message: 'Invalid or unsupported provider ID.' });
+      return;
+    }
+    const model = typeof body.model === 'string' ? body.model.trim() : undefined;
+    if (model && !MODEL_ID_PATTERN.test(model)) {
+      res.status(400).json({ ok: false, message: 'Invalid model ID.' });
+      return;
+    }
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const secondaryKey = typeof body.secondaryKey === 'string' ? body.secondaryKey.trim() : '';
+    const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
+    const outcome = await testByokProviderConnection({
+      providerId: providerRaw as AgentProviderId,
+      model,
+      apiKey,
+      secondaryKey,
+      baseUrl,
+    });
+    res.json(outcome);
+  });
+
+  app.post('/api/agent/byok/stream', async (req, res) => {
+    const rate = chatLimiter(undefined, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+      return;
+    }
+    const validated = validateChatRequest(req.body);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+    const body = req.body as Record<string, unknown>;
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const secondaryKey = typeof body.secondaryKey === 'string' ? body.secondaryKey.trim() : '';
+    const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
+
+    if (
+      (validated.data.provider === 'ollama' || validated.data.provider === 'custom')
+        ? !baseUrl
+        : !apiKey
+    ) {
+      res.status(400).json({ error: 'Plug in a provider API key or endpoint URL to chat.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+
+    const abortController = new AbortController();
+    let clientClosed = false;
+    req.on('close', () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+        abortController.abort(new DOMException('Client disconnected', 'AbortError'));
+      }
+    });
+
+    const sendEvent = (event: string, data: unknown) => {
+      if (clientClosed || res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      const result = await runByokTurnStream(
+        validated.data,
+        { apiKey, secondaryKey, baseUrl },
+        {
+          abortSignal: abortController.signal,
+          onDelta: (text) => sendEvent('delta', { text }),
+        }
+      );
+      sendEvent('result', result);
+      sendEvent('done', { ok: true });
+      if (!res.writableEnded) res.end();
+    } catch (err) {
+      const code = err instanceof ProviderCallError ? err.details.code : 'unknown';
+      const message = err instanceof Error ? err.message : 'AI request failed.';
+      sendEvent('error', { error: message, code });
+      if (!res.writableEnded) res.end();
+    }
+  });
 
   app.post('/api/agent/route-preview', requireAuth, (req: AuthenticatedRequest, res) => {
     const userId = req.authUser!.userId;

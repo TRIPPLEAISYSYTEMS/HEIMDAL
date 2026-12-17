@@ -352,7 +352,7 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ onNavigateSettin
                 <section className="space-y-1.5">
                   <h4 className="font-title text-title-sm text-on-surface">Self-Serve Cancellation</h4>
                   <p className="text-on-surface-variant">
-                    You can cancel an active Autonomous Agent Pass at any time directly inside Agent Studio / Billing with one click—no phone calls, retention mazes, or cancellation penalties.
+                    You can cancel an active Autonomous Agent Pass at any time directly inside Settings &amp; Billing with one click—no phone calls, retention mazes, or cancellation penalties.
                   </p>
                 </section>
 

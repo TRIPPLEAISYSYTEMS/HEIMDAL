@@ -1,4 +1,5 @@
 import { normalizeProviderError, ProviderCallError } from '../providerErrors.ts';
+import { getUserProviderCredential } from '../userProviderCredentials.ts';
 import {
   buildTextWithAttachments,
   mergeAbortSignals,
@@ -11,16 +12,27 @@ import {
 const CLOUDFLARE_TIMEOUT_MS = 45_000;
 const ACCOUNT_ID_REGEX = /^[a-zA-Z0-9_-]{8,80}$/;
 
-function resolveCloudflareEndpoint(modelId: string): { url: string; token: string } {
-  const token = process.env.CLOUDFLARE_API_TOKEN?.trim() || '';
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || '';
+function resolveCloudflareEndpoint(
+  modelId: string,
+  userId?: string,
+  overrides?: { apiKeyOverride?: string; secondaryKeyOverride?: string }
+): { url: string; token: string } {
+  const hasOverride =
+    overrides?.apiKeyOverride !== undefined || overrides?.secondaryKeyOverride !== undefined;
+  const userCred = getUserProviderCredential(userId, 'cloudflare');
+  const token = hasOverride
+    ? overrides?.apiKeyOverride?.trim() || ''
+    : userCred?.apiKey?.trim() || process.env.CLOUDFLARE_API_TOKEN?.trim() || '';
+  const accountId = hasOverride
+    ? overrides?.secondaryKeyOverride?.trim() || ''
+    : userCred?.secondaryKey?.trim() || process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || '';
   if (!token || !accountId) {
     throw new ProviderCallError({
       providerId: 'cloudflare',
       modelId,
       code: 'auth_failed',
       retryable: false,
-      message: 'CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must both be configured on the server.',
+      message: 'CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must both be configured.',
     });
   }
   if (!ACCOUNT_ID_REGEX.test(accountId)) {
@@ -60,7 +72,10 @@ function buildCloudflareMessages(ctx: ProviderInvokeContext) {
 export const cloudflareProviderAdapter: ProviderAdapter = {
   async generate(ctx: ProviderInvokeContext): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const { url, token } = resolveCloudflareEndpoint(ctx.modelId);
+    const { url, token } = resolveCloudflareEndpoint(ctx.modelId, ctx.userId, {
+      apiKeyOverride: ctx.apiKeyOverride,
+      secondaryKeyOverride: ctx.secondaryKeyOverride,
+    });
     const messages = buildCloudflareMessages(ctx);
     const { signal, cleanup } = mergeAbortSignals(ctx.abortSignal, CLOUDFLARE_TIMEOUT_MS);
 
@@ -128,7 +143,10 @@ export const cloudflareProviderAdapter: ProviderAdapter = {
     onDelta: (text: string) => void
   ): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const { url, token } = resolveCloudflareEndpoint(ctx.modelId);
+    const { url, token } = resolveCloudflareEndpoint(ctx.modelId, ctx.userId, {
+      apiKeyOverride: ctx.apiKeyOverride,
+      secondaryKeyOverride: ctx.secondaryKeyOverride,
+    });
     const messages = buildCloudflareMessages(ctx);
     const { signal, cleanup } = mergeAbortSignals(ctx.abortSignal, CLOUDFLARE_TIMEOUT_MS);
 
@@ -224,10 +242,18 @@ export const cloudflareProviderAdapter: ProviderAdapter = {
     }
   },
 
-  async healthCheck(ctx: { modelId: string }) {
+  async healthCheck(ctx: {
+    modelId: string;
+    userId?: string;
+    apiKeyOverride?: string;
+    secondaryKeyOverride?: string;
+  }) {
     const startedAt = Date.now();
     try {
-      const { url, token } = resolveCloudflareEndpoint(ctx.modelId);
+      const { url, token } = resolveCloudflareEndpoint(ctx.modelId, ctx.userId, {
+        apiKeyOverride: ctx.apiKeyOverride,
+        secondaryKeyOverride: ctx.secondaryKeyOverride,
+      });
       const { signal, cleanup } = mergeAbortSignals(undefined, 15_000);
       try {
         const res = await fetch(url, {

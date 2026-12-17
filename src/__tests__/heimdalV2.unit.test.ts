@@ -16,9 +16,12 @@ import {
   formatLapDuration,
   formatTimezoneDateKey,
   getDefaultPreferences,
+  normalizeV2Route,
   parseFinanceCsv,
   summarizeHydrationProgress,
 } from '../lib/heimdalV2Helpers';
+import { buildPaletteItems } from '../lib/commandPalette';
+import { createInitialWorkspaceState } from '../data/initialState';
 import { generateDailyBriefingSnapshot } from '../lib/briefingEngine';
 import { createInitialHeimdalV2Data } from '../context/HeimdalV2Context';
 import { computeCourseProgressPct } from '../components/academic/StudyHubHeroBanner';
@@ -371,5 +374,20 @@ describe('Heimdal V2 Core Domain Helpers', () => {
       updatedAt: '2026-12-06T10:00:00Z',
     });
     expect(completedNoCounts).toBe(100);
+  });
+
+  it('routes intelligence to Intelligence Hub and redirects legacy agent routes cleanly', () => {
+    expect(normalizeV2Route('intelligence')).toBe('intelligence');
+    expect(normalizeV2Route('agent')).toBe('intelligence');
+    expect(normalizeV2Route('command-center')).toBe('command-center');
+
+    const palette = buildPaletteItems(
+      createInitialWorkspaceState(),
+      { tasks: [], events: [], alarms: [] },
+      createInitialHeimdalV2Data()
+    );
+    expect(palette.some((item) => item.kind === 'route' && item.route === 'command-center')).toBe(
+      true
+    );
   });
 });

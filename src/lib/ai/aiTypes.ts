@@ -120,6 +120,8 @@ export interface ProviderCatalogEntry {
   supportsVoiceLive: boolean;
   supportsFiles: 'multimodal' | 'vision' | 'text';
   endpointDisplay?: string;
+  hasUserKey?: boolean;
+  keyPreview?: string;
   lastTestedAt?: string;
   lastLatencyMs?: number;
   lastError?: string;

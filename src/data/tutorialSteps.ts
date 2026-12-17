@@ -170,52 +170,25 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     category: 'AI & Capture',
     route: 'intelligence',
     summary:
-      'Chat with seven specialized AI agents grounded in your live workspace context, compare models side by side, use Live Voice mode, and manage persistent AI memory.',
+      'Chat across providers with your own plugged-in API keys, browse the Model Library, curate persistent AI Agent Memory, and track AI credit usage metrics.',
     howToUse: [
       {
-        heading: 'Choose a specialist agent & routing mode',
+        heading: 'Plug in API keys & pick a model',
         detail:
-          'Select an agent (Executive, Business Intelligence, Research, Academic, Finance, Wellness, or CRM) and pick Auto Free, Manual, or Auto Best model routing.',
+          'Open Model Library & Keys to connect API keys for Gemini, OpenRouter, Groq, Anthropic, DeepSeek, Ollama, or custom endpoints, test connectivity, and select a model for chat.',
       },
       {
-        heading: 'Attach live context, files, or speak live',
+        heading: 'Manage threads in AI Chat Menu',
         detail:
-          'Use the context picker to include or exclude workspace data, attach documents/images, or start a real-time Gemini Live voice session using the mic button.',
+          'Create, search, rename, or delete conversation threads, attach reference files, switch models inline, and automatically inject active memories into prompts.',
       },
       {
-        heading: 'Compare, configure providers & curate Memory',
+        heading: 'Curate Agent Memory & monitor Credits Usage',
         detail:
-          'Switch tabs to run side-by-side prompts in Compare, browse the Model Library, test providers in Connections (Gemini, OpenRouter, Groq, Ollama), or save facts in Memory.',
+          'Store preferences, facts, and project rules in Agent Memory, then review credit spend, token totals, latency, and per-provider breakdowns in Credits & Usage.',
       },
     ],
-    proTip: 'Your AI Permission Level (1–4 in Settings) controls whether agents only read/advise or execute workspace actions after your confirmation.',
-  },
-  {
-    id: 'agent-studio',
-    title: 'Agent Studio & Custom Modules',
-    subtitle: 'Extend Heimdal with custom tables, tools, and protocols',
-    category: 'AI & Capture',
-    route: 'agent-studio',
-    summary:
-      'Build extensible custom modules, dashboard widgets, and agent tools tailored to your workflow—or connect external autonomous agents via MCP, A2A, and scoped API keys.',
-    howToUse: [
-      {
-        heading: 'Scaffold a Custom Module from a prompt or blueprint',
-        detail:
-          'In the Modules tab, click a Starter Blueprint (like Agent Task Queue or Deal Flow Matrix) or describe a new system in plain English to generate Kanban, Table, or Metrics views.',
-      },
-      {
-        heading: 'Pin widgets & modules to your Command Center',
-        detail:
-          'Toggle "Pin to Command Center" on any custom module or create KPI widgets in Tools & Widgets so your custom metrics appear on your home screen.',
-      },
-      {
-        heading: 'Connect via MCP, A2A, or API Keys',
-        detail:
-          'Open the Protocols tab to copy endpoints, invoke MCP JSON-RPC tools directly, or test Agent-to-Agent (A2A) task dispatches.',
-      },
-    ],
-    proTip: 'Custom Modules support dynamic field schemas (text, number, currency, date, select) and store records cleanly alongside your built-in modules.',
+    proTip: 'Your AI Permission Level (1–4 in Settings) controls workspace data access while Credits & Usage lets you set a monthly credit allocation bar.',
   },
   {
     id: 'productivity-calendar',

@@ -12,6 +12,11 @@ import type {
 import { discoverModelsForProvider } from './modelDiscovery.ts';
 import { resolveOllamaEndpoint } from './providers/ollamaProvider.ts';
 import { sharedQuotaManager } from './quotaManager.ts';
+import {
+  getUserProviderCredential,
+  maskSecretPreview,
+  resetUserProviderCredentialsForTests,
+} from './userProviderCredentials.ts';
 
 const DISCOVERY_SUPPORTED_PROVIDERS = new Set<AgentProviderId>([
   'openrouter',
@@ -55,20 +60,20 @@ export class ProviderRegistry {
   private lastDiscoveryAt?: string;
 
   isProviderConfigured(providerId: AgentProviderId, userId?: string): boolean {
+    const userCred = getUserProviderCredential(userId, providerId);
     if (providerId === 'ollama') {
-      return Boolean(resolveOllamaEndpoint(userId));
+      return Boolean(userCred?.baseUrl || resolveOllamaEndpoint(userId));
     }
     if (providerId === 'custom') {
-      return Boolean(process.env.CUSTOM_AI_BASE_URL?.trim());
+      return Boolean(userCred?.baseUrl || process.env.CUSTOM_AI_BASE_URL?.trim());
     }
     if (providerId === 'cloudflare') {
-      return Boolean(
-        process.env.CLOUDFLARE_API_TOKEN?.trim() &&
-          process.env.CLOUDFLARE_ACCOUNT_ID?.trim()
-      );
+      const token = userCred?.apiKey || process.env.CLOUDFLARE_API_TOKEN?.trim();
+      const accountId = userCred?.secondaryKey || process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+      return Boolean(token && accountId);
     }
     const def = getProviderDefinition(providerId);
-    return Boolean(process.env[def.envVar]?.trim());
+    return Boolean(userCred?.apiKey || process.env[def.envVar]?.trim());
   }
 
   getConfiguredMap(userId?: string): Map<AgentProviderId, boolean> {
@@ -196,6 +201,7 @@ export class ProviderRegistry {
 
   getCatalogEntries(userId?: string): ProviderCatalogEntry[] {
     return AGENT_PROVIDERS.map((def) => {
+      const userCred = getUserProviderCredential(userId, def.id);
       const configured = this.isProviderConfigured(def.id, userId);
       const enabled = sharedQuotaManager.isProviderEnabled(userId, def.id);
       const state = sharedQuotaManager.getRuntimeState(def.id);
@@ -207,10 +213,22 @@ export class ProviderRegistry {
       const quota = sharedQuotaManager.getQuotaSnapshot(def.id, configured);
       const endpointDisplay =
         def.id === 'ollama'
-          ? resolveOllamaEndpoint(userId) || 'Not configured'
+          ? userCred?.baseUrl || resolveOllamaEndpoint(userId) || 'Not configured'
           : def.id === 'custom'
-          ? process.env.CUSTOM_AI_BASE_URL?.trim() || 'Not configured'
+          ? userCred?.baseUrl || process.env.CUSTOM_AI_BASE_URL?.trim() || 'Not configured'
           : undefined;
+      const hasUserKey = Boolean(
+        def.id === 'ollama' || def.id === 'custom'
+          ? userCred?.baseUrl
+          : def.id === 'cloudflare'
+          ? userCred?.apiKey && userCred?.secondaryKey
+          : userCred?.apiKey
+      );
+      const keyPreview = hasUserKey
+        ? userCred?.apiKey
+          ? maskSecretPreview(userCred.apiKey)
+          : userCred?.baseUrl
+        : undefined;
 
       return {
         id: def.id,
@@ -239,6 +257,8 @@ export class ProviderRegistry {
         supportsVoiceLive: def.supportsVoiceLive,
         supportsFiles: def.supportsFiles,
         endpointDisplay,
+        hasUserKey,
+        keyPreview,
         lastTestedAt: state?.lastTestedAt,
         lastLatencyMs: state?.lastLatencyMs,
         lastError: state?.lastError,
@@ -264,6 +284,7 @@ export class ProviderRegistry {
     this.liveModels.clear();
     this.unavailableModels.clear();
     this.lastDiscoveryAt = undefined;
+    resetUserProviderCredentialsForTests();
   }
 }
 

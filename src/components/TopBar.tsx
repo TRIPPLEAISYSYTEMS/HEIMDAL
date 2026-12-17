@@ -31,7 +31,6 @@ import { PWAInstallButton } from './PWAInstallButton';
 const MODULE_LABELS: Record<V2ModuleRoute, string> = {
   'command-center': 'Command Center',
   intelligence: 'AI Intelligence',
-  'agent-studio': 'Agent Builder Studio',
   productivity: 'Productivity & Calendar',
   ventures: 'Ventures & Opportunities',
   clients: 'Clients & CRM',

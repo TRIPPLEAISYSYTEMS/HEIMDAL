@@ -79,7 +79,7 @@ export function normalizeV2Route(route: DomainRoute): V2ModuleRoute {
     case 'waitlist':
       return 'ventures';
     default:
-      return route;
+      return (route as string) === 'agent-studio' ? 'command-center' : (route as V2ModuleRoute);
   }
 }
 

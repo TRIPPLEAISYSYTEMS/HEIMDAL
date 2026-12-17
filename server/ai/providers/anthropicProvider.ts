@@ -1,5 +1,6 @@
 import { getAnthropicToolsSchema, type AgentToolCall } from '../../agentTools.ts';
 import { normalizeProviderError, ProviderCallError } from '../providerErrors.ts';
+import { getUserProviderCredential } from '../userProviderCredentials.ts';
 import {
   buildTextWithAttachments,
   mergeAbortSignals,
@@ -12,6 +13,13 @@ import {
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const TIMEOUT_MS = 45_000;
+
+function resolveAnthropicApiKey(userId?: string, apiKeyOverride?: string): string {
+  if (apiKeyOverride !== undefined) return apiKeyOverride.trim();
+  const userKey = getUserProviderCredential(userId, 'anthropic')?.apiKey?.trim();
+  if (userKey) return userKey;
+  return process.env.ANTHROPIC_API_KEY?.trim() || '';
+}
 
 type AnthropicMessage = {
   role: 'user' | 'assistant';
@@ -91,7 +99,7 @@ function buildAnthropicMessages(ctx: ProviderInvokeContext): AnthropicMessage[] 
 export const anthropicProviderAdapter: ProviderAdapter = {
   async generate(ctx: ProviderInvokeContext): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+    const apiKey = resolveAnthropicApiKey(ctx.userId, ctx.apiKeyOverride);
     if (!apiKey) {
       throw new ProviderCallError({
         providerId: 'anthropic',
@@ -191,7 +199,7 @@ export const anthropicProviderAdapter: ProviderAdapter = {
     onDelta: (text: string) => void
   ): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+    const apiKey = resolveAnthropicApiKey(ctx.userId, ctx.apiKeyOverride);
     if (!apiKey) {
       throw new ProviderCallError({
         providerId: 'anthropic',
@@ -327,9 +335,9 @@ export const anthropicProviderAdapter: ProviderAdapter = {
     }
   },
 
-  async healthCheck(ctx: { modelId: string }) {
+  async healthCheck(ctx: { modelId: string; userId?: string; apiKeyOverride?: string }) {
     const startedAt = Date.now();
-    const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+    const apiKey = resolveAnthropicApiKey(ctx.userId, ctx.apiKeyOverride);
     if (!apiKey) {
       return {
         ok: false,

@@ -1,6 +1,7 @@
 import type { AgentProviderId, ModelDescriptor } from '../../src/lib/ai/aiTypes.ts';
 import { discoverOllamaModels, resolveOllamaEndpoint } from './providers/ollamaProvider.ts';
 import { normalizeProviderError } from './providerErrors.ts';
+import { getUserProviderCredential } from './userProviderCredentials.ts';
 
 function inferModelCapabilities(
   modelId: string,
@@ -23,11 +24,11 @@ function inferModelCapabilities(
   return { supportsVision, supportsReasoning, supportsCoding, supportsTools };
 }
 
-export async function refreshOpenRouterCatalog(): Promise<{
+export async function refreshOpenRouterCatalog(apiKeyOverride?: string): Promise<{
   models: ModelDescriptor[];
   source: string;
 }> {
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  const apiKey = apiKeyOverride?.trim() || process.env.OPENROUTER_API_KEY?.trim();
   const headers: Record<string, string> = {};
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
@@ -116,11 +117,11 @@ export async function refreshOpenRouterCatalog(): Promise<{
   };
 }
 
-export async function refreshGroqCatalog(): Promise<{
+export async function refreshGroqCatalog(apiKeyOverride?: string): Promise<{
   models: ModelDescriptor[];
   source: string;
 }> {
-  const apiKey = process.env.GROQ_API_KEY?.trim();
+  const apiKey = apiKeyOverride?.trim() || process.env.GROQ_API_KEY?.trim();
   if (!apiKey) {
     throw normalizeProviderError('groq', 401, 'GROQ_API_KEY is not configured.');
   }
@@ -168,11 +169,11 @@ export async function refreshGroqCatalog(): Promise<{
   return { models, source: 'https://api.groq.com/openai/v1/models' };
 }
 
-export async function refreshCerebrasCatalog(): Promise<{
+export async function refreshCerebrasCatalog(apiKeyOverride?: string): Promise<{
   models: ModelDescriptor[];
   source: string;
 }> {
-  const apiKey = process.env.CEREBRAS_API_KEY?.trim();
+  const apiKey = apiKeyOverride?.trim() || process.env.CEREBRAS_API_KEY?.trim();
   if (!apiKey) {
     throw normalizeProviderError('cerebras', 401, 'CEREBRAS_API_KEY is not configured.');
   }
@@ -218,11 +219,12 @@ export async function discoverModelsForProvider(
   providerId: AgentProviderId,
   userId?: string
 ): Promise<{ models: ModelDescriptor[]; source: string } | null> {
-  if (providerId === 'openrouter') return refreshOpenRouterCatalog();
-  if (providerId === 'groq') return refreshGroqCatalog();
-  if (providerId === 'cerebras') return refreshCerebrasCatalog();
+  const userCred = getUserProviderCredential(userId, providerId);
+  if (providerId === 'openrouter') return refreshOpenRouterCatalog(userCred?.apiKey);
+  if (providerId === 'groq') return refreshGroqCatalog(userCred?.apiKey);
+  if (providerId === 'cerebras') return refreshCerebrasCatalog(userCred?.apiKey);
   if (providerId === 'ollama') {
-    const endpoint = resolveOllamaEndpoint(userId);
+    const endpoint = userCred?.baseUrl || resolveOllamaEndpoint(userId);
     if (!endpoint) {
       throw normalizeProviderError('ollama', 401, 'OLLAMA_BASE_URL is not configured.');
     }

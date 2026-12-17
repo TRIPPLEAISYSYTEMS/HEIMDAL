@@ -13,6 +13,9 @@ export interface ProviderInvokeContext {
   supportsVision: boolean;
   abortSignal?: AbortSignal;
   userId?: string;
+  apiKeyOverride?: string;
+  secondaryKeyOverride?: string;
+  baseUrlOverride?: string;
 }
 
 export interface AdapterGenerationResult {
@@ -36,6 +39,9 @@ export interface ProviderAdapter {
     providerId: AgentProviderId;
     modelId: string;
     userId?: string;
+    apiKeyOverride?: string;
+    secondaryKeyOverride?: string;
+    baseUrlOverride?: string;
   }): Promise<{ ok: boolean; latencyMs: number; message: string; error?: ProviderError }>;
 }
 
