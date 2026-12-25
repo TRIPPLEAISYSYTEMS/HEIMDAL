@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Heimdal</string>
+    <string name="widget_focus_label">Heimdal Focus &amp; Streak</string>
+    <string name="widget_focus_desc">Track Primary Focus, Focus Lock, streak days, trophy points, and open quick actions.</string>
+    <string name="widget_quick_label">Heimdal Quick Actions</string>
+    <string name="widget_quick_desc">One-tap launcher bar for Quick Capture, AI Intelligence, Tasks, and Command Center.</string>
+    <string name="widget_tasks_label">Heimdal Top Tasks</string>
+    <string name="widget_tasks_desc">View and toggle your top 5 priority tasks right from your home screen.</string>
+    <string name="shortcut_capture_short">Capture</string>
+    <string name="shortcut_capture_long">Quick Capture</string>
+    <string name="shortcut_ai_short">AI Hub</string>
+    <string name="shortcut_ai_long">AI Intelligence</string>
+    <string name="shortcut_focus_short">Focus Lock</string>
+    <string name="shortcut_focus_long">Toggle Focus Lock</string>
+    <string name="shortcut_tasks_short">Tasks</string>
+    <string name="shortcut_tasks_long">Priority Tasks</string>
+</resources>

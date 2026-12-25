@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Shield,
   Sliders,
+  Smartphone,
   SunMoon,
   Trash2,
   Upload,
@@ -48,6 +49,13 @@ import { openConsentPreferencesModal } from '../lib/consentManager';
 import { openLegalDocument } from './LegalDocsView';
 import { OPERATOR_CONFIG } from '../config/legalConfig';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import {
+  HEIMDAL_ACTIONS_APK_URL,
+  HEIMDAL_APK_VERSION,
+  HEIMDAL_GITHUB_PAGES_URL,
+  HEIMDAL_RELEASES_URL,
+  isHeimdalAndroidApp,
+} from '../lib/androidBridge';
 
 const COMMON_TIMEZONES = [
   'Africa/Nairobi',
@@ -592,6 +600,60 @@ export const SettingsView: React.FC = () => {
                 <RotateCcw className="w-4 h-4" />
                 <span>Reset</span>
               </button>
+            </div>
+          </section>
+
+          <section className="glass-panel rounded-xl p-4 flex flex-col gap-3 md:col-span-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="p-2 rounded-lg glass-tint-cyan text-primary shrink-0">
+                  <Smartphone className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-title text-title-sm text-on-surface">
+                      Android Standalone APK (v{HEIMDAL_APK_VERSION})
+                    </h2>
+                    {isHeimdalAndroidApp() ? (
+                      <span className="px-2 py-0.5 rounded text-[11px] font-label glass-tint-emerald text-emerald-300 border border-emerald-400/30">
+                        Running Native APK
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded text-[11px] font-label glass-tint-cyan text-primary border border-primary/30">
+                        Loads Live from GitHub Pages
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-body-sm text-on-surface-variant mt-1">
+                    Connects directly to{' '}
+                    <span className="font-mono text-xs text-on-surface">
+                      {HEIMDAL_GITHUB_PAGES_URL}
+                    </span>{' '}
+                    so updates go live automatically—with 3 native home-screen widgets (Focus Lock, Quick Actions, Priority Tasks), share-sheet capture, app shortcuts, OAuth-safe Custom Tabs, and native alarm notifications.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={HEIMDAL_ACTIONS_APK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-lg glass-btn-cyan font-label text-label-sm inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Build / Download APK</span>
+                  <ExternalLink className="w-3 h-3 opacity-80" />
+                </a>
+                <a
+                  href={HEIMDAL_RELEASES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-lg glass-btn font-label text-label-sm inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <span>Releases</span>
+                  <ExternalLink className="w-3 h-3 opacity-75" />
+                </a>
+              </div>
             </div>
           </section>
         </div>

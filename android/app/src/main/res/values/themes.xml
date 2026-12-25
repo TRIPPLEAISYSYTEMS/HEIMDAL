@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Heimdal" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/heimdal_primary</item>
+        <item name="colorPrimaryVariant">@color/heimdal_primary_dark</item>
+        <item name="colorSecondary">@color/heimdal_emerald</item>
+        <item name="android:colorBackground">@color/heimdal_bg</item>
+        <item name="android:windowBackground">@color/heimdal_bg</item>
+        <item name="android:statusBarColor">@color/heimdal_bg</item>
+        <item name="android:navigationBarColor">@color/heimdal_bg</item>
+    </style>
+
+    <style name="Theme.Heimdal.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/heimdal_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Heimdal</item>
+    </style>
+</resources>

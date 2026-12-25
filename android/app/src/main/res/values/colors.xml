@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="heimdal_bg">#050914</color>
+    <color name="heimdal_surface">#0B1426</color>
+    <color name="heimdal_surface_elevated">#121F38</color>
+    <color name="heimdal_border">#23385B</color>
+    <color name="heimdal_primary">#38BDF8</color>
+    <color name="heimdal_primary_dark">#0284C7</color>
+    <color name="heimdal_emerald">#34D399</color>
+    <color name="heimdal_amber">#FBBF24</color>
+    <color name="heimdal_text">#F1F5F9</color>
+    <color name="heimdal_text_muted">#94A3B8</color>
+    <color name="ic_launcher_background">#050914</color>
+</resources>

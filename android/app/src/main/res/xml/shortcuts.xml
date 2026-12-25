@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_capture"
+        android:shortcutId="quick_capture"
+        android:shortcutLongLabel="@string/shortcut_capture_long"
+        android:shortcutShortLabel="@string/shortcut_capture_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="heimdal://capture"
+            android:targetClass="com.trippleaisystems.heimdal.MainActivity"
+            android:targetPackage="com.trippleaisystems.heimdal" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ai"
+        android:shortcutId="ai_intelligence"
+        android:shortcutLongLabel="@string/shortcut_ai_long"
+        android:shortcutShortLabel="@string/shortcut_ai_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="heimdal://intelligence"
+            android:targetClass="com.trippleaisystems.heimdal.MainActivity"
+            android:targetPackage="com.trippleaisystems.heimdal" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_focus"
+        android:shortcutId="toggle_focus"
+        android:shortcutLongLabel="@string/shortcut_focus_long"
+        android:shortcutShortLabel="@string/shortcut_focus_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="heimdal://focus"
+            android:targetClass="com.trippleaisystems.heimdal.MainActivity"
+            android:targetPackage="com.trippleaisystems.heimdal" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_tasks"
+        android:shortcutId="priority_tasks"
+        android:shortcutLongLabel="@string/shortcut_tasks_long"
+        android:shortcutShortLabel="@string/shortcut_tasks_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="heimdal://tasks"
+            android:targetClass="com.trippleaisystems.heimdal.MainActivity"
+            android:targetPackage="com.trippleaisystems.heimdal" />
+    </shortcut>
+</shortcuts>

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlarmClock } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
-import { HeimdalV2Provider } from './context/HeimdalV2Context';
+import { HeimdalV2Provider, useHeimdalV2 } from './context/HeimdalV2Context';
 import { GoogleWorkspaceProvider, useGoogleWorkspace } from './context/GoogleWorkspaceContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConstellationBackground } from './components/ConstellationBackground';
@@ -39,9 +39,16 @@ import { WaitlistIncubatorView } from './views/WaitlistIncubatorView';
 import { HistoryAchievementsView } from './views/HistoryAchievementsView';
 import { DomainRoute, V2ModuleRoute } from './types/neuralTrack';
 import { normalizeV2Route } from './lib/heimdalV2Helpers';
+import {
+  subscribeAndroidDeepLinks,
+  syncWidgetSnapshotToAndroid,
+  triggerNativeHaptic,
+} from './lib/androidBridge';
 
 const WorkspaceShell: React.FC = () => {
-  const { state, setActiveRoute, toasts, pushToast } = useWorkspace();
+  const { state, setActiveRoute, toggleFocusLock, togglePriorityTask, toasts, pushToast } =
+    useWorkspace();
+  const { data: v2Data, setQuickCaptureOpen } = useHeimdalV2();
   const { ringingAlarms, snoozeAlarm, dismissAlarm } = useGoogleWorkspace();
   const {
     user,
@@ -86,6 +93,51 @@ const WorkspaceShell: React.FC = () => {
     };
     document.title = titles[state.activeRoute] ?? 'Heimdal — Personal Intelligence OS';
   }, [state.activeRoute]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      syncWidgetSnapshotToAndroid(state, v2Data.achievementPointsLog);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [
+    state,
+    v2Data.achievementPointsLog,
+  ]);
+
+  useEffect(() => {
+    return subscribeAndroidDeepLinks((evt) => {
+      if (evt.type === 'navigate' && evt.route) {
+        setActiveRoute(evt.route);
+        triggerNativeHaptic('light');
+        return;
+      }
+      if (evt.type === 'toggle-focus') {
+        toggleFocusLock();
+        triggerNativeHaptic('medium');
+        return;
+      }
+      if (evt.type === 'toggle-task' && evt.taskId) {
+        togglePriorityTask(evt.taskId);
+        triggerNativeHaptic('success');
+        return;
+      }
+      if (evt.type === 'capture' || evt.type === 'shared-text') {
+        setQuickCaptureOpen(true);
+        if (evt.sharedTitle || evt.sharedText || evt.sharedUrl) {
+          window.dispatchEvent(
+            new CustomEvent('heimdal:prefill-capture', {
+              detail: {
+                title: evt.sharedTitle ?? '',
+                text: evt.sharedText ?? '',
+                url: evt.sharedUrl ?? '',
+              },
+            })
+          );
+        }
+        triggerNativeHaptic('light');
+      }
+    });
+  }, [setActiveRoute, setQuickCaptureOpen, toggleFocusLock, togglePriorityTask]);
 
   const showAuthGate = !authReady || (!user && !guestMode);
 

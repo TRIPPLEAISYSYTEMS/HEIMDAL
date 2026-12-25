@@ -76,6 +76,21 @@ export const QuickCaptureModal: React.FC = () => {
     }
   }, [quickCaptureOpen]);
 
+  useEffect(() => {
+    const onPrefill = (e: Event) => {
+      const detail = (e as CustomEvent<{ title?: string; text?: string; url?: string }>).detail;
+      if (!detail) return;
+      if (detail.title) setTitle(detail.title.slice(0, 160));
+      if (detail.text) setRawContent(detail.text);
+      if (detail.url) {
+        setSourceUrl(detail.url);
+        setInputType('link');
+      }
+    };
+    window.addEventListener('heimdal:prefill-capture', onPrefill);
+    return () => window.removeEventListener('heimdal:prefill-capture', onPrefill);
+  }, []);
+
   const previewClassification = useMemo(() => {
     const text = `${title} ${rawContent} ${sourceUrl} ${extractedText ?? ''}`.trim();
     if (!text) return null;
