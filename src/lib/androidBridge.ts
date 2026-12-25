@@ -62,7 +62,6 @@ declare global {
 const VALID_ROUTES = new Set<DomainRoute>([
   'command-center',
   'intelligence',
-  'agent-studio',
   'productivity',
   'ventures',
   'clients',
@@ -207,7 +206,7 @@ export function parseDeepLinkUrl(rawUrl: string): HeimdalDeepLinkEvent | null {
       if (action === 'tasks') {
         return { type: 'navigate', route: 'productivity' };
       }
-      if (action === 'ai' || action === 'voice') {
+      if (action === 'ai' || action === 'voice' || action === 'agent-studio') {
         return { type: 'navigate', route: 'intelligence' };
       }
       if (VALID_ROUTES.has(action as DomainRoute)) {
