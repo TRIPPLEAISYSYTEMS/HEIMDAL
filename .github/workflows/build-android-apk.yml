@@ -5,15 +5,15 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'android/**'
-      - 'public/.well-known/assetlinks.json'
-      - '.github/workflows/build-android-apk.yml'
     tags:
       - 'v*'
 
 permissions:
   contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-apk:
