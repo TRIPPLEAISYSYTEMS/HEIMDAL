@@ -8,4 +8,5 @@
 -keep public class com.trippleaisystems.heimdal.FocusWidgetProvider { *; }
 -keep public class com.trippleaisystems.heimdal.QuickActionsWidgetProvider { *; }
 -keep public class com.trippleaisystems.heimdal.TasksWidgetProvider { *; }
+-keep public class com.trippleaisystems.heimdal.HeimdalAiWidgetProvider { *; }
 -keep public class com.trippleaisystems.heimdal.HeimdalAlarmReceiver { *; }

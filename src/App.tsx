@@ -57,7 +57,7 @@ const WorkspaceShell: React.FC = () => {
     useWorkspace();
   const { data: v2Data, setQuickCaptureOpen } = useHeimdalV2();
   const { ringingAlarms, snoozeAlarm, dismissAlarm } = useGoogleWorkspace();
-  const { startPairingFlow, devices, dispatchAction, orbOpen } = usePilot();
+  const { startPairingFlow, devices, dispatchAction, orbOpen, setOrbOpen, setOrbState } = usePilot();
   const {
     user,
     emailVerified,
@@ -168,6 +168,12 @@ const WorkspaceShell: React.FC = () => {
         triggerNativeHaptic('medium');
         return;
       }
+      if (evt.type === 'orb' || evt.type === 'orb-listen') {
+        setOrbOpen(true);
+        setOrbState(evt.type === 'orb-listen' ? 'listening' : 'idle');
+        triggerNativeHaptic('medium');
+        return;
+      }
       if (evt.type === 'capture' || evt.type === 'shared-text') {
         setQuickCaptureOpen(true);
         if (evt.sharedTitle || evt.sharedText || evt.sharedUrl) {
@@ -188,6 +194,8 @@ const WorkspaceShell: React.FC = () => {
     devices,
     dispatchAction,
     setActiveRoute,
+    setOrbOpen,
+    setOrbState,
     setQuickCaptureOpen,
     startPairingFlow,
     toggleFocusLock,

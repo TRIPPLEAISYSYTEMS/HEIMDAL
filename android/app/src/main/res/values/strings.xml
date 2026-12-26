@@ -17,4 +17,6 @@
     <string name="shortcut_tasks_long">Priority Tasks</string>
     <string name="shortcut_pc_remote_short">PC Remote</string>
     <string name="shortcut_pc_remote_long">Control Windows PC</string>
+    <string name="widget_ai_label">Heimdal AI Assistant</string>
+    <string name="widget_ai_desc">One-tap voice commands, PC &amp; workspace instructions, quick logging, and Orb Mode.</string>
 </resources>

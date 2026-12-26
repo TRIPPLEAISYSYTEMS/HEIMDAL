@@ -100,7 +100,8 @@ object WidgetDataStore {
         val providers = listOf(
             FocusWidgetProvider::class.java,
             QuickActionsWidgetProvider::class.java,
-            TasksWidgetProvider::class.java
+            TasksWidgetProvider::class.java,
+            HeimdalAiWidgetProvider::class.java
         )
         for (provider in providers) {
             val component = ComponentName(context, provider)

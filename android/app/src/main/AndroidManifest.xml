@@ -111,6 +111,20 @@
                 android:resource="@xml/tasks_widget_info" />
         </receiver>
 
+        <!-- Widget 4: Heimdal AI Voice, Instructions & Quick Log (4x2) -->
+        <receiver
+            android:name=".HeimdalAiWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ai_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.trippleaisystems.heimdal.ACTION_WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/heimdal_ai_widget_info" />
+        </receiver>
+
         <!-- Native Alarm Notification Receiver -->
         <receiver
             android:name=".HeimdalAlarmReceiver"

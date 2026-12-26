@@ -380,6 +380,12 @@ class MainActivity : AppCompatActivity() {
                     obj.put("toolName", it.take(80))
                 }
             }
+            "orb-listen", "listen" -> {
+                obj.put("type", "orb-listen")
+            }
+            "orb" -> {
+                obj.put("type", "orb")
+            }
             "ai", "voice" -> {
                 obj.put("type", "navigate")
                 obj.put("route", "intelligence")

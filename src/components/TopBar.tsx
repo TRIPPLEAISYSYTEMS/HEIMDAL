@@ -26,6 +26,7 @@ import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { safeHttpsUrl } from '../lib/workspaceSync';
 import { normalizeV2Route } from '../lib/heimdalV2Helpers';
+import { isHeimdalAndroidApp } from '../lib/androidBridge';
 import { V2ModuleRoute } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
 import { openReleaseNotesModal, useHasUnseenRelease } from './ReleaseNotesModal';
@@ -72,6 +73,7 @@ export const TopBar: React.FC = () => {
   const { user, signOutUser, exitGuestMode, authLoading } = useAuth();
   const { alarms, ringingAlarms } = useGoogleWorkspace();
   const isOnline = useOnlineStatus();
+  const isAndroidApk = isHeimdalAndroidApp();
   const hasUnseenRelease = useHasUnseenRelease();
 
   const safeAvatarUrl = safeHttpsUrl(user?.photoURL);
@@ -173,46 +175,39 @@ export const TopBar: React.FC = () => {
         )}
       </div>
 
-      {/* Center Zone: Global Search & Quick Capture */}
-      <div className="hidden md:flex items-center gap-2 flex-1 max-w-md mx-2">
-        <button
-          type="button"
-          data-tour="topbar-search"
-          onClick={() => setCommandPaletteOpen(true)}
-          className="flex-1 min-h-[36px] glass-input rounded-lg px-3 flex items-center justify-between gap-2 text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-2 truncate">
-            <Search className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Search across all modules or ask command...</span>
-          </span>
-          <kbd className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant">
-            Ctrl+K
-          </kbd>
-        </button>
+      {/* Center Zone: Global Search & Quick Capture (hidden on phone/APK for clean UI) */}
+      {!isAndroidApk && (
+        <div className="hidden md:flex items-center gap-2 flex-1 max-w-md mx-2">
+          <button
+            type="button"
+            data-tour="topbar-search"
+            onClick={() => setCommandPaletteOpen(true)}
+            className="flex-1 min-h-[36px] glass-input rounded-lg px-3 flex items-center justify-between gap-2 text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Search across all modules or ask command...</span>
+            </span>
+            <kbd className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant">
+              Ctrl+K
+            </kbd>
+          </button>
 
-        <button
-          type="button"
-          data-tour="topbar-capture"
-          onClick={() => setQuickCaptureOpen(true)}
-          title="Universal Quick Capture (Ctrl+Shift+C)"
-          className="min-h-[36px] px-3 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Capture</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            data-tour="topbar-capture"
+            onClick={() => setQuickCaptureOpen(true)}
+            title="Universal Quick Capture (Ctrl+Shift+C)"
+            className="min-h-[36px] px-3 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Capture</span>
+          </button>
+        </div>
+      )}
 
       {/* Right Zone: Theme Toggle, Alerts, AI, Weekly Review, Settings, Account */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {/* Mobile search & capture icons */}
-        <button
-          type="button"
-          onClick={() => setCommandPaletteOpen(true)}
-          aria-label="Global Search"
-          className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg glass-btn text-on-surface-variant cursor-pointer"
-        >
-          <Search className="w-4 h-4" />
-        </button>
 
         {alarms.some((a) => a.status !== 'dismissed') && (
           <button

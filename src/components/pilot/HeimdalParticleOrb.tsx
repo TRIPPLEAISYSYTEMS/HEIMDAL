@@ -15,92 +15,184 @@ interface SphereNode {
   phase: number;
   speed: number;
   weight: number;
-  layer: number; // 0 = inner core, 1 = shell lattice, 2 = outer halo
+  layer: number; // 0 = dense inner core, 1 = full shell, 2 = outer corona, 3 = equatorial ribbon
+  colorSlot: number; // 0..4 multi-spectral palette slot
 }
 
+type RGB = [number, number, number];
+
 interface OrbPalette {
-  core: [number, number, number];
-  primary: [number, number, number];
-  secondary: [number, number, number];
-  ring: [number, number, number];
+  colors: [RGB, RGB, RGB, RGB, RGB]; // core highlight + 4 vivid spectrum stops
+  ringA: RGB;
+  ringB: RGB;
   speedMult: number;
   pulseAmp: number;
 }
 
 const STATE_PALETTES: Record<OrbVoiceState, OrbPalette> = {
   idle: {
-    core: [165, 243, 252],
-    primary: [34, 211, 238],
-    secondary: [59, 130, 246],
-    ring: [96, 165, 250],
-    speedMult: 1.0,
-    pulseAmp: 0.04,
+    colors: [
+      [224, 250, 255], // ice cyan highlight
+      [0, 229, 255],   // electric cyan
+      [59, 130, 246],  // cobalt sapphire
+      [168, 85, 247],  // cosmic violet
+      [253, 224, 71],  // warm gold spark
+    ],
+    ringA: [34, 211, 238],
+    ringB: [168, 85, 247],
+    speedMult: 1.05,
+    pulseAmp: 0.05,
   },
   listening: {
-    core: [224, 255, 250],
-    primary: [0, 229, 255],
-    secondary: [52, 211, 153],
-    ring: [34, 211, 238],
-    speedMult: 1.65,
-    pulseAmp: 0.09,
+    colors: [
+      [236, 255, 250],
+      [0, 245, 255],   // neon aqua
+      [16, 185, 129],  // vivid emerald
+      [56, 189, 248],  // sky electric
+      [192, 132, 252], // soft lilac spark
+    ],
+    ringA: [0, 245, 255],
+    ringB: [52, 211, 153],
+    speedMult: 1.75,
+    pulseAmp: 0.1,
   },
   thinking: {
-    core: [224, 231, 255],
-    primary: [129, 140, 248],
-    secondary: [34, 211, 238],
-    ring: [165, 180, 252],
+    colors: [
+      [238, 242, 255],
+      [129, 140, 248], // indigo
+      [192, 132, 252], // violet
+      [236, 72, 153],  // magenta-rose flare
+      [34, 211, 238],  // cyan spark
+    ],
+    ringA: [168, 85, 247],
+    ringB: [34, 211, 238],
     speedMult: 2.35,
-    pulseAmp: 0.07,
-  },
-  speaking: {
-    core: [209, 250, 229],
-    primary: [52, 211, 153],
-    secondary: [34, 211, 238],
-    ring: [110, 231, 183],
-    speedMult: 1.85,
-    pulseAmp: 0.13,
-  },
-  pilot_active: {
-    core: [254, 249, 195],
-    primary: [56, 189, 248],
-    secondary: [251, 191, 36],
-    ring: [125, 211, 252],
-    speedMult: 2.1,
     pulseAmp: 0.08,
   },
+  speaking: {
+    colors: [
+      [220, 252, 231],
+      [52, 211, 153],  // emerald
+      [0, 229, 255],   // cyan
+      [250, 204, 21],  // golden harmonic
+      [96, 165, 250],  // sapphire
+    ],
+    ringA: [52, 211, 153],
+    ringB: [250, 204, 21],
+    speedMult: 1.9,
+    pulseAmp: 0.14,
+  },
+  pilot_active: {
+    colors: [
+      [254, 249, 195],
+      [56, 189, 248],  // bright cyan
+      [251, 191, 36],  // amber gold
+      [139, 92, 246],  // royal violet
+      [52, 211, 153],  // emerald spark
+    ],
+    ringA: [251, 191, 36],
+    ringB: [56, 189, 248],
+    speedMult: 2.15,
+    pulseAmp: 0.09,
+  },
   awaiting_approval: {
-    core: [254, 243, 199],
-    primary: [251, 191, 36],
-    secondary: [249, 115, 22],
-    ring: [252, 211, 77],
-    speedMult: 1.4,
+    colors: [
+      [254, 243, 199],
+      [251, 191, 36],  // amber
+      [249, 115, 22],  // warm orange
+      [244, 63, 94],   // rose alert
+      [253, 224, 71],  // bright gold
+    ],
+    ringA: [251, 191, 36],
+    ringB: [244, 63, 94],
+    speedMult: 1.45,
     pulseAmp: 0.11,
   },
 };
 
-function createFibonacciSphereNodes(count: number, variant: 'button' | 'stage'): SphereNode[] {
+function createLayeredSphereNodes(variant: 'button' | 'stage'): SphereNode[] {
   const nodes: SphereNode[] = [];
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
-  for (let i = 0; i < count; i++) {
-    const t = i / Math.max(1, count - 1);
+  const shellCount = variant === 'stage' ? 320 : 64;
+  const coreCount = variant === 'stage' ? 110 : 20;
+  const coronaCount = variant === 'stage' ? 90 : 12;
+  const ribbonCount = variant === 'stage' ? 60 : 0;
+
+  // 1. Main lush Fibonacci shell
+  for (let i = 0; i < shellCount; i++) {
+    const t = i / Math.max(1, shellCount - 1);
     const y = 1 - t * 2;
     const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
     const theta = goldenAngle * i;
+    const jitter = 0.93 + ((i * 37) % 100) / 700;
 
-    const isInner = i % 5 === 0;
-    const isOuter = variant === 'stage' && i % 7 === 0;
-    const layer = isOuter ? 2 : isInner ? 0 : 1;
-    const rScale = layer === 0 ? 0.42 + (i % 3) * 0.08 : layer === 2 ? 1.18 + (i % 4) * 0.07 : 1.0;
+    nodes.push({
+      bx: Math.cos(theta) * radiusAtY * jitter,
+      by: y * jitter,
+      bz: Math.sin(theta) * radiusAtY * jitter,
+      phase: (i * 0.67) % (Math.PI * 2),
+      speed: 0.85 + ((i * 23) % 100) / 65,
+      weight: 0.95 + ((i * 11) % 10) * 0.04,
+      layer: 1,
+      colorSlot: (i % 4) + 1,
+    });
+  }
+
+  // 2. Dense glowing inner core
+  for (let i = 0; i < coreCount; i++) {
+    const t = i / Math.max(1, coreCount - 1);
+    const y = 1 - t * 2;
+    const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = goldenAngle * (i + 17) * 1.13;
+    const rScale = 0.28 + ((i * 29) % 100) / 210;
 
     nodes.push({
       bx: Math.cos(theta) * radiusAtY * rScale,
       by: y * rScale,
       bz: Math.sin(theta) * radiusAtY * rScale,
-      phase: (i * 0.73) % (Math.PI * 2),
-      speed: 0.8 + ((i * 19) % 100) / 70,
-      weight: layer === 2 ? 0.65 : layer === 0 ? 1.25 : 0.95,
-      layer,
+      phase: (i * 1.11) % (Math.PI * 2),
+      speed: 1.1 + ((i * 13) % 100) / 60,
+      weight: 1.25,
+      layer: 0,
+      colorSlot: i % 3 === 0 ? 0 : (i % 4) + 1,
+    });
+  }
+
+  // 3. Drifting outer corona halo particles
+  for (let i = 0; i < coronaCount; i++) {
+    const t = i / Math.max(1, coronaCount - 1);
+    const y = 1 - t * 2;
+    const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = goldenAngle * (i + 53) * 0.97;
+    const rScale = 1.14 + ((i * 41) % 100) / 380;
+
+    nodes.push({
+      bx: Math.cos(theta) * radiusAtY * rScale,
+      by: y * rScale,
+      bz: Math.sin(theta) * radiusAtY * rScale,
+      phase: (i * 0.91) % (Math.PI * 2),
+      speed: 0.65 + ((i * 17) % 100) / 80,
+      weight: 0.72,
+      layer: 2,
+      colorSlot: (i % 4) + 1,
+    });
+  }
+
+  // 4. Equatorial swirling energy ribbon (stage only)
+  for (let i = 0; i < ribbonCount; i++) {
+    const angle = (i / ribbonCount) * Math.PI * 2;
+    const bandY = Math.sin(angle * 3) * 0.14;
+    const bandR = 1.24 + Math.cos(angle * 4) * 0.08;
+    nodes.push({
+      bx: Math.cos(angle) * bandR,
+      by: bandY,
+      bz: Math.sin(angle) * bandR,
+      phase: angle,
+      speed: 1.35 + (i % 5) * 0.1,
+      weight: 0.9,
+      layer: 3,
+      colorSlot: (i % 4) + 1,
     });
   }
 
@@ -111,18 +203,20 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function lerpColor(
-  a: [number, number, number],
-  b: [number, number, number],
-  t: number
-): [number, number, number] {
+function lerpColor(a: RGB, b: RGB, t: number): RGB {
   return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 }
 
+function rgba(c: RGB, a: number): string {
+  return `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${Math.max(
+    0,
+    Math.min(1, a)
+  ).toFixed(3)})`;
+}
+
 /**
- * High-DPI 3D-projected Neural Particle Orb (canvas 2D, zero extra WebGL context).
- * Inspired by floating neural orb HUDs: layered Fibonacci sphere particles,
- * dynamic orbital rings, harmonic audio-style pulse, and filament links.
+ * Full, multi-spectral 3D-projected Neural Particle Orb (high-DPI Canvas 2D).
+ * Zero extra WebGL context so it runs at 60 FPS alongside ConstellationBackground.
  */
 export const HeimdalParticleOrb: React.FC<HeimdalParticleOrbProps> = ({
   state,
@@ -158,17 +252,30 @@ export const HeimdalParticleOrb: React.FC<HeimdalParticleOrbProps> = ({
       !document.documentElement.classList.contains('dark') &&
       !document.documentElement.classList.contains('god-mode');
 
-    const nodeCount = variant === 'stage' ? 260 : 58;
-    const nodes = createFibonacciSphereNodes(nodeCount, variant);
-    const projected: { x: number; y: number; z: number; alpha: number; r: number; layer: number }[] =
-      new Array(nodeCount);
+    const nodes = createLayeredSphereNodes(variant);
+    const nodeCount = nodes.length;
+    const projected: {
+      x: number;
+      y: number;
+      z: number;
+      alpha: number;
+      r: number;
+      layer: number;
+      colorSlot: number;
+    }[] = new Array(nodeCount);
 
-    let currentCore = [...STATE_PALETTES[stateRef.current].core] as [number, number, number];
-    let currentPrimary = [...STATE_PALETTES[stateRef.current].primary] as [number, number, number];
-    let currentSecondary = [...STATE_PALETTES[stateRef.current].secondary] as [number, number, number];
-    let currentRing = [...STATE_PALETTES[stateRef.current].ring] as [number, number, number];
-    let currentSpeed = STATE_PALETTES[stateRef.current].speedMult;
-    let currentPulseAmp = STATE_PALETTES[stateRef.current].pulseAmp;
+    const init = STATE_PALETTES[stateRef.current];
+    let currentColors: [RGB, RGB, RGB, RGB, RGB] = init.colors.map((c) => [...c] as RGB) as [
+      RGB,
+      RGB,
+      RGB,
+      RGB,
+      RGB
+    ];
+    let currentRingA: RGB = [...init.ringA] as RGB;
+    let currentRingB: RGB = [...init.ringB] as RGB;
+    let currentSpeed = init.speedMult;
+    let currentPulseAmp = init.pulseAmp;
 
     let simTime = 0;
     let lastTs = performance.now();
@@ -184,9 +291,7 @@ export const HeimdalParticleOrb: React.FC<HeimdalParticleOrbProps> = ({
     };
 
     const onPointerDown = () => {
-      if (variant === 'stage') {
-        pointerRef.current.pulse = 1;
-      }
+      if (variant === 'stage') pointerRef.current.pulse = 1;
     };
 
     if (variant === 'stage') {
@@ -201,130 +306,153 @@ export const HeimdalParticleOrb: React.FC<HeimdalParticleOrbProps> = ({
       ry: number,
       tilt: number,
       angleOffset: number,
-      color: [number, number, number],
+      color: RGB,
+      coreColor: RGB,
       alpha: number,
       lineWidth: number
     ) => {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(tilt);
+
       ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, angleOffset, angleOffset + Math.PI * 1.48);
-      ctx.strokeStyle = `rgba(${Math.round(color[0])}, ${Math.round(color[1])}, ${Math.round(
-        color[2]
-      )}, ${alpha.toFixed(3)})`;
+      ctx.ellipse(0, 0, rx, ry, 0, angleOffset, angleOffset + Math.PI * 1.5);
+      ctx.strokeStyle = rgba(color, alpha);
       ctx.lineWidth = lineWidth;
       ctx.lineCap = 'round';
       ctx.stroke();
 
-      // Secondary ghost arc for orbital balance
       ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, angleOffset + Math.PI * 1.62, angleOffset + Math.PI * 1.9);
-      ctx.strokeStyle = `rgba(${Math.round(color[0])}, ${Math.round(color[1])}, ${Math.round(
-        color[2]
-      )}, ${(alpha * 0.45).toFixed(3)})`;
-      ctx.lineWidth = lineWidth * 0.7;
+      ctx.ellipse(0, 0, rx, ry, 0, angleOffset + Math.PI * 1.62, angleOffset + Math.PI * 1.92);
+      ctx.strokeStyle = rgba(color, alpha * 0.5);
+      ctx.lineWidth = lineWidth * 0.75;
       ctx.stroke();
+
+      // Orbiting bright energy bead along ring
+      const bx = Math.cos(angleOffset) * rx;
+      const by = Math.sin(angleOffset) * ry;
+      const beadSize = variant === 'stage' ? 3.8 : 2.1;
+      const beadGrad = ctx.createRadialGradient(bx, by, 0, bx, by, beadSize * 3.2);
+      beadGrad.addColorStop(0, rgba(coreColor, 0.95));
+      beadGrad.addColorStop(0.4, rgba(color, 0.65));
+      beadGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.beginPath();
+      ctx.arc(bx, by, beadSize * 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = beadGrad;
+      ctx.fill();
+
       ctx.restore();
     };
 
     const renderFrame = (dt: number) => {
       const target = STATE_PALETTES[stateRef.current];
       const blend = Math.min(1, dt * 4.5);
-      currentCore = lerpColor(currentCore, target.core, blend);
-      currentPrimary = lerpColor(currentPrimary, target.primary, blend);
-      currentSecondary = lerpColor(currentSecondary, target.secondary, blend);
-      currentRing = lerpColor(currentRing, target.ring, blend);
+      currentColors = currentColors.map((c, idx) =>
+        lerpColor(c, target.colors[idx], blend)
+      ) as [RGB, RGB, RGB, RGB, RGB];
+      currentRingA = lerpColor(currentRingA, target.ringA, blend);
+      currentRingB = lerpColor(currentRingB, target.ringB, blend);
       currentSpeed = lerp(currentSpeed, target.speedMult, blend);
       currentPulseAmp = lerp(currentPulseAmp, target.pulseAmp, blend);
 
       simTime += dt * currentSpeed;
-      pointerRef.current.pulse = Math.max(0, pointerRef.current.pulse - dt * 1.8);
+      pointerRef.current.pulse = Math.max(0, pointerRef.current.pulse - dt * 1.7);
 
       const cx = size / 2;
       const cy = size / 2;
-      const baseRadius = variant === 'stage' ? size * 0.30 : size * 0.34;
+      const baseRadius = variant === 'stage' ? size * 0.31 : size * 0.35;
       const light = isLightTheme();
 
       ctx.clearRect(0, 0, size, size);
       ctx.globalCompositeOperation = light ? 'source-over' : 'lighter';
 
-      // Soft inner core bloom
-      const breathe = 1 + Math.sin(simTime * 1.6) * currentPulseAmp + pointerRef.current.pulse * 0.08;
-      const coreGrad = ctx.createRadialGradient(
-        cx,
-        cy,
-        0,
-        cx,
-        cy,
-        baseRadius * (variant === 'stage' ? 1.58 : 1.45) * breathe
-      );
-      coreGrad.addColorStop(
-        0,
-        `rgba(${Math.round(currentCore[0])}, ${Math.round(currentCore[1])}, ${Math.round(
-          currentCore[2]
-        )}, ${light ? 0.34 : 0.44})`
-      );
-      coreGrad.addColorStop(
-        0.32,
-        `rgba(${Math.round(currentPrimary[0])}, ${Math.round(currentPrimary[1])}, ${Math.round(
-          currentPrimary[2]
-        )}, ${light ? 0.16 : 0.22})`
-      );
-      coreGrad.addColorStop(
-        0.65,
-        `rgba(${Math.round(currentSecondary[0])}, ${Math.round(currentSecondary[1])}, ${Math.round(
-          currentSecondary[2]
-        )}, ${light ? 0.05 : 0.07})`
-      );
-      coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      const breathe =
+        1 + Math.sin(simTime * 1.55) * currentPulseAmp + pointerRef.current.pulse * 0.08;
 
+      // Multi-layered colorful nebula aura behind sphere
+      const outerBloom = ctx.createRadialGradient(
+        cx,
+        cy,
+        baseRadius * 0.1,
+        cx,
+        cy,
+        baseRadius * 1.75 * breathe
+      );
+      outerBloom.addColorStop(0, rgba(currentColors[0], light ? 0.38 : 0.56));
+      outerBloom.addColorStop(0.24, rgba(currentColors[1], light ? 0.24 : 0.36));
+      outerBloom.addColorStop(0.48, rgba(currentColors[3], light ? 0.14 : 0.22));
+      outerBloom.addColorStop(0.74, rgba(currentColors[2], light ? 0.06 : 0.1));
+      outerBloom.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.beginPath();
-      ctx.arc(cx, cy, baseRadius * 1.65 * breathe, 0, Math.PI * 2);
-      ctx.fillStyle = coreGrad;
+      ctx.arc(cx, cy, baseRadius * 1.75 * breathe, 0, Math.PI * 2);
+      ctx.fillStyle = outerBloom;
       ctx.fill();
 
-      // Orbital gyroscope rings
-      const ringAlphaBase = light ? 0.45 : 0.52;
+      // Secondary offset chromatic bloom for rich depth
+      if (variant === 'stage') {
+        const shiftX = Math.cos(simTime * 0.5) * baseRadius * 0.22;
+        const shiftY = Math.sin(simTime * 0.42) * baseRadius * 0.18;
+        const accentBloom = ctx.createRadialGradient(
+          cx + shiftX,
+          cy + shiftY,
+          0,
+          cx + shiftX,
+          cy + shiftY,
+          baseRadius * 0.95
+        );
+        accentBloom.addColorStop(0, rgba(currentColors[4], light ? 0.12 : 0.2));
+        accentBloom.addColorStop(0.5, rgba(currentColors[3], light ? 0.06 : 0.11));
+        accentBloom.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.beginPath();
+        ctx.arc(cx + shiftX, cy + shiftY, baseRadius * 0.95, 0, Math.PI * 2);
+        ctx.fillStyle = accentBloom;
+        ctx.fill();
+      }
+
+      // Luminous gyroscope orbital rings
+      const ringAlpha = light ? 0.52 : 0.68;
       drawRing(
         cx,
         cy,
-        baseRadius * 1.18 * breathe,
-        baseRadius * 0.38 * breathe,
-        simTime * 0.18 + pointerRef.current.x * 0.25,
-        simTime * 0.55,
-        currentRing,
-        ringAlphaBase * (variant === 'stage' ? 0.85 : 0.9),
-        variant === 'stage' ? 1.5 : 1.1
+        baseRadius * 1.24 * breathe,
+        baseRadius * 0.39 * breathe,
+        simTime * 0.16 + pointerRef.current.x * 0.24,
+        simTime * 0.58,
+        currentRingA,
+        currentColors[0],
+        ringAlpha * 0.92,
+        variant === 'stage' ? 1.85 : 1.25
       );
       drawRing(
         cx,
         cy,
-        baseRadius * 1.06 * breathe,
-        baseRadius * 0.32 * breathe,
-        -0.75 + Math.sin(simTime * 0.22) * 0.35 + pointerRef.current.y * 0.2,
-        -simTime * 0.42 + 1.2,
-        currentPrimary,
-        ringAlphaBase * 0.72,
-        variant === 'stage' ? 1.15 : 0.9
+        baseRadius * 1.12 * breathe,
+        baseRadius * 0.34 * breathe,
+        -0.78 + Math.sin(simTime * 0.2) * 0.35 + pointerRef.current.y * 0.2,
+        -simTime * 0.48 + 1.4,
+        currentRingB,
+        currentColors[0],
+        ringAlpha * 0.82,
+        variant === 'stage' ? 1.5 : 1.05
       );
       if (variant === 'stage') {
         drawRing(
           cx,
           cy,
-          baseRadius * 1.32 * breathe,
-          baseRadius * 0.56 * breathe,
-          0.95 - simTime * 0.12,
-          simTime * 0.28 + 2.4,
-          currentSecondary,
-          ringAlphaBase * 0.42,
-          0.95
+          baseRadius * 1.38 * breathe,
+          baseRadius * 0.54 * breathe,
+          0.95 - simTime * 0.11,
+          simTime * 0.32 + 2.6,
+          currentColors[4],
+          currentColors[0],
+          ringAlpha * 0.48,
+          1.15
         );
       }
 
-      // Compute 3D sphere rotation
-      const rotY = simTime * 0.38 + pointerRef.current.x * 0.45;
-      const rotX = 0.28 + Math.sin(simTime * 0.24) * 0.18 + pointerRef.current.y * 0.35;
+      // 3D rotation
+      const rotY = simTime * 0.36 + pointerRef.current.x * 0.48;
+      const rotX = 0.26 + Math.sin(simTime * 0.24) * 0.18 + pointerRef.current.y * 0.36;
       const cosY = Math.cos(rotY);
       const sinY = Math.sin(rotY);
       const cosX = Math.cos(rotX);
@@ -335,45 +463,66 @@ export const HeimdalParticleOrb: React.FC<HeimdalParticleOrbProps> = ({
         const n = nodes[i];
         const wave =
           Math.sin(simTime * n.speed * 1.7 + n.phase + n.by * 3.1) * currentPulseAmp +
-          Math.cos(simTime * 1.2 + n.bx * 2.4) * (currentPulseAmp * 0.5);
-        const radial = baseRadius * (1 + wave + pointerRef.current.pulse * 0.1 * n.weight);
+          Math.cos(simTime * 1.25 + n.bx * 2.5) * (currentPulseAmp * 0.55);
+        const radial = baseRadius * (1 + wave + pointerRef.current.pulse * 0.11 * n.weight);
 
-        const lx = n.bx * radial;
-        const ly = n.by * radial;
-        const lz = n.bz * radial;
+        let lx = n.bx * radial;
+        let ly = n.by * radial;
+        let lz = n.bz * radial;
 
-        // Rotate Y then X
+        // Extra swirl on equatorial ribbon
+        if (n.layer === 3) {
+          const spin = simTime * 0.45;
+          const rx = lx * Math.cos(spin) - lz * Math.sin(spin);
+          const rz = lx * Math.sin(spin) + lz * Math.cos(spin);
+          lx = rx;
+          lz = rz;
+        }
+
         const x1 = lx * cosY - lz * sinY;
         const z1 = lx * sinY + lz * cosY;
         const y2 = ly * cosX - z1 * sinX;
         const z2 = ly * sinX + z1 * cosX;
 
         const normZ = z2 / Math.max(1, baseRadius);
-        const scale = fov / Math.max(1.2, fov - normZ * 0.85);
+        const scale = fov / Math.max(1.15, fov - normZ * 0.85);
 
         const sx = cx + x1 * scale;
         const sy = cy + y2 * scale;
-        const depthAlpha = Math.max(0.14, Math.min(1, (normZ + 1.15) * 0.52));
-        const dotRadius =
-          (variant === 'stage' ? (n.layer === 0 ? 1.85 : 2.25) : 1.55) *
-          scale *
-          (0.75 + 0.25 * depthAlpha);
+        const depthAlpha = Math.max(0.2, Math.min(1, (normZ + 1.2) * 0.56));
+        const dotBase =
+          variant === 'stage'
+            ? n.layer === 0
+              ? 2.4
+              : n.layer === 3
+              ? 3.1
+              : 2.85
+            : 1.95;
+        const dotRadius = dotBase * scale * (0.78 + 0.34 * depthAlpha);
 
-        projected[i] = { x: sx, y: sy, z: normZ, alpha: depthAlpha, r: dotRadius, layer: n.layer };
+        projected[i] = {
+          x: sx,
+          y: sy,
+          z: normZ,
+          alpha: depthAlpha,
+          r: dotRadius,
+          layer: n.layer,
+          colorSlot: n.colorSlot,
+        };
       }
 
-      // Neural filament connections (stage only for crispness & high FPS)
+      // Rich glowing neural filament web (stage mode)
       if (variant === 'stage') {
-        const linkDist = baseRadius * 0.34;
+        const linkDist = baseRadius * 0.3;
         const linkDistSq = linkDist * linkDist;
-        ctx.lineWidth = 0.7;
+        ctx.lineWidth = 0.85;
         for (let i = 0; i < nodeCount; i++) {
           const a = projected[i];
-          if (a.z < -0.25 || a.layer === 2) continue;
+          if (a.z < -0.35 || a.layer === 2) continue;
           let links = 0;
           for (let j = i + 1; j < nodeCount && links < 4; j++) {
             const b = projected[j];
-            if (b.z < -0.25 || b.layer === 2) continue;
+            if (b.z < -0.35 || b.layer === 2) continue;
             const dx = a.x - b.x;
             const dy = a.y - b.y;
             const dSq = dx * dx + dy * dy;
@@ -381,10 +530,9 @@ export const HeimdalParticleOrb: React.FC<HeimdalParticleOrbProps> = ({
               const alpha =
                 (1 - Math.sqrt(dSq) / linkDist) *
                 Math.min(a.alpha, b.alpha) *
-                (light ? 0.3 : 0.34);
-              ctx.strokeStyle = `rgba(${Math.round(currentPrimary[0])}, ${Math.round(
-                currentPrimary[1]
-              )}, ${Math.round(currentPrimary[2])}, ${alpha.toFixed(3)})`;
+                (light ? 0.34 : 0.42);
+              const lineCol = currentColors[a.colorSlot];
+              ctx.strokeStyle = rgba(lineCol, alpha);
               ctx.beginPath();
               ctx.moveTo(a.x, a.y);
               ctx.lineTo(b.x, b.y);
@@ -395,46 +543,42 @@ export const HeimdalParticleOrb: React.FC<HeimdalParticleOrbProps> = ({
         }
       }
 
-      // Draw depth-sorted particles (back to front)
+      // Depth-sorted multi-spectral glowing particles
       const order = Array.from({ length: nodeCount }, (_, idx) => idx).sort(
         (a, b) => projected[a].z - projected[b].z
       );
 
       for (const idx of order) {
         const p = projected[idx];
-        const useSecondary = p.layer === 2 || idx % 3 === 0;
-        const col = p.layer === 0 ? currentCore : useSecondary ? currentSecondary : currentPrimary;
-        const twinkle = 0.78 + 0.22 * Math.sin(simTime * 2.8 + nodes[idx].phase);
-        const alpha = p.alpha * twinkle * (light ? 0.82 : 0.96);
+        const col = currentColors[p.colorSlot];
+        const twinkle = 0.8 + 0.28 * Math.sin(simTime * 3.1 + nodes[idx].phase);
+        const alpha = p.alpha * twinkle * (light ? 0.88 : 1.0);
 
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${Math.round(col[0])}, ${Math.round(col[1])}, ${Math.round(
-          col[2]
-        )}, ${alpha.toFixed(3)})`;
-        ctx.fill();
-
-        // Subtle glowing halo on brightest foreground nodes
-        if (p.z > 0.35 && (variant === 'stage' || idx % 4 === 0)) {
+        // Luminous halo behind every bright particle
+        if (p.z > -0.15 || variant === 'button') {
+          const haloR = p.r * (variant === 'stage' ? 3.0 : 2.3);
+          const haloGrad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, haloR);
+          haloGrad.addColorStop(0, rgba(col, alpha * (light ? 0.32 : 0.48)));
+          haloGrad.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r * 2.4, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${Math.round(currentCore[0])}, ${Math.round(
-            currentCore[1]
-          )}, ${Math.round(currentCore[2])}, ${(alpha * (light ? 0.14 : 0.2)).toFixed(3)})`;
+          ctx.arc(p.x, p.y, haloR, 0, Math.PI * 2);
+          ctx.fillStyle = haloGrad;
           ctx.fill();
         }
+
+        // Crisp glowing dot core
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = rgba(lerpColor(col, currentColors[0], Math.max(0, p.z) * 0.42), alpha);
+        ctx.fill();
       }
 
-      // Inner bright singularity core
-      const nucleusRadius = baseRadius * (variant === 'stage' ? 0.16 : 0.22) * breathe;
+      // Radiant singularity nucleus
+      const nucleusRadius = baseRadius * (variant === 'stage' ? 0.26 : 0.3) * breathe;
       const nucleusGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, nucleusRadius);
-      nucleusGrad.addColorStop(0, `rgba(255, 255, 255, ${light ? 0.7 : 0.92})`);
-      nucleusGrad.addColorStop(
-        0.5,
-        `rgba(${Math.round(currentCore[0])}, ${Math.round(currentCore[1])}, ${Math.round(
-          currentCore[2]
-        )}, ${light ? 0.35 : 0.55})`
-      );
+      nucleusGrad.addColorStop(0, `rgba(255, 255, 255, ${light ? 0.82 : 0.96})`);
+      nucleusGrad.addColorStop(0.38, rgba(currentColors[0], light ? 0.52 : 0.72));
+      nucleusGrad.addColorStop(0.7, rgba(currentColors[1], light ? 0.24 : 0.34));
       nucleusGrad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.beginPath();
       ctx.arc(cx, cy, nucleusRadius, 0, Math.PI * 2);

@@ -52,7 +52,9 @@ export interface HeimdalDeepLinkEvent {
     | 'shared-text'
     | 'pair'
     | 'pilot-approve'
-    | 'pc-command';
+    | 'pc-command'
+    | 'orb'
+    | 'orb-listen';
   route?: DomainRoute;
   taskId?: string;
   pairingCode?: string;
@@ -238,6 +240,12 @@ export function parseDeepLinkUrl(rawUrl: string): HeimdalDeepLinkEvent | null {
           toolName: parsed.searchParams.get('tool')?.trim().slice(0, 80) || undefined,
         };
       }
+      if (action === 'orb-listen' || action === 'listen') {
+        return { type: 'orb-listen' };
+      }
+      if (action === 'orb') {
+        return { type: 'orb' };
+      }
       if (action === 'ai' || action === 'voice' || action === 'agent-studio') {
         return { type: 'navigate', route: 'intelligence' };
       }
@@ -278,6 +286,12 @@ export function parseDeepLinkUrl(rawUrl: string): HeimdalDeepLinkEvent | null {
         commandPrompt: parsed.searchParams.get('prompt')?.trim().slice(0, 320) || undefined,
         toolName: parsed.searchParams.get('tool')?.trim().slice(0, 80) || undefined,
       };
+    }
+    if (actionParam === 'orb-listen') {
+      return { type: 'orb-listen' };
+    }
+    if (actionParam === 'orb') {
+      return { type: 'orb' };
     }
     if (actionParam === 'toggle-task') {
       const taskId = parsed.searchParams.get('taskId')?.trim();

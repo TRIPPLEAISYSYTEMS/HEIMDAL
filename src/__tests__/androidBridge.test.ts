@@ -110,5 +110,11 @@ describe('androidBridge', () => {
       commandPrompt: 'Lock PC',
       toolName: undefined,
     });
+    expect(parseDeepLinkUrl('heimdal://orb')).toEqual({ type: 'orb' });
+    expect(parseDeepLinkUrl('heimdal://orb-listen')).toEqual({ type: 'orb-listen' });
+    expect(parseDeepLinkUrl('heimdal://listen')).toEqual({ type: 'orb-listen' });
+    expect(
+      parseDeepLinkUrl('https://trippleaisysytems.github.io/HEIMDAL/?action=orb-listen')
+    ).toEqual({ type: 'orb-listen' });
   });
 });

@@ -15,13 +15,13 @@ const STATE_LABELS = {
 } as const;
 
 function useOrbStageSize(): number {
-  const [size, setSize] = useState(340);
+  const [size, setSize] = useState(460);
 
   useEffect(() => {
     const compute = () => {
       if (typeof window === 'undefined') return;
-      const shortest = Math.min(window.innerWidth * 0.84, window.innerHeight * 0.54);
-      setSize(Math.round(Math.max(220, Math.min(430, shortest))));
+      const shortest = Math.min(window.innerWidth * 0.92, window.innerHeight * 0.68);
+      setSize(Math.round(Math.max(260, Math.min(600, shortest))));
     };
     compute();
     window.addEventListener('resize', compute);
@@ -139,7 +139,7 @@ export const PilotOrbHud: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label="Heimdal Orb Mode"
-      className="fixed inset-0 z-40 flex flex-col items-center justify-between px-4 sm:px-6 pt-6 pb-8 pointer-events-auto"
+      className="fixed inset-0 z-40 flex flex-col items-center justify-between px-4 sm:px-6 pt-6 pb-8 pointer-events-auto backdrop-blur-[6px] bg-[#030716]/25 transition-all duration-500"
     >
       {/* Minimal top edge exit control */}
       <div className="w-full max-w-5xl flex items-center justify-between gap-4">
