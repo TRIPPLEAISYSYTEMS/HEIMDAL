@@ -801,7 +801,7 @@ export const RemoteDesktopView: React.FC = () => {
             Mirror and control your Windows PC from your phone, or operate your Android phone from your PC over Heimdal&apos;s encrypted relay.
           </p>
           <p className="text-[12px] font-mono text-on-surface-variant mt-2 tabular-nums">
-            {wsConnected ? 'Relay connected' : 'Relay offline'} · {devices.length} paired ·{' '}
+            {wsConnected ? 'Relay connected' : 'Local mode · connect relay for live streaming'} · {devices.length} paired ·{' '}
             {remoteSessions.length} active {remoteSessions.length === 1 ? 'session' : 'sessions'}
           </p>
         </div>
@@ -831,6 +831,12 @@ export const RemoteDesktopView: React.FC = () => {
           )}
         </div>
       </header>
+
+      {!wsConnected && (
+        <div className="glass-tint-slate rounded-xl px-4 py-3 text-body-sm text-on-surface-variant">
+          Running local-first. Your workspace and QR device links work right away; live screen streaming activates automatically once the Heimdal relay backend is connected.
+        </div>
+      )}
 
       {(remoteError || mirrorStatusNote) && (
         <div className="glass-panel rounded-xl px-4 py-3 text-body-sm text-on-surface flex flex-wrap items-center justify-between gap-3">

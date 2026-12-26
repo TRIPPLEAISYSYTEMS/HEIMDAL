@@ -1017,68 +1017,67 @@ export const FocusLockHeroCard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowAddTask((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn-cyan font-label text-label-sm cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded glass-btn font-label text-label-sm text-on-surface-variant hover:text-primary cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Task</span>
+                <span>{showAddTask ? 'Simple' : 'Options'}</span>
               </button>
             </div>
           </div>
 
-          {showAddTask && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newTaskTitle.trim()) return;
-                addPriorityTask(newTaskTitle, newTaskTag, newTaskDuration);
-                setNewTaskTitle('');
-                setNewTaskDuration('45m');
-                setShowAddTask(false);
-              }}
-              className="glass-panel rounded p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2"
-            >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newTaskTitle.trim()) return;
+              addPriorityTask(newTaskTitle.trim(), newTaskTag, newTaskDuration);
+              setNewTaskTitle('');
+              setNewTaskDuration('45m');
+              setShowAddTask(false);
+            }}
+            className="glass-panel rounded-lg p-2 flex flex-col gap-2"
+          >
+            <div className="flex items-center gap-2">
               <input
                 type="text"
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
-                placeholder="New priority task..."
-                className="w-full min-w-0 sm:col-span-2 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                aria-label="Quick add priority task"
+                placeholder="Quick add today's priority task — press Enter..."
+                className="flex-1 min-w-0 min-h-[42px] glass-input rounded-lg px-3 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
               />
-              <select
-                value={newTaskTag}
-                onChange={(e) => setNewTaskTag(e.target.value as PriorityTask['tag'])}
-                className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
+              <button
+                type="submit"
+                disabled={!newTaskTitle.trim()}
+                className="min-h-[42px] px-3.5 rounded-lg glass-btn-primary font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 touch-manipulation"
               >
-                <option value="Deep Focus">Deep Focus</option>
-                <option value="Venture">Venture</option>
-                <option value="Academic">Academic</option>
-                <option value="Physical">Physical</option>
-                <option value="Admin">Admin</option>
-              </select>
-              <input
-                type="text"
-                value={newTaskDuration}
-                onChange={(e) => setNewTaskDuration(e.target.value)}
-                placeholder="Slot / Est. (45m)"
-                className="w-full min-w-0 glass-input rounded px-2.5 py-1.5 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
-              />
-              <div className="sm:col-span-2 flex items-center gap-1.5">
-                <button
-                  type="submit"
-                  className="flex-1 px-3 py-1.5 rounded glass-btn-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
+                <Plus className="w-4 h-4" />
+                <span>Add</span>
+              </button>
+            </div>
+            {showAddTask && (
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  aria-label="Task category"
+                  value={newTaskTag}
+                  onChange={(e) => setNewTaskTag(e.target.value as PriorityTask['tag'])}
+                  className="w-full min-w-0 min-h-[38px] glass-input rounded-lg px-2.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 >
-                  Add
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAddTask(false)}
-                  className="px-2.5 py-1.5 rounded glass-btn text-on-surface-variant font-label text-label-sm cursor-pointer whitespace-nowrap"
-                >
-                  Cancel
-                </button>
+                  <option value="Deep Focus">Deep Focus</option>
+                  <option value="Venture">Venture</option>
+                  <option value="Academic">Academic</option>
+                  <option value="Physical">Physical</option>
+                  <option value="Admin">Admin</option>
+                </select>
+                <input
+                  type="text"
+                  aria-label="Estimated duration"
+                  value={newTaskDuration}
+                  onChange={(e) => setNewTaskDuration(e.target.value)}
+                  placeholder="Est. (45m)"
+                  className="w-full min-w-0 min-h-[38px] glass-input rounded-lg px-2.5 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none"
+                />
               </div>
-            </form>
-          )}
+            )}
+          </form>
 
           <div className="grid grid-cols-1 gap-2">
             {state.priorityTasks.length === 0 ? (
@@ -1173,7 +1172,7 @@ export const FocusLockHeroCard: React.FC = () => {
                         selectTask(task.id);
                       }
                     }}
-                    className={`group flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 p-3 rounded cursor-pointer transition-all ${
+                    className={`group min-h-[48px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 p-3 rounded-lg cursor-pointer transition-all touch-manipulation ${
                       isSelected
                         ? 'glass-tint-cyan'
                         : 'glass-tint-slate hover:border-primary/40'

@@ -301,7 +301,10 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ onNavigateSettin
                 <header>
                   <h3 className="font-headline text-headline-lg text-on-surface">Terms of Service</h3>
                   <p className="text-body-sm text-on-surface-variant mt-1">
-                    Governing Jurisdiction: {OPERATOR_CONFIG.jurisdiction}
+                    Operated by {OPERATOR_CONFIG.businessName}
+                    {OPERATOR_CONFIG.jurisdiction
+                      ? ` · Governing Jurisdiction: ${OPERATOR_CONFIG.jurisdiction}`
+                      : ` · Support: ${OPERATOR_CONFIG.supportEmail}`}
                   </p>
                 </header>
 
@@ -447,15 +450,29 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ onNavigateSettin
                     ['Governing Jurisdiction', OPERATOR_CONFIG.jurisdiction],
                     ['Registered Address', OPERATOR_CONFIG.registeredAddress],
                     ['Registration / Tax ID', OPERATOR_CONFIG.registrationNumber],
-                  ].map(([label, value]) => (
-                    <div key={label} className="glass-tint-slate rounded-xl p-3.5">
-                      <dt className="text-[11px] uppercase tracking-wider text-on-surface-variant font-semibold">
-                        {label}
-                      </dt>
-                      <dd className="text-body-md font-medium text-on-surface mt-1 break-words">{value}</dd>
-                    </div>
-                  ))}
+                  ]
+                    .filter(([, value]) => Boolean(value && value.trim()))
+                    .map(([label, value]) => (
+                      <div key={label} className="glass-tint-slate rounded-xl p-3.5">
+                        <dt className="text-[11px] uppercase tracking-wider text-on-surface-variant font-semibold">
+                          {label}
+                        </dt>
+                        <dd className="text-body-md font-medium text-on-surface mt-1 break-words">
+                          {value}
+                        </dd>
+                      </div>
+                    ))}
                 </dl>
+                <p className="text-body-sm text-on-surface-variant">
+                  For formal operator inquiries, compliance requests, or support, contact{' '}
+                  <a
+                    href={`mailto:${OPERATOR_CONFIG.supportEmail}`}
+                    className="text-primary underline underline-offset-2"
+                  >
+                    {OPERATOR_CONFIG.supportEmail}
+                  </a>
+                  .
+                </p>
               </article>
             )}
 

@@ -30,11 +30,15 @@ if (typeof window !== 'undefined' && HEIMDAL_WEB_SENTRY_DSN) {
         blockAllMedia: true,
       }),
       Sentry.feedbackIntegration({
+        autoInject: false,
         colorScheme: 'dark',
         showName: false,
         showEmail: false,
         isNameRequired: false,
         isEmailRequired: false,
+        formTitle: 'Report a Bug',
+        submitButtonLabel: 'Send Report',
+        messagePlaceholder: 'Describe what happened or what felt broken (no sensitive data needed).',
       }),
       Sentry.consoleLoggingIntegration({ levels: ['info', 'warn', 'error'] }),
     ],
@@ -59,4 +63,18 @@ if (typeof window !== 'undefined' && HEIMDAL_WEB_SENTRY_DSN) {
       stackFrameVariables: false,
     },
   });
+}
+
+export async function openSentryFeedbackForm(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const feedback = Sentry.getFeedback();
+    if (!feedback) return false;
+    const form = await feedback.createForm();
+    form.appendToDom();
+    form.open();
+    return true;
+  } catch {
+    return false;
+  }
 }

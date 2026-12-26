@@ -15,18 +15,17 @@ export interface LegalNavItem {
 
 /**
  * Operator & business identity configuration.
- * Replace placeholder tokens before production launch.
  */
 export const OPERATOR_CONFIG = {
   appName: 'Heimdal',
-  businessName: '[YOUR BUSINESS NAME]',
-  legalEntityType: '[LEGAL ENTITY TYPE — e.g. LLC / Ltd / Sole Proprietor]',
-  supportEmail: '[SUPPORT EMAIL]',
-  privacyEmail: '[PRIVACY EMAIL]',
-  dpoContact: '[DATA PROTECTION CONTACT OR PRIVACY EMAIL]',
-  jurisdiction: '[JURISDICTION]',
-  registeredAddress: '[REGISTERED ADDRESS]',
-  registrationNumber: '[BUSINESS REGISTRATION / TAX ID (IF APPLICABLE)]',
+  businessName: 'Arori Enterprises',
+  legalEntityType: '',
+  supportEmail: 'givenarori77@gmail.com',
+  privacyEmail: 'givenarori77@gmail.com',
+  dpoContact: 'givenarori77@gmail.com',
+  jurisdiction: '',
+  registeredAddress: '',
+  registrationNumber: '',
   minimumAgeHuman: 13,
   minimumAgeAdult: 18,
   effectiveDate: 'December 14, 2026',

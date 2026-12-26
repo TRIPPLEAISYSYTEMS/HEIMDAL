@@ -1,4 +1,5 @@
 import React from 'react';
+import * as Sentry from '@sentry/react';
 import { AlertTriangle, RotateCcw, RefreshCw } from 'lucide-react';
 
 interface ErrorBoundaryProps {
@@ -31,6 +32,18 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       // Do not expose raw runtime error strings in the UI
     }
     return { hasError: true, message: readable };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    try {
+      Sentry.captureException(error, {
+        extra: {
+          componentStack: info.componentStack,
+        },
+      });
+    } catch {
+      // Never block error boundary recovery on telemetry failures
+    }
   }
 
   private handleReset = () => {

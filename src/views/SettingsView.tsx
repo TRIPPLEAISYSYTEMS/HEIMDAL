@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
+  Bug,
   Check,
   CheckCircle2,
   Cloud,
@@ -58,6 +59,7 @@ import {
   HEIMDAL_RELEASES_URL,
   isHeimdalAndroidApp,
 } from '../lib/androidBridge';
+import { openSentryFeedbackForm } from '../instrument';
 
 const COMMON_TIMEZONES = [
   'Africa/Nairobi',
@@ -154,6 +156,24 @@ export const SettingsView: React.FC = () => {
       void loadAiCatalog();
     }
   }, [activeTab, loadAiCatalog]);
+
+  useEffect(() => {
+    const handleTabEvent = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (
+        detail === 'general' ||
+        detail === 'ai' ||
+        detail === 'weights' ||
+        detail === 'sync' ||
+        detail === 'audit' ||
+        detail === 'privacy'
+      ) {
+        setActiveTab(detail);
+      }
+    };
+    window.addEventListener('heimdal:open-settings-tab', handleTabEvent);
+    return () => window.removeEventListener('heimdal:open-settings-tab', handleTabEvent);
+  }, []);
 
   useEffect(() => {
     if (activeTab !== 'privacy' || !user || commPrefsLoaded) return;
@@ -281,15 +301,15 @@ export const SettingsView: React.FC = () => {
       </header>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-outline-variant pb-3" role="tablist" aria-label="Settings sections">
+      <div className="flex flex-nowrap overflow-x-auto gap-1.5 border-b border-outline-variant pb-3 -mx-1 px-1" role="tablist" aria-label="Settings sections">
         {(
           [
-            { id: 'general', label: 'Preferences & Theme' },
-            { id: 'ai', label: 'AI Permissions & Providers' },
-            { id: 'weights', label: 'Priority & Idea Weights' },
-            { id: 'sync', label: `Sync & Conflicts (${unresolvedConflicts.length + pendingOps.length})` },
-            { id: 'audit', label: `Audit Log (${data.auditLogs.length})` },
-            { id: 'privacy', label: 'Privacy, Legal & Data' },
+            { id: 'general', label: 'Preferences' },
+            { id: 'ai', label: 'AI & Providers' },
+            { id: 'weights', label: 'Priority Weights' },
+            { id: 'sync', label: `Sync (${unresolvedConflicts.length + pendingOps.length})` },
+            { id: 'audit', label: `Audit (${data.auditLogs.length})` },
+            { id: 'privacy', label: 'Privacy & Legal' },
           ] as const
         ).map((tab) => (
           <button
@@ -298,7 +318,7 @@ export const SettingsView: React.FC = () => {
             role="tab"
             aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-lg font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
               activeTab === tab.id ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
             }`}
           >
@@ -584,6 +604,34 @@ export const SettingsView: React.FC = () => {
                   Restart Tour
                 </button>
               </div>
+            </div>
+
+            <div className="pt-3 border-t border-outline-variant flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-title text-title-sm text-on-surface flex items-center gap-1.5">
+                  <Bug className="w-4 h-4 text-primary shrink-0" />
+                  <span>Report a Bug or Send Feedback</span>
+                </p>
+                <p className="text-xs text-on-surface-variant">
+                  Opens a private feedback form with no personal data attached by default.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const opened = await openSentryFeedbackForm();
+                  if (!opened) {
+                    pushToast(
+                      `Bug form unavailable right now. Email ${OPERATOR_CONFIG.supportEmail} instead.`,
+                      'warning'
+                    );
+                  }
+                }}
+                className="min-h-[40px] px-3.5 py-2 rounded-lg glass-btn-cyan font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
+              >
+                <Bug className="w-3.5 h-3.5" />
+                <span>Report a Bug</span>
+              </button>
             </div>
 
             <div className="mt-auto pt-3 border-t border-outline-variant flex items-center justify-between gap-3">
@@ -1217,7 +1265,7 @@ export const SettingsView: React.FC = () => {
                 Danger Zone · Delete Account &amp; All Workspace Data
               </h2>
               <p className="text-body-sm text-on-surface-variant">
-                Permanently erase your local workspace, IndexedDB cache, attachments, M-Pesa session invoices, AI Agent Pass credentials, and cloud Supabase records. Export a JSON backup first if you want a personal copy.
+                Permanently erase your local workspace, IndexedDB cache, attachments, and cloud Supabase records. Export a JSON backup first if you want a personal copy.
               </p>
             </div>
             <button
@@ -1273,7 +1321,7 @@ export const SettingsView: React.FC = () => {
               Permanently Delete Account &amp; All Data?
             </h2>
             <p className="text-body-sm text-on-surface-variant leading-relaxed">
-              This removes your cloud Supabase records, storage attachments, AI Agent identity &amp; keys, and browser storage. This action cannot be undone.
+              This removes your cloud Supabase records, storage attachments, and browser storage. This action cannot be undone.
             </p>
             <label className="flex flex-col gap-1.5">
               <span className="text-xs font-label text-on-surface">

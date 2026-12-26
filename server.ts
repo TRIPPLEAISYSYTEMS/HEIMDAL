@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import './server/loadEnvJson.ts';
 import './server/sentryInstrument.ts';
 import * as Sentry from '@sentry/node';
 import express from 'express';
@@ -77,7 +78,9 @@ import type { RoutingMode, TaskProfile } from './src/lib/ai/aiTypes.ts';
 import { APP_RELEASE_VERSION, RELEASE_NOTES } from './src/data/releaseNotes.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
-const rootDir = import.meta.dirname;
+const rootDir = fs.existsSync(path.resolve(import.meta.dirname, 'dist'))
+  ? import.meta.dirname
+  : process.cwd();
 const VALID_PROVIDER_IDS = new Set<AgentProviderId>(AGENT_PROVIDERS.map((p) => p.id));
 const VALID_VOICE_NAMES = new Set<AgentVoiceName>(AGENT_VOICE_OPTIONS.map((v) => v.id));
 const VALID_ROUTING_MODES = new Set<RoutingMode>(['manual', 'auto_free', 'auto_best']);

@@ -196,48 +196,64 @@ export const MobileNavBar: React.FC<MobileNavBarProps> = ({ hidden = false }) =>
       <nav
         aria-label="Mobile Navigation"
         aria-hidden={hidden}
-        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-outline-variant bg-surface/95 backdrop-blur-md pb-safe select-none transition-opacity duration-300 ${
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-outline-variant bg-surface/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] select-none transition-opacity duration-300 ${
           hidden ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'
         }`}
       >
-        <div className="grid grid-cols-5 items-center h-14">
+        <div className="grid grid-cols-5 items-center h-16 px-1">
           {primaryTabs.map((tab) => {
             const Icon = tab.icon;
-            const active = tab.id !== 'capture' && activeModule === tab.id && !moreOpen;
+            const isCapture = tab.id === 'capture';
+            const active = !isCapture && activeModule === tab.id && !moreOpen;
             return (
               <button
                 key={tab.id}
                 type="button"
                 aria-current={active ? 'page' : undefined}
+                aria-label={isCapture ? 'Quick Capture' : tab.label}
                 onClick={() => {
-                  if (tab.id === 'capture') {
+                  if (isCapture) {
                     triggerNativeHaptic('light');
                     setMoreOpen(false);
                     setQuickCaptureOpen(true);
                   } else {
-                    handleSelect(tab.id);
+                    handleSelect(tab.id as V2ModuleRoute);
                   }
                 }}
-                className={`min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer touch-manipulation active:scale-95 transition-colors ${
-                  tab.id === 'capture'
+                className={`relative min-h-[48px] h-full flex flex-col items-center justify-center gap-1 cursor-pointer touch-manipulation active:scale-95 transition-colors ${
+                  isCapture
                     ? 'text-primary font-semibold'
                     : active
                     ? 'text-primary'
                     : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
-                <span className="relative inline-flex">
-                  <Icon className="w-5 h-5" />
-                  {tab.id === 'intelligence' && pendingApprovals.length > 0 && (
-                    <span
-                      aria-label={`${pendingApprovals.length} pending approvals`}
-                      className="w-2 h-2 rounded-full bg-warning absolute -top-0.5 -right-1"
-                    />
-                  )}
-                </span>
-                <span className="font-label text-[10px] leading-tight whitespace-nowrap">
-                  {tab.label}
-                </span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-primary"
+                  />
+                )}
+                {isCapture ? (
+                  <span className="w-10 h-10 -mt-1 rounded-full glass-btn-primary text-on-primary inline-flex items-center justify-center shadow-md">
+                    <Icon className="w-5 h-5" />
+                  </span>
+                ) : (
+                  <span className="relative inline-flex">
+                    <Icon className="w-5 h-5" />
+                    {tab.id === 'intelligence' && pendingApprovals.length > 0 && (
+                      <span
+                        aria-label={`${pendingApprovals.length} pending approvals`}
+                        className="w-2 h-2 rounded-full bg-warning absolute -top-0.5 -right-1"
+                      />
+                    )}
+                  </span>
+                )}
+                {!isCapture && (
+                  <span className={`font-label text-[11px] leading-tight whitespace-nowrap ${active ? 'font-semibold' : ''}`}>
+                    {tab.label}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -249,12 +265,20 @@ export const MobileNavBar: React.FC<MobileNavBarProps> = ({ hidden = false }) =>
               setMoreOpen((p) => !p);
             }}
             aria-expanded={moreOpen}
-            className={`min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer touch-manipulation active:scale-95 transition-colors ${
+            className={`relative min-h-[48px] h-full flex flex-col items-center justify-center gap-1 cursor-pointer touch-manipulation active:scale-95 transition-colors ${
               moreOpen || isMoreActive ? 'text-primary' : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
+            {(moreOpen || isMoreActive) && (
+              <span
+                aria-hidden="true"
+                className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-primary"
+              />
+            )}
             <LayoutGrid className="w-5 h-5" />
-            <span className="font-label text-[10px] leading-tight whitespace-nowrap">More</span>
+            <span className={`font-label text-[11px] leading-tight whitespace-nowrap ${moreOpen || isMoreActive ? 'font-semibold' : ''}`}>
+              More
+            </span>
           </button>
         </div>
       </nav>

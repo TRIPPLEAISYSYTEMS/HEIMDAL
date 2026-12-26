@@ -243,6 +243,14 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => workspace.setActiveRoute('remote')}
+            className="min-h-[38px] px-3.5 rounded-lg glass-btn text-xs font-label text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Monitor className="w-3.5 h-3.5 text-primary" />
+            <span>Remote Desktop</span>
+          </button>
+          <button
+            type="button"
             onClick={() => void startPairingFlow()}
             className="min-h-[38px] px-3.5 rounded-lg glass-btn-primary text-xs font-label text-on-primary inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >

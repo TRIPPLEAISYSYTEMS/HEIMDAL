@@ -235,12 +235,12 @@ export const FIVE_DOCUMENTS_SUMMARY: GovernanceDocSummary[] = [
       {
         label: 'No card numbers stored in database',
         status: 'Verified',
-        note: 'Billing uses M-Pesa / external payment provider references; cardholder PANs are never accepted or stored by HEIMDAL.',
+        note: 'Heimdal does not collect or store payment card numbers or billing credentials.',
       },
       {
         label: 'End-to-end deletion workflow',
         status: 'Verified',
-        note: 'DELETE /api/account clears agent accounts, modules, tools, A2A tasks, M-Pesa session invoices, Pilot devices/approvals/audit logs, quota data, and Supabase records/storage when configured.',
+        note: 'DELETE /api/account clears workspace modules, tools, A2A tasks, Pilot devices/approvals/audit logs, quota data, and Supabase records/storage when configured.',
       },
       {
         label: 'Jurisdictional compliance mapping',

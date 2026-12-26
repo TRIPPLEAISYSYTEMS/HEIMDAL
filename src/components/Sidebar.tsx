@@ -13,7 +13,6 @@ import {
   BarChart3,
   Settings,
   Lock,
-  MonitorSmartphone,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -54,15 +53,9 @@ export const Sidebar: React.FC = () => {
     }[];
   }[] = [
     {
-      title: 'Core',
+      title: 'Daily',
       items: [
         { id: 'command-center', label: 'Command Center', icon: LayoutDashboard },
-        {
-          id: 'intelligence',
-          label: 'Heimdal AI',
-          icon: Bot,
-          badge: pendingApprovals.length || null,
-        },
         {
           id: 'productivity',
           label: 'Productivity',
@@ -71,14 +64,21 @@ export const Sidebar: React.FC = () => {
             data.scheduleProposals.filter((p) => p.status === 'pending').length || null,
         },
         {
-          id: 'remote',
-          label: 'Remote Desktop',
-          icon: MonitorSmartphone,
+          id: 'intelligence',
+          label: 'Heimdal AI',
+          icon: Bot,
+          badge: pendingApprovals.length || null,
+        },
+        {
+          id: 'knowledge',
+          label: 'Notes & Capture',
+          icon: Network,
+          badge: unprocessedCaptures || null,
         },
       ],
     },
     {
-      title: 'Business',
+      title: 'Work',
       items: [
         {
           id: 'ventures',
@@ -101,7 +101,7 @@ export const Sidebar: React.FC = () => {
       ],
     },
     {
-      title: 'Growth & Systems',
+      title: 'Life & System',
       items: [
         {
           id: 'learning',
@@ -114,12 +114,6 @@ export const Sidebar: React.FC = () => {
           label: 'Wellness',
           icon: Dumbbell,
           badge: state.habits.length || null,
-        },
-        {
-          id: 'knowledge',
-          label: 'Knowledge & Capture',
-          icon: Network,
-          badge: unprocessedCaptures || null,
         },
         {
           id: 'automations',

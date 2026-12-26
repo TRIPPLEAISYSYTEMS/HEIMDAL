@@ -3,13 +3,19 @@ import {
   ArrowRight,
   Bot,
   Calendar,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Layers,
+  Lock,
+  Plus,
   Printer,
   RefreshCw,
   Sparkles,
   Sun,
   Sunset,
+  Timer,
+  Unlock,
   X,
 } from 'lucide-react';
 import { FocusLockHeroCard } from '../components/command-center/FocusLockHeroCard';
@@ -33,7 +39,15 @@ const TIER_STYLES: Record<PriorityTier, string> = {
 };
 
 export const CommandCenterView: React.FC = () => {
-  const { state, setActiveRoute, addPriorityTask, togglePriorityTask, pushToast } = useWorkspace();
+  const {
+    state,
+    setActiveRoute,
+    addPriorityTask,
+    togglePriorityTask,
+    toggleFocusLock,
+    setTunnelVisionOpen,
+    pushToast,
+  } = useWorkspace();
   const {
     data,
     saveBriefing,
@@ -41,9 +55,11 @@ export const CommandCenterView: React.FC = () => {
     setRecommendationState,
     createConversation,
     appendMessageToConversation,
+    setQuickCaptureOpen,
   } = useHeimdalV2();
 
   const [selectedBriefingId, setSelectedBriefingId] = useState<string>('');
+  const [showScoringMatrix, setShowScoringMatrix] = useState(false);
   const [briefingPeriod, setBriefingPeriod] = useState<'morning' | 'evening'>(() =>
     new Date().getHours() < 16 ? 'morning' : 'evening'
   );
@@ -117,6 +133,39 @@ export const CommandCenterView: React.FC = () => {
     <main className="flex-1 min-w-0 p-4 sm:p-5 lg:p-gutter-xl flex flex-col gap-4 sm:gap-gutter-lg">
       {/* V1 Core Focus Lock + Hero */}
       <FocusLockHeroCard />
+
+      {/* Daily Execution Quick Actions */}
+      <section
+        aria-label="Quick daily actions"
+        className="grid grid-cols-3 gap-2 sm:gap-3"
+      >
+        <button
+          type="button"
+          onClick={toggleFocusLock}
+          className={`min-h-[48px] px-3 py-2.5 rounded-xl font-label text-xs sm:text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation transition-colors ${
+            state.focusLockActive ? 'glass-btn-cyan text-primary' : 'glass-panel text-on-surface hover:border-primary/40'
+          }`}
+        >
+          {state.focusLockActive ? <Lock className="w-4 h-4 shrink-0" /> : <Unlock className="w-4 h-4 shrink-0" />}
+          <span className="truncate">{state.focusLockActive ? 'Focus On' : 'Focus Off'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setQuickCaptureOpen(true)}
+          className="min-h-[48px] px-3 py-2.5 rounded-xl glass-panel text-on-surface hover:border-primary/40 font-label text-xs sm:text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation transition-colors"
+        >
+          <Plus className="w-4 h-4 text-primary shrink-0" />
+          <span className="truncate">Quick Capture</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTunnelVisionOpen(true)}
+          className="min-h-[48px] px-3 py-2.5 rounded-xl glass-btn-primary text-on-primary font-label text-xs sm:text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation transition-colors"
+        >
+          <Timer className="w-4 h-4 shrink-0" />
+          <span className="truncate">Start Timer</span>
+        </button>
+      </section>
 
       {/* V2 Daily Intelligence Briefing & Proactive Insights */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
@@ -281,21 +330,37 @@ export const CommandCenterView: React.FC = () => {
         </section>
       </div>
 
-      {/* 4-Tier Adaptive Priority Matrix */}
+      {/* 4-Tier Adaptive Priority Matrix (collapsed by default for daily speed) */}
       <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-primary" />
+        <button
+          type="button"
+          onClick={() => setShowScoringMatrix((prev) => !prev)}
+          aria-expanded={showScoringMatrix}
+          className="w-full flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Layers className="w-4 h-4 text-primary shrink-0" />
             <h2 className="font-title text-title-sm text-on-surface">
-              Adaptive 4-Tier Priority Matrix
+              Priority Scoring Matrix ({priorityMatrix.length})
             </h2>
           </div>
-          <span className="font-mono text-xs text-on-surface-variant">
-            Scored via Urgency · Importance · Deadline · Strategy
-          </span>
-        </div>
+          <div className="flex items-center gap-2 text-xs text-on-surface-variant shrink-0">
+            <span className="hidden sm:inline font-mono">
+              Urgency · Importance · Deadline
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg glass-btn font-label text-on-surface">
+              <span>{showScoringMatrix ? 'Hide' : 'Adjust'}</span>
+              {showScoringMatrix ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </span>
+          </div>
+        </button>
 
-        <div className="overflow-x-auto">
+        {showScoringMatrix && (
+        <div className="overflow-x-auto pt-1 border-t border-outline-variant">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-outline-variant text-on-surface-variant">
@@ -394,6 +459,7 @@ export const CommandCenterView: React.FC = () => {
             </tbody>
           </table>
         </div>
+        )}
       </section>
 
       {/* Preserved V1 Domain Snapshot Grid + Analytics Waitlist Row */}
