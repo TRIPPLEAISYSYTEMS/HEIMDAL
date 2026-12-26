@@ -49,14 +49,15 @@ import {
   syncWidgetSnapshotToAndroid,
   triggerNativeHaptic,
 } from './lib/androidBridge';
-import { parsePilotCommand } from './lib/pilot/commandDispatch';
+import { parseUnifiedCommand } from './lib/pilot/commandDispatch';
+import { notifyDesktopOrbMode } from './lib/desktopBridge';
 
 const WorkspaceShell: React.FC = () => {
   const { state, setActiveRoute, toggleFocusLock, togglePriorityTask, toasts, pushToast } =
     useWorkspace();
   const { data: v2Data, setQuickCaptureOpen } = useHeimdalV2();
   const { ringingAlarms, snoozeAlarm, dismissAlarm } = useGoogleWorkspace();
-  const { startPairingFlow, devices, dispatchAction } = usePilot();
+  const { startPairingFlow, devices, dispatchAction, orbOpen } = usePilot();
   const {
     user,
     emailVerified,
@@ -154,9 +155,10 @@ const WorkspaceShell: React.FC = () => {
         }));
         setActiveRoute('intelligence');
         if (evt.commandPrompt) {
-          const parsed = parsePilotCommand(evt.commandPrompt, 'desktop', {
+          const parsed = parseUnifiedCommand(evt.commandPrompt, {
             source: 'android',
             windowsDeviceId: onlinePc?.deviceId,
+            fallbackDomain: 'desktop',
           });
           if (evt.toolName) {
             parsed.toolName = evt.toolName;
@@ -192,7 +194,14 @@ const WorkspaceShell: React.FC = () => {
     togglePriorityTask,
   ]);
 
+  useEffect(() => {
+    notifyDesktopOrbMode(orbOpen);
+  }, [orbOpen]);
+
   const showAuthGate = !authReady || (!user && !guestMode);
+  const orbHideCls = orbOpen
+    ? 'opacity-0 scale-[0.96] translate-y-4 pointer-events-none select-none'
+    : 'opacity-100 scale-100 translate-y-0';
 
   return (
     <div className="relative min-h-screen w-full text-on-surface overflow-x-clip">
@@ -202,7 +211,10 @@ const WorkspaceShell: React.FC = () => {
         <AuthGate />
       ) : (
         <>
-          <div className="relative z-10 isolate min-h-screen w-full flex flex-col lg:flex-row">
+          <div
+            aria-hidden={orbOpen}
+            className={`relative z-10 isolate min-h-screen w-full flex flex-col lg:flex-row transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] origin-center ${orbHideCls}`}
+          >
             <Sidebar />
 
             <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">
@@ -340,7 +352,14 @@ const WorkspaceShell: React.FC = () => {
             </div>
           </div>
 
-          <MobileNavBar />
+          <div
+            aria-hidden={orbOpen}
+            className={`transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              orbOpen ? 'opacity-0 translate-y-6 pointer-events-none' : 'opacity-100 translate-y-0'
+            }`}
+          >
+            <MobileNavBar />
+          </div>
           <CommandPaletteModal />
           <QuickCaptureModal />
           <WeeklyReviewModal />
@@ -445,8 +464,8 @@ const WorkspaceShell: React.FC = () => {
           })}
         </div>
       )}
-      <OfflineIndicator />
-      <CookieConsentBanner />
+      {!orbOpen && <OfflineIndicator />}
+      {!orbOpen && <CookieConsentBanner />}
       <LegalDocsModal
         onNavigateSettingsDeletion={
           user || guestMode ? () => setActiveRoute('settings') : undefined

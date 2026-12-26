@@ -4,7 +4,6 @@ import {
   Check,
   Laptop,
   Lock,
-  Mic,
   Monitor,
   QrCode,
   RefreshCw,
@@ -20,8 +19,9 @@ import {
 import { usePilot } from '../../context/PilotContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useHeimdalV2 } from '../../context/HeimdalV2Context';
-import { isHeimdalAndroidApp } from '../../lib/androidBridge';
-import { parsePilotCommand } from '../../lib/pilot/commandDispatch';
+import { resolveCommandSource } from '../../lib/desktopBridge';
+import { inferCommandDomain, parseUnifiedCommand } from '../../lib/pilot/commandDispatch';
+import { HeimdalParticleOrb } from '../pilot/HeimdalParticleOrb';
 
 interface HeimdalWorkspaceBarProps {
   activeProviderName: string;
@@ -66,17 +66,18 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
     emergencyStop,
   } = usePilot();
 
-  const isAndroidApk = isHeimdalAndroidApp();
-  const commandSource = isAndroidApk ? 'android' : 'web';
-  const [targetDomain, setTargetDomain] = useState<'platform' | 'desktop'>(
-    isAndroidApk ? 'desktop' : 'platform'
-  );
+  const commandSource = resolveCommandSource();
   const [commandInput, setCommandInput] = useState('');
   const [sending, setSending] = useState(false);
 
   const onlineWindows = useMemo(
     () => devices.find((d) => d.platform === 'windows' && d.online) ?? null,
     [devices]
+  );
+
+  const detectedDomain = useMemo(
+    () => inferCommandDomain(commandInput, 'platform'),
+    [commandInput]
   );
 
   const hasPending = pendingApprovals.length > 0;
@@ -90,7 +91,7 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
     setOrbState('thinking');
     setOrbTranscript(text);
     try {
-      const parsed = parsePilotCommand(text, targetDomain, {
+      const parsed = parseUnifiedCommand(text, {
         source: commandSource,
         windowsDeviceId: onlineWindows?.deviceId,
       });
@@ -134,7 +135,11 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
     });
   };
 
-  const runQuickPcAction = (toolName: string, summary: string, args: Record<string, unknown> = {}) => {
+  const runQuickPcAction = (
+    toolName: string,
+    summary: string,
+    args: Record<string, unknown> = {}
+  ) => {
     void dispatchAction({
       domain: 'desktop',
       deviceId: onlineWindows?.deviceId,
@@ -142,12 +147,6 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
       summary,
       args,
       source: commandSource,
-    });
-  };
-
-  const runQuickReadScreen = () => {
-    runQuickPcAction('read_screen', 'Read Windows PC screen', {
-      prompt: 'Summarize the active window on my PC',
     });
   };
 
@@ -159,26 +158,30 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
 
   return (
     <header className="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
-      {/* Row 1: Neural Orb identity + metadata line + primary controls */}
+      {/* Row 1: Unified Heimdal Orb identity + metadata + primary controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5 min-w-0">
           <button
             type="button"
             onClick={() => setOrbOpen(true)}
-            aria-label="Open Heimdal Voice HUD"
-            title='Open Heimdal Voice HUD ("Hey Heimdal")'
-            className={`w-11 h-11 rounded-full shrink-0 flex items-center justify-center border transition-colors cursor-pointer ${
+            aria-label="Enter Heimdal Orb Mode"
+            title='Enter Heimdal Orb Mode ("Hey Heimdal")'
+            className={`w-11 h-11 rounded-full shrink-0 flex items-center justify-center border bg-[#050C1F]/70 transition-transform duration-200 hover:scale-105 cursor-pointer ${
               hasPending || orbState === 'awaiting_approval'
-                ? 'bg-warning/15 border-warning text-warning'
-                : 'bg-primary/15 border-primary text-primary hover:bg-primary/20'
+                ? 'border-warning/80'
+                : 'border-primary/60'
             }`}
           >
-            <Mic className="w-5 h-5" />
+            <HeimdalParticleOrb
+              state={hasPending ? 'awaiting_approval' : orbState}
+              size={40}
+              variant="button"
+            />
           </button>
 
           <div className="min-w-0">
             <h1 className="font-headline text-xl sm:text-2xl font-semibold text-on-surface tracking-tight leading-tight">
-              Heimdal AI Workspace
+              Heimdal AI
             </h1>
             <p className="text-xs text-on-surface-variant mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
               <span className={hasPending ? 'text-warning font-medium' : 'text-primary font-medium'}>
@@ -200,7 +203,7 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
                 type="button"
                 onClick={() => setOrbRuntime(orbRuntime === 'router' ? 'ollama' : 'router')}
                 className="hover:text-on-surface underline-offset-2 hover:underline cursor-pointer"
-                title="Switch voice command runtime"
+                title="Switch command runtime"
               >
                 {orbRuntime === 'router' ? 'Router' : 'Ollama Local'}
               </button>
@@ -210,7 +213,9 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
                 onClick={() => onJumpToTab('devices')}
                 className="hover:text-on-surface cursor-pointer"
               >
-                {devices.length} device{devices.length === 1 ? '' : 's'}
+                {onlineWindows
+                  ? `${onlineWindows.name} online`
+                  : `${devices.length} device${devices.length === 1 ? '' : 's'}`}
               </button>
               {!providerConfigured && (
                 <>
@@ -234,8 +239,7 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
             onClick={() => setOrbOpen(true)}
             className="min-h-[38px] px-3.5 rounded-lg glass-btn text-xs font-label text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <Mic className="w-3.5 h-3.5 text-primary" />
-            <span>Voice HUD</span>
+            <span>Orb Mode</span>
           </button>
           <button
             type="button"
@@ -256,62 +260,31 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
         </div>
       </div>
 
-      {/* Row 2: Unified Command Bar targeting Platform or Windows PC */}
+      {/* Row 2: Single Unified Command Bar (auto-routes Heimdal Workspace & Windows PC) */}
       <div className="pt-3 border-t border-outline-variant flex flex-col gap-2.5">
-        <form onSubmit={(e) => void submitCommand(e)} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <div
-            role="group"
-            aria-label="Heimdal command target"
-            className="inline-flex items-center gap-1 p-1 rounded-lg bg-surface-container border border-outline-variant self-start sm:self-auto shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => setTargetDomain('platform')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap transition-colors ${
-                targetDomain === 'platform'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Platform
-            </button>
-            <button
-              type="button"
-              onClick={() => setTargetDomain('desktop')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
-                targetDomain === 'desktop'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  onlineWindows ? 'bg-success' : 'bg-outline-variant'
-                }`}
-                aria-hidden="true"
-              />
-              <span>Windows PC</span>
-            </button>
+        <form
+          onSubmit={(e) => void submitCommand(e)}
+          className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+        >
+          <div className="flex-1 min-w-0 flex items-center glass-input rounded-lg px-3.5 gap-2 focus-within:border-primary">
+            <input
+              type="text"
+              value={commandInput}
+              onChange={(e) => setCommandInput(e.target.value)}
+              aria-label="Unified command for Heimdal workspace and paired Windows PC"
+              placeholder={
+                onlineWindows
+                  ? `Command Heimdal or ${onlineWindows.name}… e.g. "Open VS Code", "Pause focus", "Battery"`
+                  : 'Command Heimdal or your PC… e.g. "Open VS Code", "Light mode", "Log 3200 KES hosting"'
+              }
+              className="flex-1 min-w-0 min-h-[40px] bg-transparent text-sm text-on-surface focus:outline-none"
+            />
+            {commandInput.trim() && (
+              <span className="text-[11px] text-on-surface-variant whitespace-nowrap shrink-0">
+                {detectedDomain === 'desktop' ? '→ Windows PC' : '→ Workspace'}
+              </span>
+            )}
           </div>
-
-          <input
-            type="text"
-            value={commandInput}
-            onChange={(e) => setCommandInput(e.target.value)}
-            aria-label={
-              targetDomain === 'platform'
-                ? 'Command Heimdal to modify the platform'
-                : 'Command Heimdal Pilot on your Windows PC'
-            }
-            placeholder={
-              targetDomain === 'platform'
-                ? 'Instruct Heimdal... e.g. "Switch to light mode", "Pause focus", "Log 3200 KES hosting"'
-                : onlineWindows
-                ? `Pilot ${onlineWindows.name}... e.g. "Read screen", "Open VS Code"`
-                : 'Pilot Windows PC... e.g. "Read screen", "Open VS Code" (pair PC first)'
-            }
-            className="flex-1 min-w-0 min-h-[40px] glass-input rounded-lg px-3.5 text-sm text-on-surface focus:border-primary focus:outline-none"
-          />
 
           <button
             type="submit"
@@ -319,122 +292,99 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
             className="min-h-[40px] px-4 rounded-lg glass-btn-primary text-xs font-label text-on-primary inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
-            <span>Run Command</span>
+            <span>Run</span>
           </button>
         </form>
 
-        {/* Quick Actions Strip */}
+        {/* One unified Quick Actions strip combining Workspace + PC seamlessly */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-on-surface-variant mr-1">
-            {targetDomain === 'desktop' ? 'PC Remote:' : 'Quick actions:'}
-          </span>
-          {targetDomain === 'desktop' ? (
-            <>
-              <button
-                type="button"
-                onClick={() =>
-                  runQuickPcAction('get_system_info', 'Get Windows PC system info', {
-                    prompt: 'pc status',
-                  })
-                }
-                className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Laptop className="w-3.5 h-3.5 text-primary" />
-                <span>PC Status</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  runQuickPcAction('get_battery_status', 'Check Windows PC battery', {
-                    prompt: 'battery status',
-                  })
-                }
-                className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <BatteryCharging className="w-3.5 h-3.5 text-primary" />
-                <span>Battery</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  runQuickPcAction('open_app', 'Open VS Code on PC', {
-                    app: 'vscode',
-                    prompt: 'open vscode',
-                  })
-                }
-                className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Terminal className="w-3.5 h-3.5 text-primary" />
-                <span>Open VS Code</span>
-              </button>
-              <button
-                type="button"
-                onClick={runQuickReadScreen}
-                className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Monitor className="w-3.5 h-3.5 text-primary" />
-                <span>Read PC Screen</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  runQuickPcAction('lock_pc', 'Lock Windows PC', { prompt: 'lock pc' })
-                }
-                className="min-h-[30px] px-2.5 rounded-lg glass-btn text-warning inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>Lock PC</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={runQuickFocusToggle}
-                className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                {workspace.state.focusLockActive ? (
-                  <Unlock className="w-3.5 h-3.5 text-primary" />
-                ) : (
-                  <Lock className="w-3.5 h-3.5 text-primary" />
-                )}
-                <span>{workspace.state.focusLockActive ? 'Pause Focus' : 'Lock Focus'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={runQuickThemeToggle}
-                className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <SunMoon className="w-3.5 h-3.5 text-primary" />
-                <span>
-                  {v2.data.preferences.theme === 'light' ? 'Dark Mode' : 'Light Mode'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={runQuickFinanceJump}
-                className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Wallet className="w-3.5 h-3.5 text-primary" />
-                <span>Open Finance</span>
-              </button>
-              <button
-                type="button"
-                onClick={runQuickReadScreen}
-                className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Monitor className="w-3.5 h-3.5 text-primary" />
-                <span>Read PC Screen</span>
-              </button>
-            </>
-          )}
+          <span className="text-on-surface-variant mr-1">Quick actions:</span>
           <button
             type="button"
-            onClick={() => onJumpToTab('devices')}
+            onClick={runQuickFocusToggle}
+            className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            {workspace.state.focusLockActive ? (
+              <Unlock className="w-3.5 h-3.5 text-primary" />
+            ) : (
+              <Lock className="w-3.5 h-3.5 text-primary" />
+            )}
+            <span>{workspace.state.focusLockActive ? 'Pause Focus' : 'Lock Focus'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={runQuickThemeToggle}
+            className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <SunMoon className="w-3.5 h-3.5 text-primary" />
+            <span>{v2.data.preferences.theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={runQuickFinanceJump}
+            className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Wallet className="w-3.5 h-3.5 text-primary" />
+            <span>Finance</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              runQuickPcAction('get_system_info', 'Get Windows PC system info', {
+                prompt: 'pc status',
+              })
+            }
             className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Laptop className="w-3.5 h-3.5 text-primary" />
-            <span>Manage Devices</span>
+            <span>PC Status</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              runQuickPcAction('get_battery_status', 'Check Windows PC battery', {
+                prompt: 'battery status',
+              })
+            }
+            className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <BatteryCharging className="w-3.5 h-3.5 text-primary" />
+            <span>Battery</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              runQuickPcAction('open_app', 'Open VS Code on PC', {
+                app: 'vscode',
+                prompt: 'open vscode',
+              })
+            }
+            className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Terminal className="w-3.5 h-3.5 text-primary" />
+            <span>VS Code</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              runQuickPcAction('read_screen', 'Read Windows PC screen', {
+                prompt: 'Summarize the active window on my PC',
+              })
+            }
+            className="min-h-[30px] px-2.5 rounded-lg glass-btn text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Monitor className="w-3.5 h-3.5 text-primary" />
+            <span>Read Screen</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              runQuickPcAction('lock_pc', 'Lock Windows PC', { prompt: 'lock pc' })
+            }
+            className="min-h-[30px] px-2.5 rounded-lg glass-btn text-warning inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>Lock PC</span>
           </button>
         </div>
       </div>
@@ -464,7 +414,7 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
                 Approval needed: {firstPending.summary}
               </p>
               <p className="text-xs text-on-surface-variant mt-0.5">
-                {firstPending.domain === 'platform' ? 'Platform' : 'Windows PC'} ·{' '}
+                {firstPending.domain === 'platform' ? 'Heimdal Workspace' : 'Windows PC'} ·{' '}
                 {pendingApprovals.length} pending
               </p>
             </div>

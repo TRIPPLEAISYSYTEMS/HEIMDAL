@@ -21,6 +21,12 @@ voice = [
 browser = [
     "playwright>=1.46.0",
 ]
+native = [
+    "pywebview>=5.1",
+    "pystray>=0.19.5",
+    "pillow>=10.0.0",
+]
 
 [project.scripts]
 heimdal-pilot = "heimdal_pilot.daemon:main"
+heimdal-desktop = "heimdal_pilot.desktop_app:main"

@@ -9,6 +9,92 @@ export interface ParsedPilotCommand {
   source: PilotActionRecord['source'];
 }
 
+const WINDOWS_APP_KEYWORDS =
+  /\b(vscode|vs\s+code|visual\s+studio|notepad|calculator|calc|file\s+explorer|explorer|windows\s+terminal|terminal|chrome|msedge|edge|browser|spotify|discord|word|excel|powerpoint|outlook)\b/i;
+
+const DESKTOP_INTENT_PATTERNS = [
+  /\b(lock\s+pc|lock\s+screen|lock\s+computer|lock\s+windows)\b/i,
+  /\b(restart|reboot|shutdown|shut\s+down|power\s+off)\b/i,
+  /\b(powershell|cmd\.exe|run\s+shell|terminal\s+command|execute\s+script)\b/i,
+  /\b(battery|charge\s+level|power\s+status)\b/i,
+  /\b(pc\s+status|system\s+info|sysinfo|uptime|cpu|ram|memory\s+usage)\b/i,
+  /\b(read\s+screen|my\s+screen|pc\s+screen|screenshot|what'?s\s+on\s+my\s+pc|active\s+window)\b/i,
+  /\b(volume|mute|unmute|pause\s+media|play\s+media|next\s+track|previous\s+track|skip\s+song)\b/i,
+  /\b(list\s+windows|open\s+windows|running\s+apps)\b/i,
+  /\b(delete\s+file|remove\s+file|send\s+email|send\s+message|whatsapp|telegram)\b/i,
+  /\b(on\s+(my\s+)?(pc|computer|desktop|laptop|windows))\b/i,
+];
+
+const PLATFORM_INTENT_PATTERNS = [
+  /\b(light\s+mode|dark\s+mode|god\s+mode)\b/i,
+  /\b(pause\s+focus|unlock\s+focus|lock\s+focus|enable\s+focus|focus\s+lock)\b/i,
+  /\b(kes|ksh|expense|income|budget|invoice)\b/i,
+  /\b(delete\s+task|add\s+task|create\s+task|note|reminder|habit|workout|study|course|venture|client)\b/i,
+];
+
+/**
+ * Automatically determines whether a natural-language instruction belongs to
+ * the Heimdal Workspace ("platform") or the paired Windows PC ("desktop").
+ */
+export function inferCommandDomain(
+  rawText: string,
+  fallbackDomain: PilotDomain = 'platform'
+): PilotDomain {
+  const text = rawText.trim();
+  const low = text.toLowerCase();
+  if (!text) return fallbackDomain;
+
+  // Explicit URL opening targets the PC browser when phrased with open/go to/browse
+  if (/^(open|go\s+to|browse)\s+https?:\/\//i.test(text)) {
+    return 'desktop';
+  }
+
+  // Explicit PC-only intents
+  if (DESKTOP_INTENT_PATTERNS.some((re) => re.test(text))) {
+    return 'desktop';
+  }
+
+  // "open/go to <platform module>" routes to Heimdal Workspace
+  if (low.startsWith('go to ') || low.startsWith('open ')) {
+    const target = low.replace(/^(go to|open)\s+/, '').trim();
+    if (WINDOWS_APP_KEYWORDS.test(target)) {
+      return 'desktop';
+    }
+    if (resolveCanonicalRouteInput(target)) {
+      return 'platform';
+    }
+    if (low.startsWith('open ') && !target.includes('note') && !target.includes('task')) {
+      return 'desktop';
+    }
+  }
+
+  if (low.startsWith('copy ') || low.startsWith('run ') || low.startsWith('launch ')) {
+    return 'desktop';
+  }
+
+  if (PLATFORM_INTENT_PATTERNS.some((re) => re.test(text))) {
+    return 'platform';
+  }
+
+  return fallbackDomain;
+}
+
+/**
+ * Single unified entry point that merges Workspace + PC instructions seamlessly
+ * without requiring the user to toggle between separate modes.
+ */
+export function parseUnifiedCommand(
+  rawText: string,
+  options?: {
+    source?: PilotActionRecord['source'];
+    windowsDeviceId?: string;
+    fallbackDomain?: PilotDomain;
+  }
+): ParsedPilotCommand {
+  const domain = inferCommandDomain(rawText, options?.fallbackDomain ?? 'platform');
+  return parsePilotCommand(rawText, domain, options);
+}
+
 export function parsePilotCommand(
   rawText: string,
   targetDomain: PilotDomain,

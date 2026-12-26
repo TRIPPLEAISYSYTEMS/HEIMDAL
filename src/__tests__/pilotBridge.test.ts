@@ -7,7 +7,11 @@ import {
 import { PilotHub } from '../../server/pilot/pilotHub.ts';
 import { parseDeepLinkUrl } from '../lib/androidBridge';
 import { resolveCanonicalRouteInput } from '../lib/pilot/platformRiskClient';
-import { parsePilotCommand } from '../lib/pilot/commandDispatch';
+import {
+  inferCommandDomain,
+  parsePilotCommand,
+  parseUnifiedCommand,
+} from '../lib/pilot/commandDispatch';
 
 describe('Heimdal Pilot Risk Engine', () => {
   it('classifies safe, confirm, and blocked desktop actions accurately', () => {
@@ -246,5 +250,31 @@ describe('Android Deep Links & Canonical Route Resolver', () => {
       summary: 'Lock Windows PC',
     });
     expect(riskyFromPhone.record.status).toBe('pending_approval');
+  });
+
+  it('auto-routes unified commands seamlessly between Heimdal Workspace and Windows PC', () => {
+    expect(inferCommandDomain('Switch to light mode')).toBe('platform');
+    expect(inferCommandDomain('Pause focus')).toBe('platform');
+    expect(inferCommandDomain('Open finance')).toBe('platform');
+    expect(inferCommandDomain('Log 3200 KES hosting')).toBe('platform');
+
+    expect(inferCommandDomain('Open VS Code')).toBe('desktop');
+    expect(inferCommandDomain('Check battery level')).toBe('desktop');
+    expect(inferCommandDomain('PC status')).toBe('desktop');
+    expect(inferCommandDomain('Read screen')).toBe('desktop');
+    expect(inferCommandDomain('Lock PC')).toBe('desktop');
+    expect(inferCommandDomain('Open https://github.com')).toBe('desktop');
+
+    expect(parseUnifiedCommand('Open VS Code', { source: 'windows', windowsDeviceId: 'pc_1' })).toMatchObject({
+      domain: 'desktop',
+      toolName: 'open_app',
+      deviceId: 'pc_1',
+      source: 'windows',
+    });
+    expect(parseUnifiedCommand('Pause focus', { source: 'android' })).toMatchObject({
+      domain: 'platform',
+      toolName: 'update_workspace_preferences',
+      source: 'android',
+    });
   });
 });
