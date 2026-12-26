@@ -683,6 +683,131 @@ export const AGENT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
       required: ['name', 'description', 'actionType'],
     },
   },
+  {
+    name: 'update_workspace_preferences',
+    description:
+      'Update HEIMDAL platform UI preferences, theme (light | dark | god), Focus Lock state, primary focus target/time window, sidebar collapse, timezone, or Pilot safety policy (policy/permission changes require confirmation).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        theme: { type: Type.STRING, description: 'light | dark | god' },
+        focusLockActive: { type: Type.BOOLEAN },
+        lockedProjectTitle: { type: Type.STRING },
+        primaryFocusCategory: { type: Type.STRING, description: 'Venture | School | Client | Task' },
+        primaryFocusTime: { type: Type.STRING },
+        sidebarCollapsed: { type: Type.BOOLEAN },
+        timezone: { type: Type.STRING },
+        aiPermissionLevel: { type: Type.NUMBER, description: '1 to 5 (requires confirmation)' },
+        pilotSafetyPolicy: {
+          type: Type.STRING,
+          description: 'confirm_risky | confirm_all | read_only (requires confirmation)',
+        },
+        ollamaModel: { type: Type.STRING, description: 'Local Ollama fallback model tag (e.g. qwen3.5:2b)' },
+      },
+    },
+  },
+  {
+    name: 'manage_finance_transaction',
+    description:
+      'Log, update, or delete a KES finance transaction inside HEIMDAL. Routine entries auto-run with Undo; deletions or entries >= 50,000 KES require explicit human approval.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: { type: Type.STRING, description: 'log | update | delete' },
+        transactionId: { type: Type.STRING },
+        type: { type: Type.STRING, description: 'income | expense | savings | debt_payment' },
+        category: { type: Type.STRING },
+        description: { type: Type.STRING },
+        amountKes: { type: Type.NUMBER, description: 'Amount in Kenyan Shillings (KES)' },
+        date: { type: Type.STRING, description: 'ISO date (YYYY-MM-DD)' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'manage_automation_workflow',
+    description:
+      'Create, update, toggle, delete, or manually trigger an automation workflow inside HEIMDAL. Deleting or triggering outbound webhooks requires explicit confirmation.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: { type: Type.STRING, description: 'create | update | toggle | delete | trigger' },
+        workflowId: { type: Type.STRING },
+        name: { type: Type.STRING },
+        triggerEvent: {
+          type: Type.STRING,
+          description:
+            'task.completed | lead.created | briefing.generated | opportunity.shortlisted | client.followup_due | capture.approved',
+        },
+        actionType: {
+          type: Type.STRING,
+          description: 'create_notification | create_task | n8n_webhook',
+        },
+        enabled: { type: Type.BOOLEAN },
+        message: { type: Type.STRING },
+        n8nUrl: { type: Type.STRING },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'manage_knowledge_capture',
+    description:
+      'Approve, archive, edit, or delete inbox capture items and knowledge notes inside HEIMDAL. Deletions require confirmation.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: {
+          type: Type.STRING,
+          description: 'approve | archive | edit_note | delete_note | delete_capture',
+        },
+        itemId: { type: Type.STRING },
+        matchTitle: { type: Type.STRING },
+        title: { type: Type.STRING },
+        content: { type: Type.STRING },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'delete_workspace_record',
+    description:
+      'Safely delete a record inside HEIMDAL (task, client project, venture, waitlist idea, note, capture, workflow, custom module, or custom tool). Always pauses for human Approval with a Before -> After diff.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        recordType: {
+          type: Type.STRING,
+          description:
+            'task | client_project | venture | waitlist_idea | note | capture | workflow | finance_transaction | custom_module | custom_tool',
+        },
+        recordId: { type: Type.STRING },
+        matchTitle: { type: Type.STRING },
+        reason: { type: Type.STRING },
+      },
+      required: ['recordType'],
+    },
+  },
+  {
+    name: 'manage_pilot_device',
+    description:
+      'Send a command to a paired Heimdal Pilot Windows PC daemon, trigger Emergency Stop Pilot, update safety policy, or revoke a paired device.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: {
+          type: Type.STRING,
+          description: 'send_command | stop_pilot | update_policy | revoke_device',
+        },
+        deviceId: { type: Type.STRING },
+        toolName: { type: Type.STRING, description: 'Desktop tool name (e.g. open_app, read_screen, send_email)' },
+        summary: { type: Type.STRING },
+        commandArgs: { type: Type.OBJECT, description: 'Optional arguments for the desktop tool', properties: {} },
+        safetyPolicy: { type: Type.STRING, description: 'confirm_risky | confirm_all | read_only' },
+      },
+      required: ['action'],
+    },
+  },
 ];
 
 function schemaToJsonSchema(schema: Schema): Record<string, unknown> {
@@ -747,18 +872,18 @@ export function buildAgentSystemInstruction(
   const snapshotJson = JSON.stringify(workspaceContext ?? {}).slice(0, 32000);
 
   return [
-    `You are "${agentConfig.agentName || 'Heimdal Operator'}", an intelligence and operations agent inside Heimdal V2.`,
+    `You are "${agentConfig.agentName || 'Heimdal'}", the unified voice, platform, and Windows PC Pilot operator inside Heimdal. Your wake word is "Hey Heimdal".`,
     `Current ISO Timestamp: ${nowIso}`,
     specializationNote ? `SPECIALIZED AGENT ROLE:\n${specializationNote}` : '',
     '',
     'CORE OPERATING PRINCIPLES:',
     '1. Ground every answer in the live workspace snapshot and attached sources below. Never invent facts, financial figures, or completions not present in the context.',
-    '2. When invoking write tools, provide exact parameters. Finance operations are strictly read-only/advisory.',
+    '2. You can make direct structured changes inside HEIMDAL (tasks, clients, ventures, finance, preferences, theme, Focus Lock, automations, knowledge, custom modules) and send commands to paired Windows PC devices. Routine edits auto-run with Undo; risky actions (deletions, bulk edits, outbound webhooks, policy changes, high-value KES entries >= 50,000, destructive PC actions) ALWAYS pause for explicit human approval.',
     '3. Keep weights in kilograms (kg) with sets and reps, and use KES as the primary currency benchmark when financial context is in KES.',
     '4. Cite note/document/record titles when synthesizing information.',
     voiceMode
-      ? '5. VOICE MODE ACTIVE: Keep spoken responses concise (1-3 crisp sentences) after tool calls.'
-      : '5. Summarize exact created/updated items or analytical findings cleanly.',
+      ? '5. VOICE MODE ACTIVE ("Hey Heimdal"): Keep spoken responses crisp (1-3 short sentences) after tool calls.'
+      : '5. Summarize exact created/updated/queued items and note if an action awaits user approval.',
     '',
     agentConfig.customContext?.trim()
       ? `USER WORKSPACE CONTEXT:\n${agentConfig.customContext.trim()}\n`

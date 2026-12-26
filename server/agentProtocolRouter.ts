@@ -12,6 +12,7 @@ import {
   loginAgentAccount,
   recordA2ATask,
   registerAgentAccount,
+  revokeAgentSessionToken,
   rotateAgentApiKey,
   updateAgentProfile,
   upsertOwnerModule,
@@ -19,7 +20,7 @@ import {
 import { initializeCommPrefsForNewAccount } from './accountPrivacyRouter.ts';
 import { AGENT_FUNCTION_DECLARATIONS } from './agentTools.ts';
 import { getProvidersWithStatus } from './agentService.ts';
-import type { AuthenticatedRequest } from './ai/authMiddleware.ts';
+import { extractBearerToken, type AuthenticatedRequest } from './ai/authMiddleware.ts';
 
 const CustomFieldSchema = z.object({
   id: z.string().trim().min(1).max(64),
@@ -96,6 +97,9 @@ export function createAgentAuthRouter() {
   router.post('/login', (req, res) => {
     const result = loginAgentAccount(req.body);
     if (!result.ok) {
+      if (result.retryAfterSec) {
+        res.setHeader('Retry-After', String(result.retryAfterSec));
+      }
       res.status(result.status).json({ ok: false, error: result.error });
       return;
     }
@@ -156,6 +160,12 @@ export function createAgentProtectedAuthRouter() {
       return;
     }
     res.json({ ok: true, agent: outcome.agent });
+  });
+
+  router.post('/logout', (req: AuthenticatedRequest, res) => {
+    const token = extractBearerToken(req.headers.authorization);
+    const revoked = token ? revokeAgentSessionToken(token) : false;
+    res.json({ ok: true, revoked, loggedOutAt: new Date().toISOString() });
   });
 
   return router;

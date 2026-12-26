@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import http from 'http';
+import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -54,6 +55,11 @@ import {
   createPrivacyPublicRouter,
   handleDeleteAccountRequest,
 } from './server/accountPrivacyRouter.ts';
+import {
+  attachPilotWebSocketServer,
+  createPilotProtectedRouter,
+  createPilotPublicRouter,
+} from './server/pilot/pilotRouter.ts';
 import { selectRoutePlan } from './server/ai/modelRouter.ts';
 import { ProviderCallError } from './server/ai/providerErrors.ts';
 import { sharedProviderRegistry } from './server/ai/providerRegistry.ts';
@@ -73,6 +79,7 @@ import {
   type AgentVoiceName,
 } from './src/lib/agentProviders.ts';
 import type { RoutingMode, TaskProfile } from './src/lib/ai/aiTypes.ts';
+import { APP_RELEASE_VERSION, RELEASE_NOTES } from './src/data/releaseNotes.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const rootDir = import.meta.dirname;
@@ -228,11 +235,14 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
   const testLimiter = createDualRateLimiter(20, 40, 60_000);
   const authLimiter = createDualRateLimiter(15, 30, 60_000);
 
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
+    if (process.env.NODE_ENV === 'production' || req.secure) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
 
@@ -266,10 +276,19 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
+      version: APP_RELEASE_VERSION,
       liveModel: GEMINI_LIVE_MODEL,
       authRequired: true,
       agentProtocols: ['mcp', 'a2a', 'json-rpc', 'rest', 'websocket'],
       agentPassUsdMonthly: 29,
+    });
+  });
+
+  app.get('/api/releases', (_req, res) => {
+    res.json({
+      ok: true,
+      currentVersion: APP_RELEASE_VERSION,
+      releases: RELEASE_NOTES,
     });
   });
 
@@ -337,6 +356,8 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
   app.use('/api/billing/mpesa', requireAuth, createMpesaProtectedBillingRouter());
   app.use('/api/privacy', createPrivacyPublicRouter());
   app.use('/api/privacy', requireAuth, createPrivacyProtectedRouter());
+  app.use('/api/pilot', createPilotPublicRouter());
+  app.use('/api/pilot', requireAuth, createPilotProtectedRouter());
   app.delete('/api/account', requireAuth, (req: AuthenticatedRequest, res) => {
     void handleDeleteAccountRequest(req, res);
   });
@@ -940,17 +961,33 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
 
   app.post('/api/webhooks/n8n/:workflowId', (req, res) => {
     const expectedSecret = process.env.N8N_WEBHOOK_SECRET?.trim();
-    const provided =
-      typeof req.headers['x-webhook-secret'] === 'string'
-        ? req.headers['x-webhook-secret'].trim()
-        : '';
-    if (expectedSecret && provided !== expectedSecret) {
-      res.status(401).json({ ok: false, error: 'Invalid webhook secret.' });
+    if (!expectedSecret && process.env.NODE_ENV === 'production') {
+      res.status(503).json({ ok: false, error: 'Webhook verification secret is not configured.' });
+      return;
+    }
+    if (expectedSecret) {
+      const provided =
+        typeof req.headers['x-webhook-secret'] === 'string'
+          ? req.headers['x-webhook-secret'].trim()
+          : '';
+      const expectedBuf = Buffer.from(expectedSecret, 'utf8');
+      const providedBuf = Buffer.from(provided, 'utf8');
+      const match =
+        expectedBuf.length === providedBuf.length &&
+        crypto.timingSafeEqual(expectedBuf, providedBuf);
+      if (!match) {
+        res.status(401).json({ ok: false, error: 'Invalid webhook secret.' });
+        return;
+      }
+    }
+    const cleanWorkflowId = String(req.params.workflowId || '').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 80);
+    if (!cleanWorkflowId) {
+      res.status(400).json({ ok: false, error: 'Invalid workflow identifier.' });
       return;
     }
     res.json({
       ok: true,
-      workflowId: String(req.params.workflowId).slice(0, 80),
+      workflowId: cleanWorkflowId,
       receivedAt: new Date().toISOString(),
     });
   });
@@ -1218,6 +1255,11 @@ async function startServer() {
   const { app, wsTicketStore, verifyToken } = buildHeimdalApp();
   const httpServer = http.createServer(app);
   const wss = attachLiveWebSocketServer(httpServer, { wsTicketStore, verifyToken });
+  const pilotWss = attachPilotWebSocketServer(httpServer, {
+    wsTicketStore,
+    verifyToken,
+    isOriginAllowed,
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -1277,6 +1319,14 @@ async function startServer() {
         // Ignore close errors
       }
     }
+    for (const client of pilotWss.clients) {
+      try {
+        client.close(1001, 'Server shutting down');
+      } catch {
+        // Ignore close errors
+      }
+    }
+    pilotWss.close();
     wss.close(() => {
       httpServer.close(() => process.exit(0));
     });

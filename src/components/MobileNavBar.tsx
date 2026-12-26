@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { usePilot } from '../context/PilotContext';
 import { normalizeV2Route } from '../lib/heimdalV2Helpers';
 import { V2ModuleRoute } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -29,6 +30,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 export const MobileNavBar: React.FC = () => {
   const { state, setActiveRoute, toggleFocusLock, setTunnelVisionOpen } = useWorkspace();
   const { setQuickCaptureOpen, data, startTutorial, tutorialStepIndex } = useHeimdalV2();
+  const { pendingApprovals } = usePilot();
   const [moreOpen, setMoreOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
 
@@ -36,7 +38,8 @@ export const MobileNavBar: React.FC = () => {
     onEscape: () => setMoreOpen(false),
   });
 
-  const activeModule = normalizeV2Route(state.activeRoute);
+  const rawModule = normalizeV2Route(state.activeRoute);
+  const activeModule = rawModule === 'pilot' ? 'intelligence' : rawModule;
 
   const primaryTabs: {
     id: V2ModuleRoute | 'capture';
@@ -197,7 +200,15 @@ export const MobileNavBar: React.FC = () => {
                     : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
-                <Icon className="w-5 h-5" />
+                <span className="relative inline-flex">
+                  <Icon className="w-5 h-5" />
+                  {tab.id === 'intelligence' && pendingApprovals.length > 0 && (
+                    <span
+                      aria-label={`${pendingApprovals.length} pending approvals`}
+                      className="w-2 h-2 rounded-full bg-warning absolute -top-0.5 -right-1"
+                    />
+                  )}
+                </span>
                 <span className="font-label text-[10px] leading-tight whitespace-nowrap">
                   {tab.label}
                 </span>

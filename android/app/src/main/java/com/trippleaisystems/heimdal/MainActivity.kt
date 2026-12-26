@@ -359,6 +359,27 @@ class MainActivity : AppCompatActivity() {
                 obj.put("type", "navigate")
                 obj.put("route", "productivity")
             }
+            "pair" -> {
+                obj.put("type", "pair")
+                uri.getQueryParameter("code")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    obj.put("pairingCode", it.take(32))
+                }
+            }
+            "pilot-approve" -> {
+                obj.put("type", "pilot-approve")
+                uri.getQueryParameter("actionId")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    obj.put("actionId", it.take(120))
+                }
+            }
+            "pc-command", "pc" -> {
+                obj.put("type", "pc-command")
+                uri.getQueryParameter("prompt")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    obj.put("commandPrompt", it.take(320))
+                }
+                uri.getQueryParameter("tool")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    obj.put("toolName", it.take(80))
+                }
+            }
             "ai", "voice" -> {
                 obj.put("type", "navigate")
                 obj.put("route", "intelligence")

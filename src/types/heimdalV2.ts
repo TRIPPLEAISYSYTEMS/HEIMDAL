@@ -19,6 +19,7 @@ export type V2ModuleRoute =
   | 'wellness'
   | 'knowledge'
   | 'automations'
+  | 'pilot'
   | 'analytics'
   | 'settings';
 

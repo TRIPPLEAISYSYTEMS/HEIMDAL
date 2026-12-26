@@ -38,6 +38,18 @@
     </shortcut>
     <shortcut
         android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ai"
+        android:shortcutId="pc_remote"
+        android:shortcutLongLabel="@string/shortcut_pc_remote_long"
+        android:shortcutShortLabel="@string/shortcut_pc_remote_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="heimdal://pc-command"
+            android:targetClass="com.trippleaisystems.heimdal.MainActivity"
+            android:targetPackage="com.trippleaisystems.heimdal" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
         android:icon="@drawable/ic_shortcut_tasks"
         android:shortcutId="priority_tasks"
         android:shortcutLongLabel="@string/shortcut_tasks_long"

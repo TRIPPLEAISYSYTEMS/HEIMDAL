@@ -108,7 +108,7 @@ function readLocalV2(uid: string | null): HeimdalV2Data {
   return readLocalV2Snapshot(uid) ?? createInitialHeimdalV2Data();
 }
 
-interface HeimdalV2ContextValue {
+export interface HeimdalV2ContextValue {
   data: HeimdalV2Data;
   quickCaptureOpen: boolean;
   setQuickCaptureOpen: (open: boolean) => void;

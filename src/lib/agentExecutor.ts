@@ -30,10 +30,20 @@ const VALID_EFFORTS: readonly EffortTier[] = ['Low Effort', 'Medium Effort', 'Hi
 const VALID_STAGES: readonly PipelineStage[] = ['Discovery', 'In Progress', 'Review', 'Delivered'];
 const VALID_ROUTES: readonly DomainRoute[] = [
   'command-center',
-  'school',
+  'intelligence',
+  'productivity',
   'ventures',
   'clients',
+  'finance',
+  'learning',
   'wellness',
+  'knowledge',
+  'automations',
+  'pilot',
+  'analytics',
+  'settings',
+  // Legacy routes
+  'school',
   'waitlist',
   'history',
   'calendar-tasks',

@@ -49,6 +49,9 @@ import { openConsentPreferencesModal } from '../lib/consentManager';
 import { openLegalDocument } from './LegalDocsView';
 import { OPERATOR_CONFIG } from '../config/legalConfig';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { SecurityDocsPanel } from '../components/SecurityDocsPanel';
+import { openReleaseNotesModal } from '../components/ReleaseNotesModal';
+import { APP_RELEASE_VERSION } from '../data/releaseNotes';
 import {
   HEIMDAL_ACTIONS_APK_URL,
   HEIMDAL_APK_VERSION,
@@ -1106,6 +1109,13 @@ export const SettingsView: React.FC = () => {
               </span>
               <button
                 type="button"
+                onClick={() => openReleaseNotesModal('updates')}
+                className="px-3 py-2 rounded-lg glass-btn text-xs font-label text-on-surface cursor-pointer"
+              >
+                Release Notes (v{APP_RELEASE_VERSION})
+              </button>
+              <button
+                type="button"
                 onClick={() => openConsentPreferencesModal()}
                 className="px-3 py-2 rounded-lg glass-btn-cyan text-xs font-label cursor-pointer"
               >
@@ -1234,6 +1244,10 @@ export const SettingsView: React.FC = () => {
               <span>Delete Account &amp; Data</span>
             </button>
           </section>
+
+          <div className="lg:col-span-2">
+            <SecurityDocsPanel />
+          </div>
         </div>
       )}
 

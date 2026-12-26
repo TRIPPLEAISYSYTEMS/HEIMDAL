@@ -44,9 +44,21 @@ export interface HeimdalNativeInterface {
 }
 
 export interface HeimdalDeepLinkEvent {
-  type: 'navigate' | 'capture' | 'toggle-focus' | 'toggle-task' | 'shared-text';
+  type:
+    | 'navigate'
+    | 'capture'
+    | 'toggle-focus'
+    | 'toggle-task'
+    | 'shared-text'
+    | 'pair'
+    | 'pilot-approve'
+    | 'pc-command';
   route?: DomainRoute;
   taskId?: string;
+  pairingCode?: string;
+  actionId?: string;
+  commandPrompt?: string;
+  toolName?: string;
   sharedTitle?: string;
   sharedText?: string;
   sharedUrl?: string;
@@ -70,6 +82,7 @@ const VALID_ROUTES = new Set<DomainRoute>([
   'wellness',
   'knowledge',
   'automations',
+  'pilot',
   'analytics',
   'settings',
   'school',
@@ -206,6 +219,25 @@ export function parseDeepLinkUrl(rawUrl: string): HeimdalDeepLinkEvent | null {
       if (action === 'tasks') {
         return { type: 'navigate', route: 'productivity' };
       }
+      if (action === 'pair') {
+        return {
+          type: 'pair',
+          pairingCode: parsed.searchParams.get('code')?.trim() || undefined,
+        };
+      }
+      if (action === 'pilot-approve') {
+        return {
+          type: 'pilot-approve',
+          actionId: parsed.searchParams.get('actionId')?.trim() || undefined,
+        };
+      }
+      if (action === 'pc-command' || action === 'pc') {
+        return {
+          type: 'pc-command',
+          commandPrompt: parsed.searchParams.get('prompt')?.trim().slice(0, 320) || undefined,
+          toolName: parsed.searchParams.get('tool')?.trim().slice(0, 80) || undefined,
+        };
+      }
       if (action === 'ai' || action === 'voice' || action === 'agent-studio') {
         return { type: 'navigate', route: 'intelligence' };
       }
@@ -227,6 +259,25 @@ export function parseDeepLinkUrl(rawUrl: string): HeimdalDeepLinkEvent | null {
     }
     if (actionParam === 'focus') {
       return { type: 'toggle-focus' };
+    }
+    if (actionParam === 'pair') {
+      return {
+        type: 'pair',
+        pairingCode: parsed.searchParams.get('code')?.trim() || undefined,
+      };
+    }
+    if (actionParam === 'pilot-approve') {
+      return {
+        type: 'pilot-approve',
+        actionId: parsed.searchParams.get('actionId')?.trim() || undefined,
+      };
+    }
+    if (actionParam === 'pc-command') {
+      return {
+        type: 'pc-command',
+        commandPrompt: parsed.searchParams.get('prompt')?.trim().slice(0, 320) || undefined,
+        toolName: parsed.searchParams.get('tool')?.trim().slice(0, 80) || undefined,
+      };
     }
     if (actionParam === 'toggle-task') {
       const taskId = parsed.searchParams.get('taskId')?.trim();
@@ -271,6 +322,10 @@ export function subscribeAndroidDeepLinks(
     cleanedUrl.searchParams.delete('action');
     cleanedUrl.searchParams.delete('route');
     cleanedUrl.searchParams.delete('taskId');
+    cleanedUrl.searchParams.delete('code');
+    cleanedUrl.searchParams.delete('actionId');
+    cleanedUrl.searchParams.delete('prompt');
+    cleanedUrl.searchParams.delete('tool');
     cleanedUrl.searchParams.delete('title');
     cleanedUrl.searchParams.delete('text');
     cleanedUrl.searchParams.delete('url');

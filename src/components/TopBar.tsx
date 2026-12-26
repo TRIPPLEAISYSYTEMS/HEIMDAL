@@ -8,6 +8,7 @@ import {
   Check,
   LogIn,
   LogOut,
+  Megaphone,
   Moon,
   PanelRightClose,
   PanelRightOpen,
@@ -27,10 +28,11 @@ import { safeHttpsUrl } from '../lib/workspaceSync';
 import { normalizeV2Route } from '../lib/heimdalV2Helpers';
 import { V2ModuleRoute } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
+import { openReleaseNotesModal, useHasUnseenRelease } from './ReleaseNotesModal';
 
 const MODULE_LABELS: Record<V2ModuleRoute, string> = {
   'command-center': 'Command Center',
-  intelligence: 'AI Intelligence',
+  intelligence: 'Heimdal AI Workspace',
   productivity: 'Productivity & Calendar',
   ventures: 'Ventures & Opportunities',
   clients: 'Clients & CRM',
@@ -39,6 +41,7 @@ const MODULE_LABELS: Record<V2ModuleRoute, string> = {
   wellness: 'Wellness & Fitness',
   knowledge: 'Knowledge & Capture',
   automations: 'Automations & Integrations',
+  pilot: 'Heimdal AI — Pilot',
   analytics: 'Growth, Analytics & Vault',
   settings: 'Settings & Governance',
 };
@@ -69,6 +72,7 @@ export const TopBar: React.FC = () => {
   const { user, signOutUser, exitGuestMode, authLoading } = useAuth();
   const { alarms, ringingAlarms } = useGoogleWorkspace();
   const isOnline = useOnlineStatus();
+  const hasUnseenRelease = useHasUnseenRelease();
 
   const safeAvatarUrl = safeHttpsUrl(user?.photoURL);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -281,15 +285,28 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveRoute('intelligence')}
-          aria-label="Open AI Intelligence"
-          title="Open AI Intelligence"
+          aria-label="Open Heimdal AI Workspace"
+          title="Open Heimdal AI Workspace"
           className={`hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg cursor-pointer ${
-            activeModule === 'intelligence'
+            activeModule === 'intelligence' || activeModule === 'pilot'
               ? 'glass-btn-cyan text-primary'
               : 'glass-btn text-on-surface-variant hover:text-primary'
           }`}
         >
           <Bot className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openReleaseNotesModal('updates')}
+          aria-label={hasUnseenRelease ? "What's New — unread update notes" : "What's New & Release Notes"}
+          title="What's New & Release Notes"
+          className="relative hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg glass-btn text-on-surface-variant hover:text-primary cursor-pointer"
+        >
+          <Megaphone className="w-4 h-4" />
+          {hasUnseenRelease && (
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-warning" />
+          )}
         </button>
 
         <button

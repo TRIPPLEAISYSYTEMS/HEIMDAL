@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { HeimdalV2Provider, useHeimdalV2 } from './context/HeimdalV2Context';
 import { GoogleWorkspaceProvider, useGoogleWorkspace } from './context/GoogleWorkspaceContext';
+import { PilotProvider, usePilot } from './context/PilotContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConstellationBackground } from './components/ConstellationBackground';
 import { AuthGate } from './components/AuthGate';
@@ -21,10 +22,11 @@ import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OnboardingTutorial } from './components/OnboardingTutorial';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { ReleaseNotesModal, ReleaseUpdateBanner } from './components/ReleaseNotesModal';
 import { LegalDocsModal, LegalFooterStrip } from './views/LegalDocsView';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { CommandCenterView } from './views/CommandCenterView';
-import { IntelligenceView } from './views/IntelligenceView';
+import { IntelligenceView, type HubTabId } from './views/IntelligenceView';
 import { ProductivityView } from './views/ProductivityView';
 import { VenturesMetricsView } from './views/VenturesMetricsView';
 import { ClientPipelineView } from './views/ClientPipelineView';
@@ -37,6 +39,9 @@ import { AnalyticsView } from './views/AnalyticsView';
 import { SettingsView } from './views/SettingsView';
 import { WaitlistIncubatorView } from './views/WaitlistIncubatorView';
 import { HistoryAchievementsView } from './views/HistoryAchievementsView';
+import { PilotOrbHud } from './components/pilot/PilotOrbHud';
+import { ApprovalPromptModal } from './components/pilot/ApprovalPromptModal';
+import { PairPcModal } from './components/pilot/PairPcModal';
 import { DomainRoute, V2ModuleRoute } from './types/neuralTrack';
 import { normalizeV2Route } from './lib/heimdalV2Helpers';
 import {
@@ -44,12 +49,14 @@ import {
   syncWidgetSnapshotToAndroid,
   triggerNativeHaptic,
 } from './lib/androidBridge';
+import { parsePilotCommand } from './lib/pilot/commandDispatch';
 
 const WorkspaceShell: React.FC = () => {
   const { state, setActiveRoute, toggleFocusLock, togglePriorityTask, toasts, pushToast } =
     useWorkspace();
   const { data: v2Data, setQuickCaptureOpen } = useHeimdalV2();
   const { ringingAlarms, snoozeAlarm, dismissAlarm } = useGoogleWorkspace();
+  const { startPairingFlow, devices, dispatchAction } = usePilot();
   const {
     user,
     emailVerified,
@@ -65,6 +72,10 @@ const WorkspaceShell: React.FC = () => {
     refreshVerificationStatus,
   } = useAuth();
   const [newRecoveryPassword, setNewRecoveryPassword] = useState('');
+  const [aiTabRequest, setAiTabRequest] = useState<{ tab: HubTabId; nonce: number }>({
+    tab: 'chat',
+    nonce: 0,
+  });
   const recoveryDialogRef = useRef<HTMLFormElement>(null);
 
   useFocusTrap(recoveryDialogRef, passwordRecovery, dismissPasswordRecovery);
@@ -74,7 +85,7 @@ const WorkspaceShell: React.FC = () => {
   useEffect(() => {
     const titles: Record<DomainRoute, string> = {
       'command-center': 'Heimdal — Command Center',
-      intelligence: 'Heimdal — AI Intelligence',
+      intelligence: 'Heimdal — AI Workspace',
       productivity: 'Heimdal — Productivity, Calendar & Tasks',
       ventures: 'Heimdal — Ventures & Opportunity Intelligence',
       clients: 'Heimdal — Clients & CRM',
@@ -84,12 +95,13 @@ const WorkspaceShell: React.FC = () => {
       wellness: 'Heimdal — Wellness & Training',
       knowledge: 'Heimdal — Knowledge Graph & Inbox',
       automations: 'Heimdal — Automations & Integrations',
+      pilot: 'Heimdal — AI Workspace (Pilot & Devices)',
       analytics: 'Heimdal — Growth, Analytics & Vault',
       settings: 'Heimdal — Preferences & AI Permissions',
       waitlist: 'Heimdal — Idea/Project Waitlist & Incubator',
       history: 'Heimdal — Achievements & Work History',
       'calendar-tasks': 'Heimdal — Productivity, Calendar & Alarms',
-      agent: 'Heimdal — AI Intelligence',
+      agent: 'Heimdal — AI Workspace',
     };
     document.title = titles[state.activeRoute] ?? 'Heimdal — Personal Intelligence OS';
   }, [state.activeRoute]);
@@ -121,6 +133,39 @@ const WorkspaceShell: React.FC = () => {
         triggerNativeHaptic('success');
         return;
       }
+      if (evt.type === 'pair') {
+        setAiTabRequest((prev) => ({ tab: 'devices', nonce: prev.nonce + 1 }));
+        setActiveRoute('intelligence');
+        void startPairingFlow();
+        triggerNativeHaptic('medium');
+        return;
+      }
+      if (evt.type === 'pilot-approve') {
+        setAiTabRequest((prev) => ({ tab: 'approvals', nonce: prev.nonce + 1 }));
+        setActiveRoute('intelligence');
+        triggerNativeHaptic('warning');
+        return;
+      }
+      if (evt.type === 'pc-command') {
+        const onlinePc = devices.find((d) => d.platform === 'windows' && d.online);
+        setAiTabRequest((prev) => ({
+          tab: onlinePc || evt.commandPrompt ? 'chat' : 'devices',
+          nonce: prev.nonce + 1,
+        }));
+        setActiveRoute('intelligence');
+        if (evt.commandPrompt) {
+          const parsed = parsePilotCommand(evt.commandPrompt, 'desktop', {
+            source: 'android',
+            windowsDeviceId: onlinePc?.deviceId,
+          });
+          if (evt.toolName) {
+            parsed.toolName = evt.toolName;
+          }
+          void dispatchAction(parsed);
+        }
+        triggerNativeHaptic('medium');
+        return;
+      }
       if (evt.type === 'capture' || evt.type === 'shared-text') {
         setQuickCaptureOpen(true);
         if (evt.sharedTitle || evt.sharedText || evt.sharedUrl) {
@@ -137,7 +182,15 @@ const WorkspaceShell: React.FC = () => {
         triggerNativeHaptic('light');
       }
     });
-  }, [setActiveRoute, setQuickCaptureOpen, toggleFocusLock, togglePriorityTask]);
+  }, [
+    devices,
+    dispatchAction,
+    setActiveRoute,
+    setQuickCaptureOpen,
+    startPairingFlow,
+    toggleFocusLock,
+    togglePriorityTask,
+  ]);
 
   const showAuthGate = !authReady || (!user && !guestMode);
 
@@ -154,6 +207,7 @@ const WorkspaceShell: React.FC = () => {
 
             <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">
               <TopBar />
+              <ReleaseUpdateBanner />
 
               {user && !emailVerified && (
                 <div
@@ -238,7 +292,18 @@ const WorkspaceShell: React.FC = () => {
                   title="This domain module hit a display error"
                 >
                   {canonicalRoute === 'command-center' && <CommandCenterView />}
-                  {canonicalRoute === 'intelligence' && <IntelligenceView />}
+                  {(canonicalRoute === 'intelligence' || canonicalRoute === 'pilot') && (
+                    <IntelligenceView
+                      initialTab={
+                        aiTabRequest.nonce > 0
+                          ? aiTabRequest.tab
+                          : canonicalRoute === 'pilot'
+                          ? 'devices'
+                          : 'chat'
+                      }
+                      tabRequestNonce={aiTabRequest.nonce}
+                    />
+                  )}
                   {canonicalRoute === 'productivity' && <ProductivityView />}
                   {state.activeRoute === 'waitlist' ? (
                     <WaitlistIncubatorView />
@@ -282,6 +347,10 @@ const WorkspaceShell: React.FC = () => {
           <TunnelVisionModal />
           <SettingsModal />
           <OnboardingTutorial />
+          <PilotOrbHud />
+          <ApprovalPromptModal />
+          <PairPcModal />
+          <ReleaseNotesModal />
         </>
       )}
 
@@ -398,7 +467,9 @@ export default function App() {
         <WorkspaceProvider>
           <HeimdalV2Provider>
             <GoogleWorkspaceProvider>
-              <WorkspaceShell />
+              <PilotProvider>
+                <WorkspaceShell />
+              </PilotProvider>
             </GoogleWorkspaceProvider>
           </HeimdalV2Provider>
         </WorkspaceProvider>

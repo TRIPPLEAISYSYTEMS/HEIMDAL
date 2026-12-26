@@ -21,6 +21,8 @@ import {
 import { openConsentPreferencesModal } from '../lib/consentManager';
 import { unsubscribeEmailClient } from '../lib/ai/aiApiClient';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { openReleaseNotesModal } from '../components/ReleaseNotesModal';
+import { APP_RELEASE_VERSION } from '../data/releaseNotes';
 
 const legalOpenListeners = new Set<(section: LegalDocSectionId) => void>();
 
@@ -64,6 +66,20 @@ export const LegalFooterStrip: React.FC<{ className?: string }> = ({ className =
             className="text-on-surface-variant hover:text-primary underline underline-offset-2 transition-colors cursor-pointer"
           >
             Cookie Preferences
+          </button>
+          <button
+            type="button"
+            onClick={() => openReleaseNotesModal('updates')}
+            className="text-on-surface-variant hover:text-primary underline underline-offset-2 transition-colors cursor-pointer tabular-nums"
+          >
+            Release Notes (v{APP_RELEASE_VERSION})
+          </button>
+          <button
+            type="button"
+            onClick={() => openReleaseNotesModal('security')}
+            className="text-on-surface-variant hover:text-primary underline underline-offset-2 transition-colors cursor-pointer"
+          >
+            Security Checklist
           </button>
         </div>
         <span className="text-[11px] text-on-surface-variant">

@@ -1,0 +1,278 @@
+export type ReleaseHighlightCategory = 'feature' | 'security' | 'improvement';
+
+export interface ReleaseNoteEntry {
+  version: string;
+  date: string;
+  title: string;
+  summary: string;
+  noticeBanner: string;
+  highlights: {
+    category: ReleaseHighlightCategory;
+    title: string;
+    detail: string;
+  }[];
+}
+
+export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
+
+/**
+ * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
+ * whenever shipping changes so users automatically see a What's New notice.
+ */
+export const APP_RELEASE_VERSION = '2.6.0';
+
+export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.6.0',
+    date: '2026-12-26',
+    title: 'Unified Heimdal AI Workspace, Release Notes & Security Controls',
+    summary:
+      'Combined multi-model AI chat and Heimdal Pilot controls into one workspace, added automatic update notices, and implemented written security, login, data, threat map, and launch checklist safeguards.',
+    noticeBanner:
+      'Update v2.6.0 is live: Unified Heimdal AI Workspace, stronger sign-in lockout & deletion protections, and Five Security Documents.',
+    highlights: [
+      {
+        category: 'feature',
+        title: 'Unified Heimdal AI & Pilot Workspace',
+        detail:
+          'Chat, models & API keys, memory, usage, paired Windows PC/Android devices, approvals, voice settings, and audit/undo now live together under Heimdal AI.',
+      },
+      {
+        category: 'feature',
+        title: 'Live Release Notes & Update Notices',
+        detail:
+          'Every new release now surfaces a dismissible update note so you always know what changed, with full history available anytime from the top bar or Settings.',
+      },
+      {
+        category: 'security',
+        title: 'Login Lockout & Immediate Token Sign-Out',
+        detail:
+          'Repeated failed sign-in attempts now trigger progressive server-side cooldowns, and signing out revokes active agent session tokens immediately.',
+      },
+      {
+        category: 'security',
+        title: 'Complete Deletion & Webhook Verification',
+        detail:
+          'Account deletion now clears paired Pilot devices, pending approvals, pairing codes, and audit logs in addition to workspace, billing, and cloud records. Webhook secrets use constant-time checks.',
+      },
+      {
+        category: 'improvement',
+        title: 'Five Pre-Launch Documents Included',
+        detail:
+          'Written Security Rules, Login Rules, Data Rules, Threat Map, and Launch Checklist are available both in Settings → Privacy, Legal & Data and under docs/security/.',
+      },
+    ],
+  },
+  {
+    version: '2.5.0',
+    date: '2026-12-26',
+    title: 'Heimdal Pilot Bridge & In-Platform Actions',
+    summary:
+      'Added hybrid Web, Android, and Windows PC Pilot orchestration with QR pairing, risk-tiered approvals, and reversible platform edits.',
+    noticeBanner:
+      'Update v2.5.0: Heimdal Pilot QR pairing, human-in-the-loop approvals, and Undo support for platform edits.',
+    highlights: [
+      {
+        category: 'feature',
+        title: 'Windows PC Companion & QR Pairing',
+        detail:
+          'Connect a Windows 10/11 PC using a 5-minute pairing code, SHA-256 hashed device tokens, and instant revocation.',
+      },
+      {
+        category: 'security',
+        title: 'Confirm Risky Actions & 60s Auto-Deny',
+        detail:
+          'Destructive platform edits and risky PC actions pause with Before/After diffs and automatically deny if left unanswered for 60 seconds.',
+      },
+      {
+        category: 'improvement',
+        title: 'Direct In-Platform Controls',
+        detail:
+          'Instruct Heimdal to toggle Focus Lock, switch themes, navigate modules, create tasks, or log KES entries with one-click Undo.',
+      },
+    ],
+  },
+  {
+    version: '2.4.0',
+    date: '2026-12-20',
+    title: 'Multi-Model AI Hub & M-Pesa Billing',
+    summary:
+      'Expanded multi-provider AI routing, bring-your-own-key testing, agent memory vault, and M-Pesa payment workflows.',
+    noticeBanner:
+      'Update v2.4.0: Multi-model AI routing, session BYOK key testing, and M-Pesa billing.',
+    highlights: [
+      {
+        category: 'feature',
+        title: 'Model Library & Provider Keys',
+        detail:
+          'Switch seamlessly between supported cloud providers or a local Ollama endpoint, with isolated BYOK testing and usage tracking.',
+      },
+      {
+        category: 'security',
+        title: 'Privacy & Account Deletion Controls',
+        detail:
+          'Added opt-in communication preferences, public unsubscribe route, cookie preference controls, and self-service data deletion.',
+      },
+    ],
+  },
+];
+
+export const CURRENT_RELEASE = RELEASE_NOTES[0];
+
+export interface GovernanceDocSummary {
+  id: 'security' | 'login' | 'data' | 'threat' | 'launch';
+  number: string;
+  title: string;
+  docPath: string;
+  status: 'Implemented' | 'Pre-Launch Gate';
+  summary: string;
+  checks: { label: string; status: 'Verified' | 'Env-Configured' | 'Pre-Launch Action'; note: string }[];
+}
+
+export const FIVE_DOCUMENTS_SUMMARY: GovernanceDocSummary[] = [
+  {
+    id: 'security',
+    number: '01',
+    title: 'Security Rules',
+    docPath: 'docs/security/01-security-rules.md',
+    status: 'Implemented',
+    summary: 'Server-side input checks, secrets boundaries, login cooldowns, safe rendering, and security headers.',
+    checks: [
+      {
+        label: 'Server-side validation on API routes',
+        status: 'Verified',
+        note: 'Zod schemas and strict allowlists validate auth, modules, tools, privacy, webhook IDs, audio MIME types, and provider IDs before processing.',
+      },
+      {
+        label: 'Code/HTML input safety',
+        status: 'Verified',
+        note: 'React escapes rendered text safely, dynamic URLs validate schemes, and webhook IDs strip unsafe characters.',
+      },
+      {
+        label: 'Passwords & API keys kept out of source code',
+        status: 'Verified',
+        note: 'Passphrases use scrypt with random salts; API keys and device tokens store SHA-256 hashes only; server secrets live in environment variables.',
+      },
+      {
+        label: 'Failed-login slowdown & lockout',
+        status: 'Verified',
+        note: 'IP rate limiting plus progressive per-account lockout after 5 wrong attempts (30s up to 15 min) with Retry-After.',
+      },
+      {
+        label: 'Encryption & dependency maintenance',
+        status: 'Env-Configured',
+        note: 'HSTS enabled in production; TLS terminates at hosting edge. Operator schedules periodic dependency and OS updates.',
+      },
+    ],
+  },
+  {
+    id: 'login',
+    number: '02',
+    title: 'Login Rules',
+    docPath: 'docs/security/02-login-rules.md',
+    status: 'Implemented',
+    summary: 'Distinct identities, server-enforced expiry & sign-out revocation, and a least-privilege access table.',
+    checks: [
+      {
+        label: 'Separate sign-in paths per identity',
+        status: 'Verified',
+        note: 'Human users (Supabase JWT), AI agents (hmd_agent_ key / hmd_tok_ session), and paired PCs (hdp_ device token) each authenticate separately.',
+      },
+      {
+        label: 'Server-enforced session expiry & logout',
+        status: 'Verified',
+        note: '24h HMAC token expiry, 45s single-use WebSocket tickets, 5m pairing codes, and POST /api/agent-auth/logout immediate revocation.',
+      },
+      {
+        label: 'Least-privilege role matrix written down',
+        status: 'Verified',
+        note: 'Guest mode cannot access protected cloud APIs; users and devices only access records scoped to their own owner ID.',
+      },
+      {
+        label: 'Permission change governance',
+        status: 'Verified',
+        note: 'AI execution tiers (L1-L4) and Pilot safety policies are controlled per owner with confirmation gates on risky actions.',
+      },
+    ],
+  },
+  {
+    id: 'data',
+    number: '03',
+    title: 'Data Rules',
+    docPath: 'docs/security/03-data-rules.md',
+    status: 'Implemented',
+    summary: 'Data minimisation, payment provider separation, encryption, verified deletion, and regional privacy laws.',
+    checks: [
+      {
+        label: 'No card numbers stored in database',
+        status: 'Verified',
+        note: 'Billing uses M-Pesa / external payment provider references; cardholder PANs are never accepted or stored by HEIMDAL.',
+      },
+      {
+        label: 'End-to-end deletion workflow',
+        status: 'Verified',
+        note: 'DELETE /api/account clears agent accounts, modules, tools, A2A tasks, M-Pesa session invoices, Pilot devices/approvals/audit logs, quota data, and Supabase records/storage when configured.',
+      },
+      {
+        label: 'Jurisdictional compliance mapping',
+        status: 'Verified',
+        note: 'Covers EU (GDPR), UK (UK GDPR), Brazil (LGPD), Canada (PIPEDA / AB / BC / QC), and Kenya (Data Protection Act, 2019).',
+      },
+      {
+        label: 'Hosting region confirmation',
+        status: 'Env-Configured',
+        note: 'Production Supabase project region and retention SLA must be confirmed by the operator prior to onboarding external clients.',
+      },
+    ],
+  },
+  {
+    id: 'threat',
+    number: '04',
+    title: 'Threat Map',
+    docPath: 'docs/security/04-threat-map.md',
+    status: 'Pre-Launch Gate',
+    summary: 'Entry points ranked by risk across login, forms, uploads, admin/Pilot controls, APIs, and Windows daemon.',
+    checks: [
+      {
+        label: 'Entry points mapped with risk ratings',
+        status: 'Verified',
+        note: 'Covers login, forms/captures, file/audio uploads, settings/Pilot approval panel, REST/WebSocket APIs, webhooks, and Windows companion.',
+      },
+      {
+        label: 'Pre-launch webhook secret enforcement',
+        status: 'Verified',
+        note: 'Production rejects n8n webhooks with 503 if N8N_WEBHOOK_SECRET is unset and verifies secrets via timingSafeEqual.',
+      },
+      {
+        label: 'Independent penetration test before clients',
+        status: 'Pre-Launch Action',
+        note: 'Schedule an authorized external pen test against the deployed staging environment before onboarding external paying clients.',
+      },
+    ],
+  },
+  {
+    id: 'launch',
+    number: '05',
+    title: 'Launch Checklist',
+    docPath: 'docs/security/05-launch-checklist.md',
+    status: 'Pre-Launch Gate',
+    summary: 'Written gate before real clients sign in—verifying all four documents are built, tested, and signed off.',
+    checks: [
+      {
+        label: 'Security & Login rules built and tested',
+        status: 'Verified',
+        note: 'Automated unit/integration tests cover auth enforcement, lockout, token revocation, webhook secret verification, and Pilot risk gating.',
+      },
+      {
+        label: 'Data deletion built and verified',
+        status: 'Verified',
+        note: 'Self-service DELETE /api/account clears server memory stores, Pilot state, and Supabase tables/storage when configured.',
+      },
+      {
+        label: 'Production secrets & pen-test sign-off',
+        status: 'Pre-Launch Action',
+        note: 'Confirm all env vars in hosting Secrets (AGENT_AUTH_SECRET, N8N_WEBHOOK_SECRET, SUPABASE_SERVICE_ROLE_KEY) and record external pen-test results with zero open critical/high findings.',
+      },
+    ],
+  },
+];

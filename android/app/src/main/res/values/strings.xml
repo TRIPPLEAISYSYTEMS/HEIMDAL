@@ -15,4 +15,6 @@
     <string name="shortcut_focus_long">Toggle Focus Lock</string>
     <string name="shortcut_tasks_short">Tasks</string>
     <string name="shortcut_tasks_long">Priority Tasks</string>
+    <string name="shortcut_pc_remote_short">PC Remote</string>
+    <string name="shortcut_pc_remote_long">Control Windows PC</string>
 </resources>

@@ -12,6 +12,7 @@ export type DomainRoute =
   | 'wellness'
   | 'knowledge'
   | 'automations'
+  | 'pilot'
   | 'analytics'
   | 'settings'
   // Legacy V1 route identifiers retained for backward compatibility

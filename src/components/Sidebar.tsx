@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { usePilot } from '../context/PilotContext';
 import { normalizeV2Route } from '../lib/heimdalV2Helpers';
 import { AI_PERMISSION_LEVELS, V2ModuleRoute } from '../types/neuralTrack';
 
@@ -31,10 +32,12 @@ export const Sidebar: React.FC = () => {
     pendingScopeCount,
   } = useWorkspace();
   const { data, updatePreferences } = useHeimdalV2();
+  const { pendingApprovals } = usePilot();
   const { user } = useAuth();
 
   const collapsed = data.preferences.sidebarCollapsed;
-  const activeV2 = normalizeV2Route(state.activeRoute);
+  const rawActiveV2 = normalizeV2Route(state.activeRoute);
+  const activeV2 = rawActiveV2 === 'pilot' ? 'intelligence' : rawActiveV2;
 
   const unprocessedCaptures = data.captureItems.filter((c) => c.status === 'unprocessed').length;
   const dueFlashcards = data.flashcards.filter(
@@ -55,7 +58,12 @@ export const Sidebar: React.FC = () => {
       title: 'Core',
       items: [
         { id: 'command-center', label: 'Command Center', icon: LayoutDashboard },
-        { id: 'intelligence', label: 'Intelligence', icon: Bot },
+        {
+          id: 'intelligence',
+          label: 'Heimdal AI',
+          icon: Bot,
+          badge: pendingApprovals.length || null,
+        },
         {
           id: 'productivity',
           label: 'Productivity',

@@ -91,5 +91,24 @@ describe('androidBridge', () => {
     expect(
       parseDeepLinkUrl('https://trippleaisysytems.github.io/HEIMDAL/?action=toggle-task&taskId=t-3')
     ).toEqual({ type: 'toggle-task', taskId: 't-3' });
+    expect(
+      parseDeepLinkUrl('heimdal://pc-command?prompt=Check%20PC%20battery&tool=get_battery_status')
+    ).toEqual({
+      type: 'pc-command',
+      commandPrompt: 'Check PC battery',
+      toolName: 'get_battery_status',
+    });
+    expect(parseDeepLinkUrl('heimdal://pc?prompt=Open%20VS%20Code')).toEqual({
+      type: 'pc-command',
+      commandPrompt: 'Open VS Code',
+      toolName: undefined,
+    });
+    expect(
+      parseDeepLinkUrl('https://trippleaisysytems.github.io/HEIMDAL/?action=pc-command&prompt=Lock%20PC')
+    ).toEqual({
+      type: 'pc-command',
+      commandPrompt: 'Lock PC',
+      toolName: undefined,
+    });
   });
 });

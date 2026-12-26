@@ -8,6 +8,7 @@ import {
 } from './ai/authMiddleware.ts';
 import { setOllamaEndpointForUser } from './ai/providers/ollamaProvider.ts';
 import { sharedQuotaManager } from './ai/quotaManager.ts';
+import { sharedPilotHub } from './pilot/pilotHub.ts';
 
 export interface CommunicationPreferenceRecord {
   marketingEmails: boolean;
@@ -236,6 +237,7 @@ export async function handleDeleteAccountRequest(
   const authMethod = req.authUser!.authMethod;
 
   const agentSummary = deleteAgentAccount(userId);
+  const pilotSummary = sharedPilotHub.deleteUserData(userId);
   const deletedInvoices = deleteOwnerMpesaInvoices(userId);
   setOllamaEndpointForUser(userId, '');
   sharedQuotaManager.clearUserData(userId);
@@ -289,6 +291,7 @@ export async function handleDeleteAccountRequest(
     deletedAt: new Date().toISOString(),
     summary: {
       ...agentSummary,
+      ...pilotSummary,
       deletedInvoices,
       supabaseTablesCleared,
       supabaseStorageCleared,

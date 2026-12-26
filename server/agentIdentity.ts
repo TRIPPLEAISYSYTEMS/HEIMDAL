@@ -224,6 +224,72 @@ const customModulesByOwner = new Map<string, ServerCustomModuleRecord[]>();
 const customToolsByOwner = new Map<string, ServerCustomToolRecord[]>();
 const a2aTasksByOwner = new Map<string, A2ATaskRecord[]>();
 
+interface LoginFailureRecord {
+  failures: number;
+  lockedUntilMs: number;
+  lastAttemptMs: number;
+}
+
+const LOGIN_LOCKOUT_THRESHOLD = 5;
+const LOGIN_LOCKOUT_BASE_MS = 30_000;
+const LOGIN_LOCKOUT_MAX_MS = 15 * 60_000;
+const LOGIN_FAILURE_TTL_MS = 60 * 60_000;
+
+const loginFailuresByKey = new Map<string, LoginFailureRecord>();
+const revokedTokenExpByHash = new Map<string, number>();
+
+function checkLoginLockout(key: string): { locked: boolean; retryAfterSec: number } {
+  const rec = loginFailuresByKey.get(key);
+  if (!rec) return { locked: false, retryAfterSec: 0 };
+  const now = Date.now();
+  if (now - rec.lastAttemptMs > LOGIN_FAILURE_TTL_MS && rec.lockedUntilMs <= now) {
+    loginFailuresByKey.delete(key);
+    return { locked: false, retryAfterSec: 0 };
+  }
+  if (rec.lockedUntilMs > now) {
+    return { locked: true, retryAfterSec: Math.max(1, Math.ceil((rec.lockedUntilMs - now) / 1000)) };
+  }
+  return { locked: false, retryAfterSec: 0 };
+}
+
+function recordLoginFailure(key: string): { locked: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const prev = loginFailuresByKey.get(key);
+  const failures = prev && now - prev.lastAttemptMs <= LOGIN_FAILURE_TTL_MS ? prev.failures + 1 : 1;
+  let lockedUntilMs = 0;
+  if (failures >= LOGIN_LOCKOUT_THRESHOLD) {
+    const exponent = Math.min(6, failures - LOGIN_LOCKOUT_THRESHOLD);
+    const durationMs = Math.min(LOGIN_LOCKOUT_MAX_MS, LOGIN_LOCKOUT_BASE_MS * Math.pow(2, exponent));
+    lockedUntilMs = now + durationMs;
+  }
+  loginFailuresByKey.set(key, { failures, lockedUntilMs, lastAttemptMs: now });
+  if (lockedUntilMs > now) {
+    return { locked: true, retryAfterSec: Math.max(1, Math.ceil((lockedUntilMs - now) / 1000)) };
+  }
+  return { locked: false, retryAfterSec: 0 };
+}
+
+export function revokeAgentSessionToken(token: string): boolean {
+  if (!token || !token.startsWith('hmd_tok_')) return false;
+  const raw = token.slice('hmd_tok_'.length);
+  const dotIdx = raw.indexOf('.');
+  if (dotIdx <= 0) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(raw.slice(0, dotIdx), 'base64url').toString('utf8')) as {
+      exp?: number;
+    };
+    const expMs = typeof parsed.exp === 'number' ? parsed.exp * 1000 : Date.now() + 24 * 60 * 60_000;
+    const now = Date.now();
+    for (const [h, exp] of revokedTokenExpByHash.entries()) {
+      if (exp <= now) revokedTokenExpByHash.delete(h);
+    }
+    revokedTokenExpByHash.set(sha256Hex(token), expMs);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function toPublicProfile(rec: StoredAgentRecord): AgentPublicProfile {
   const {
     passwordSalt: _salt,
@@ -343,7 +409,7 @@ export function loginAgentAccount(rawInput: unknown):
       token: string;
       agent: AgentPublicProfile;
     }
-  | { ok: false; status: number; error: string } {
+  | { ok: false; status: number; error: string; retryAfterSec?: number } {
   const parsed = AgentLoginSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {
@@ -356,12 +422,32 @@ export function loginAgentAccount(rawInput: unknown):
   const { apiKey, identifier, passphrase } = parsed.data;
 
   if (apiKey) {
+    const apiKeyLockKey = `key:${sha256Hex(apiKey.slice(0, 16))}`;
+    const lock = checkLoginLockout(apiKeyLockKey);
+    if (lock.locked) {
+      return {
+        ok: false,
+        status: 429,
+        retryAfterSec: lock.retryAfterSec,
+        error: `Too many failed sign-in attempts. Wait ${lock.retryAfterSec}s before trying again.`,
+      };
+    }
     const hash = sha256Hex(apiKey);
     const matchedId = agentIdByApiKeyHash.get(hash);
     const rec = matchedId ? agentsById.get(matchedId) : undefined;
     if (!rec) {
+      const nextLock = recordLoginFailure(apiKeyLockKey);
+      if (nextLock.locked) {
+        return {
+          ok: false,
+          status: 429,
+          retryAfterSec: nextLock.retryAfterSec,
+          error: `Too many failed sign-in attempts. Wait ${nextLock.retryAfterSec}s before trying again.`,
+        };
+      }
       return { ok: false, status: 401, error: 'Invalid AI Agent API key.' };
     }
+    loginFailuresByKey.delete(apiKeyLockKey);
     const token = signSessionToken(rec.id, rec.handle, rec.operatorEmail);
     return { ok: true, token, agent: toPublicProfile(rec) };
   }
@@ -375,6 +461,17 @@ export function loginAgentAccount(rawInput: unknown):
   }
 
   const normalized = identifier.trim().toLowerCase().replace(/^@/, '');
+  const lockKey = `id:${normalized}`;
+  const lock = checkLoginLockout(lockKey);
+  if (lock.locked) {
+    return {
+      ok: false,
+      status: 429,
+      retryAfterSec: lock.retryAfterSec,
+      error: `Account temporarily slowed after repeated failed sign-in attempts. Wait ${lock.retryAfterSec}s.`,
+    };
+  }
+
   let rec: StoredAgentRecord | undefined;
   let passwordVerified = false;
 
@@ -397,9 +494,19 @@ export function loginAgentAccount(rawInput: unknown):
   }
 
   if (!rec || !passwordVerified) {
+    const nextLock = recordLoginFailure(lockKey);
+    if (nextLock.locked) {
+      return {
+        ok: false,
+        status: 429,
+        retryAfterSec: nextLock.retryAfterSec,
+        error: `Account temporarily slowed after repeated failed sign-in attempts. Wait ${nextLock.retryAfterSec}s.`,
+      };
+    }
     return { ok: false, status: 401, error: 'Incorrect agent handle, email, or passphrase.' };
   }
 
+  loginFailuresByKey.delete(lockKey);
   const token = signSessionToken(rec.id, rec.handle, rec.operatorEmail);
   return { ok: true, token, agent: toPublicProfile(rec) };
 }
@@ -420,6 +527,13 @@ export function verifyAgentCredential(tokenOrKey: string): AuthenticatedUser | n
   }
 
   if (tokenOrKey.startsWith('hmd_tok_')) {
+    const revokedExp = revokedTokenExpByHash.get(sha256Hex(tokenOrKey));
+    if (revokedExp !== undefined) {
+      if (revokedExp <= Date.now()) {
+        revokedTokenExpByHash.delete(sha256Hex(tokenOrKey));
+      }
+      return null;
+    }
     const raw = tokenOrKey.slice('hmd_tok_'.length);
     const dotIdx = raw.indexOf('.');
     if (dotIdx <= 0) return null;
