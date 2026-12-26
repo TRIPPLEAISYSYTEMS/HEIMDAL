@@ -1,0 +1,103 @@
+# Heimdal — AI Agent Handoff & Versioned Changelog
+
+> **MANDATORY INSTRUCTIONS FOR ALL FUTURE AI CODING AGENTS**
+>
+> 1. **Read this entire file before editing the repository** so you preserve architectural invariants, branding rules (`Heimdal` — never `Ultron`), and security boundaries.
+> 2. **APPEND-ONLY HISTORY — DO NOT DELETE OR OVERWRITE PAST ENTRIES.** Always keep every prior version and historical milestone intact inside this file.
+> 3. **Append a new semantically versioned entry (`MAJOR.MINOR.PATCH`) after every completed change** detailing: date, version, scope/summary, files & contracts affected, verification results (`vitest`, `tsc`, `build`, `py_compile`, HTTP checks), and any required manual rebuilds (e.g., Android APK / Windows EXE via GitHub Actions).
+> 4. **Keep user-facing release notes in sync:** Whenever bumping the app version, update `APP_RELEASE_VERSION` and prepend the matching user-facing entry in `src/data/releaseNotes.ts`.
+> 5. **Include all past history when summarizing or migrating:** If you ever reorganize docs or hand off to another agent, carry forward every historical version entry below without pruning.
+
+---
+
+## Current Repository State Summary
+
+- **Latest Version:** `v2.7.0` (2026-12-26)
+- **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
+- **Companions:**
+  - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
+  - Windows PC companion & native WebView2 desktop app in `heimdal-pilot/` (GitHub Actions: `.github/workflows/build-windows-app.yml`).
+- **Brand Policy:** Always use **Heimdal** (`"Hey Heimdal"`, `Heimdal AI`, `Heimdal Pilot`, `Heimdal Orb Mode`, `Heimdal Remote Desktop`). Do not reintroduce `"Ultron"` anywhere in UI or source.
+- **Security Docs:** `docs/security/01-security-rules.md` through `05-launch-checklist.md`.
+
+---
+
+## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.0 — 2026-12-26 — Bidirectional Remote Desktop Section & AI Agent Handoff Log
+- **Author:** AI Coding Agent
+- **User Request:** Add a Chrome Remote Desktop–style Remote Desktop section enabling bidirectional screen mirroring + full remote control between the Android APK and Windows PC over Heimdal's authenticated server relay, with trusted paired devices and instant stop; add permanent append-only AI agent handoff log with versioning and full past history.
+- **Changes Made:**
+  - **Server Relay (`server/pilot/remoteDesktop.ts`, `server/pilot/pilotHub.ts`, `server/pilot/pilotRouter.ts`, `server/pilot/riskEngine.ts`):**
+    - Added `remoteScreen` & `remoteControl` capability flags on paired devices.
+    - Added strict Zod schemas for `RemoteInputEvent` (`move`, `click`, `dblclick`, `rightclick`, `mousedown`, `mouseup`, `swipe`, `scroll`, `key`, `text`, `nav`), normalized `[0,1]` coordinates, allowlisted shortcuts/Android nav actions, `512 KB` base64 frame cap, `60 events/sec` per-socket input rate limit, and `10 min` idle timeout.
+    - Added session lifecycle methods on `PilotHub` (`startRemoteSession`, `updateRemoteSession`, `stopRemoteSession`, `stopRemoteSessionsForDevice`, `stopAllRemoteSessions`) with audit entries and automatic cleanup on `pilot:stop`, device revocation, host disconnect, and `deleteUserData`.
+    - Added `remote:session_start`, `remote:session_state`, `remote:session_accept`, `remote:session_stop`, `remote:quality_update`, `remote:mode_update`, `remote:frame` (with `bufferedAmount > 512 KB` drop-stale-frame backpressure), and `remote:input` WebSocket handlers plus `GET /api/pilot/remote/sessions` & `POST /api/pilot/remote/sessions/stop` REST routes.
+  - **Web / APK / Desktop UI (`src/views/RemoteDesktopView.tsx`, `src/lib/pilot/remoteDesktopTypes.ts`, `src/context/PilotContext.tsx`, `src/lib/pilot/pilotApiClient.ts`, `src/components/Sidebar.tsx`, `src/components/MobileNavBar.tsx`, `src/App.tsx`, `src/lib/pilot/platformRiskClient.ts`, `src/lib/androidBridge.ts`):**
+    - Added standalone **Remote Desktop** route (`remote`) in Desktop Sidebar (`Core`) and Mobile `More` drawer.
+    - Built device picker grid, **Share This Device** card (Android native `MediaProjection` or browser `getDisplayMedia` fallback), live HTML `<canvas>` viewer (zero per-frame React re-renders), **Trackpad** cursor mode, double-tap/long-press right-click, tap ripple feedback, `Eco`/`Balanced`/`Sharp` presets, `Control`/`View Only` toggle, fullscreen toggle, inline text sender + PC shortcuts / Android `Back`/`Home`/`Recents` dock, and instant **Stop All / Disconnect** controls.
+    - Wired `heimdal://remote`, `heimdal://mirror`, and `heimdal://remote-desktop` deep links.
+  - **Android Native (`android/app/src/main/java/com/trippleaisystems/heimdal/ScreenMirrorService.kt`, `HeimdalRemoteAccessibilityService.kt`, `HeimdalNativeBridge.kt`, `MainActivity.kt`, `AndroidManifest.xml`, `res/xml/heimdal_accessibility_config.xml`, `res/values/strings.xml`, `proguard-rules.pro`):**
+    - Implemented foreground `mediaProjection` screen capture service with persistent ongoing notification and instant **Stop** action.
+    - Implemented optional user-enabled Accessibility Service supporting remote taps, double taps, long-press, swipes, scrolls, focused-field text input, and global `BACK`/`HOME`/`RECENTS`.
+    - Added ProGuard `-keep` rules and `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MEDIA_PROJECTION` manifest permissions.
+  - **Windows Companion (`heimdal-pilot/heimdal_pilot/remote_host.py`, `daemon.py`, `pyproject.toml`):**
+    - Added `mss` + `pillow` scaled JPEG capture loop and allowlisted `pyautogui` input executor (`FAILSAFE = True`).
+    - Added `mss>=9.0.1` to `heimdal-desktop` optional extras.
+  - **Release Notes & Agent Continuity:**
+    - Bumped `src/data/releaseNotes.ts` to `2.7.0`.
+    - Created `AGENT_HANDOFF.md` and `AGENTS.md` with full reconstructed project history and standing instructions.
+- **Manual Follow-Ups Required:**
+  - Rebuild and install the **Android APK** via `.github/workflows/build-android-apk.yml` (enables `ScreenMirrorService` & optional `HeimdalRemoteAccessibilityService`).
+  - Install updated Windows extras (`pip install 'heimdal-pilot[heimdal-desktop]'`) or rebuild via `.github/workflows/build-windows-app.yml`.
+- **Verification:** See final turn verification (`remoteDesktop.test.ts`, `androidBridge.test.ts`, `pilotBridge.test.ts`, `tsc --noEmit`, `npm run build`, `py_compile`, live HTTP `200` checks).
+
+---
+
+### v2.6.4 — 2026-12-26 — Clean Mobile/APK Header & Heimdal AI Android Widget
+- **Summary:** Hidden the top search bar inside the Android APK (`!isHeimdalAndroidApp()`) and removed the mobile phone search icon button in `src/components/TopBar.tsx` while preserving desktop `Ctrl+K` quick search.
+- **Android Additions:** Created 4×2 home-screen widget `HeimdalAiWidgetProvider.kt` (`widget_heimdal_ai.xml`, `heimdal_ai_widget_info.xml`) with one-tap **Voice** (`heimdal://orb-listen`), **Instruct PC** (`heimdal://pc-command`), **Quick Log** (`heimdal://capture`), and **Orb Mode** (`heimdal://orb`), registered in `AndroidManifest.xml`, synced in `WidgetDataStore.kt`, and kept in `proguard-rules.pro`.
+- **Deep Links:** Added `'orb'` and `'orb-listen'` across `MainActivity.kt`, `src/lib/androidBridge.ts`, and `src/App.tsx`.
+- **Verification:** `14/14` Vitest tests (`androidBridge`, `pilotBridge`), `tsc --noEmit` 0 errors, `compile_applet` succeeded, `/` & `/api/health` returned `200`.
+- **Manual Follow-Up:** Rebuild Android APK via `build-android-apk.yml` to install the new widget.
+
+---
+
+### v2.6.3 — 2026-12-26 — Fuller Multi-Spectral Particle Orb & Subtle Background Blur
+- **Summary:** Upgraded `src/components/pilot/HeimdalParticleOrb.tsx` to 580 layered stage particles (shell, inner core, outer corona, equatorial ribbon) and 96 button particles using 5-color multi-spectral palettes, brighter halos, nebula blooms, and orbiting ring beads.
+- **Orb Stage:** Scaled `src/components/pilot/PilotOrbHud.tsx` up to `260–600px` with `backdrop-blur-[6px] bg-[#030716]/25`.
+- **Verification:** `compile_applet` & `lint_applet` passed (0 errors).
+
+---
+
+### v2.6.2 — 2026-12-26 — Native Windows Desktop App, Unified Workspace/PC & Full-Screen Orb Mode
+- **Summary:** Removed the split `Platform | Windows PC` toggle and introduced `inferCommandDomain` / `parseUnifiedCommand` in `src/lib/pilot/commandDispatch.ts`.
+- **Native Windows App:** Added `src/lib/desktopBridge.ts`, `heimdal-pilot/heimdal_pilot/desktop_app.py` (WebView2), `Start Heimdal Desktop.cmd`, `HeimdalDesktop.spec`, and `.github/workflows/build-windows-app.yml`.
+- **Orb Mode UX:** Replaced the bottom `Heimdal Voice` pill with a circular Particle Orb trigger button; entering Orb Mode smoothly hides workspace chrome leaving only `ConstellationBackground` and the neural Orb stage.
+- **Verification:** `py_compile`, `27/27` Vitest, `compile_applet`, `lint_applet`, `NO_ULTRON_FOUND`, HTTP `200`.
+
+---
+
+### v2.6.1 — 2026-12-26 — Android Phone APK → Windows PC Remote Command Pipeline
+- **Summary:** Enabled sending PC commands directly from the Android APK (`source: 'android'`, `heimdal://pc-command`), propagated `resultMessage` replies back to Android native notifications, expanded safe Python daemon executors (`open_app`, `open_url_safe`, `get_system_info`, `get_battery_status`), and added Android `PC Remote` app shortcut.
+- **Verification:** `py_compile`, `26/26` Vitest, `compile_applet`, `lint_applet`, HTTP `200`.
+
+---
+
+### v2.6.0 — 2026-12-26 — Unified Heimdal AI Workspace, Release Notes & Five Security Documents
+- **Summary:** Redesigned `IntelligenceView.tsx` into the unified **Heimdal AI Workspace** (`HeimdalWorkspaceBar.tsx`, 8 single-line tabs). Added in-app release notes banner/modal (`src/data/releaseNotes.ts`, `GET /api/releases`). Implemented **Five Documents Before You Vibe Code** (`docs/security/01-security-rules.md`..`05-launch-checklist.md`) plus server hardening (progressive login lockout, immediate token revocation on logout, complete `DELETE /api/account` clearing Pilot devices/approvals/audits, `timingSafeEqual` webhook secret verification).
+
+---
+
+### v2.5.0 — 2026-12-26 — Heimdal Pilot Integration & Full Rebrand
+- **Summary:** Merged OpenUltron PC Pilot capabilities into HEIMDAL and rebranded all user-facing and source references to **Heimdal** (`heimdal-pilot/`, `/api/pilot/*`, `/api/pilot/ws`, QR pairing with 5m codes, SHA-256 hashed `hdp_` device tokens, risk classifier `safe`/`confirm`/`blocked` with 60s auto-deny, Undo stack for reversible platform actions, `"Hey Heimdal"` wake word & local Voice ID).
+
+---
+
+### v2.4.0 — 2026-12-20 — Multi-Model AI Hub, M-Pesa Billing & Privacy Controls
+- **Summary:** Multi-provider AI routing with isolated BYOK key testing, local Ollama fallback support, agent memory vault, M-Pesa payment billing, opt-in communication preferences, public unsubscribe route, cookie consent banner, and self-service data deletion.
+
+---
+
+### v1.0.0 — Migration Baseline — GitHub Import of `TRIPPLEAISYSYTEMS/HEIMDAL`
+- **Summary:** Migrated core HEIMDAL Personal Intelligence OS (Command Center, Productivity, Ventures, Clients/CRM, Finance KES, Study Hub, Wellness, Knowledge & Capture, Automations, Analytics & Vault, Settings, Supabase Auth + local fallback, PWA, Android WebView APK shell with 3 home-screen widgets and deep links) onto port `3000` (`0.0.0.0`).

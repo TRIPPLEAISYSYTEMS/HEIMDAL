@@ -10,7 +10,12 @@ import React, {
 import { useAuth } from './AuthContext';
 import { useWorkspace } from './WorkspaceContext';
 import { useHeimdalV2 } from './HeimdalV2Context';
-import { isHeimdalAndroidApp, showNativeNotification, triggerNativeHaptic } from '../lib/androidBridge';
+import {
+  injectNativeRemoteInput,
+  isHeimdalAndroidApp,
+  showNativeNotification,
+  triggerNativeHaptic,
+} from '../lib/androidBridge';
 import {
   ackPilotAction,
   buildPilotWsUrl,
@@ -19,10 +24,18 @@ import {
   requestPilotWsTicket,
   resolvePilotApproval,
   revokePairedDevice,
+  stopRemoteSessionsRest,
   submitPilotAction,
   triggerEmergencyStopPilot,
   updatePairedDevice,
 } from '../lib/pilot/pilotApiClient';
+import type {
+  RemoteControlMode,
+  RemoteFramePacket,
+  RemoteInputPayload,
+  RemoteQualityPreset,
+  RemoteSessionInfo,
+} from '../lib/pilot/remoteDesktopTypes';
 import {
   classifyClientActionFallback,
   type DeviceCapabilities,
@@ -95,6 +108,28 @@ interface PilotContextValue {
   ) => Promise<boolean>;
   undoAction: (actionId: string) => void;
   emergencyStop: () => Promise<void>;
+  remoteSessions: RemoteSessionInfo[];
+  activeRemoteSessionId: string | null;
+  setActiveRemoteSessionId: (id: string | null) => void;
+  hostingRemoteSessionId: string | null;
+  remoteError: string | null;
+  startRemoteSession: (
+    hostDeviceId: string,
+    opts?: { quality?: RemoteQualityPreset; mode?: RemoteControlMode; viewerLabel?: string }
+  ) => void;
+  stopRemoteSession: (sessionId?: string, reason?: string) => Promise<void>;
+  updateRemoteQuality: (sessionId: string, quality: RemoteQualityPreset) => void;
+  updateRemoteMode: (sessionId: string, mode: RemoteControlMode) => void;
+  sendRemoteInput: (sessionId: string, input: RemoteInputPayload) => void;
+  sendRemoteFrame: (
+    sessionId: string,
+    dataUrl: string,
+    width?: number,
+    height?: number,
+    fps?: number
+  ) => void;
+  setHostingRemoteSessionId: (id: string | null) => void;
+  subscribeRemoteFrames: (cb: (frame: RemoteFramePacket) => void) => () => void;
 }
 
 const MAX_UNDO_SNAPSHOTS = 20;
@@ -139,7 +174,13 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [pairingLoading, setPairingLoading] = useState(false);
   const [pairingError, setPairingError] = useState<string | null>(null);
 
+  const [remoteSessions, setRemoteSessions] = useState<RemoteSessionInfo[]>([]);
+  const [activeRemoteSessionId, setActiveRemoteSessionId] = useState<string | null>(null);
+  const [hostingRemoteSessionId, setHostingRemoteSessionId] = useState<string | null>(null);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+
   const processedPlatformIdsRef = useRef<Set<string>>(new Set());
+  const remoteFrameListenersRef = useRef<Set<(frame: RemoteFramePacket) => void>>(new Set());
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
@@ -208,6 +249,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (snapshot) {
       setDevices(snapshot.devices);
       setPendingApprovals(snapshot.pendingApprovals);
+      setRemoteSessions(snapshot.remoteSessions ?? []);
       setAuditLog(snapshot.auditLog);
       setSyncError(null);
       for (const queued of snapshot.queuedPlatformActions) {
@@ -270,6 +312,9 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (Array.isArray(data.devices)) setDevices(data.devices as PairedDevice[]);
           if (Array.isArray(data.pendingApprovals)) {
             setPendingApprovals(data.pendingApprovals as PilotActionRecord[]);
+          }
+          if (Array.isArray(data.remoteSessions)) {
+            setRemoteSessions(data.remoteSessions as RemoteSessionInfo[]);
           }
           if (Array.isArray(data.auditLog)) setAuditLog(data.auditLog as PilotActionRecord[]);
           if (Array.isArray(data.queuedPlatformActions)) {
@@ -368,9 +413,59 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return;
         }
 
+        if (event === 'remote:session_state' && data.session) {
+          const s = data.session as RemoteSessionInfo;
+          setRemoteError(null);
+          setRemoteSessions((prev) => {
+            const exists = prev.some((item) => item.sessionId === s.sessionId);
+            return exists
+              ? prev.map((item) => (item.sessionId === s.sessionId ? s : item))
+              : [s, ...prev];
+          });
+          return;
+        }
+
+        if (event === 'remote:session_stopped' && data.session) {
+          const s = data.session as RemoteSessionInfo;
+          setRemoteSessions((prev) => prev.filter((item) => item.sessionId !== s.sessionId));
+          setActiveRemoteSessionId((cur) => (cur === s.sessionId ? null : cur));
+          setHostingRemoteSessionId((cur) => (cur === s.sessionId ? null : cur));
+          return;
+        }
+
+        if (event === 'remote:error' && typeof data.error === 'string') {
+          setRemoteError(data.error);
+          workspace.pushToast(data.error, 'warning');
+          return;
+        }
+
+        if (event === 'remote:input' && data.input && typeof data.input === 'object') {
+          if (isHeimdalAndroidApp()) {
+            injectNativeRemoteInput(data.input as Record<string, unknown>);
+          }
+          return;
+        }
+
+        if (event === 'remote:frame' && typeof data.sessionId === 'string' && typeof data.dataUrl === 'string') {
+          const packet: RemoteFramePacket = {
+            sessionId: data.sessionId,
+            dataUrl: data.dataUrl,
+            width: typeof data.width === 'number' ? data.width : undefined,
+            height: typeof data.height === 'number' ? data.height : undefined,
+            ts: typeof data.ts === 'number' ? data.ts : Date.now(),
+          };
+          for (const listener of remoteFrameListenersRef.current) {
+            listener(packet);
+          }
+          return;
+        }
+
         if (event === 'pilot:stop') {
           setOrbState('idle');
           setPendingApprovals([]);
+          setRemoteSessions([]);
+          setActiveRemoteSessionId(null);
+          setHostingRemoteSessionId(null);
           workspace.pushToast('Emergency Stop Pilot triggered.', 'warning');
         }
       };
@@ -651,9 +746,102 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [isAuthenticated, undoStack, workspace]
   );
 
+  const sendWsEvent = useCallback((event: string, data: Record<string, unknown>) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ event, data }));
+    return true;
+  }, []);
+
+  const startRemoteSession = useCallback(
+    (
+      hostDeviceId: string,
+      opts?: { quality?: RemoteQualityPreset; mode?: RemoteControlMode; viewerLabel?: string }
+    ) => {
+      setRemoteError(null);
+      const sent = sendWsEvent('remote:session_start', {
+        hostDeviceId,
+        quality: opts?.quality ?? 'balanced',
+        mode: opts?.mode ?? 'control',
+        viewerPlatform: isHeimdalAndroidApp() ? 'android' : 'web',
+        viewerLabel: opts?.viewerLabel ?? (isHeimdalAndroidApp() ? 'Android Phone' : 'Web Browser'),
+      });
+      if (!sent) {
+        const msg = 'Not connected to Heimdal relay yet. Please sign in and wait for connection.';
+        setRemoteError(msg);
+        workspace.pushToast(msg, 'warning');
+      }
+    },
+    [sendWsEvent, workspace]
+  );
+
+  const stopRemoteSession = useCallback(
+    async (sessionId?: string, reason = 'user_stopped') => {
+      sendWsEvent('remote:session_stop', { sessionId: sessionId ?? '', reason });
+      if (isAuthenticated) {
+        void stopRemoteSessionsRest(sessionId);
+      }
+      if (sessionId) {
+        setRemoteSessions((prev) => prev.filter((s) => s.sessionId !== sessionId));
+        setActiveRemoteSessionId((cur) => (cur === sessionId ? null : cur));
+        setHostingRemoteSessionId((cur) => (cur === sessionId ? null : cur));
+      } else {
+        setRemoteSessions([]);
+        setActiveRemoteSessionId(null);
+        setHostingRemoteSessionId(null);
+      }
+      triggerNativeHaptic('medium');
+    },
+    [isAuthenticated, sendWsEvent]
+  );
+
+  const updateRemoteQuality = useCallback(
+    (sessionId: string, quality: RemoteQualityPreset) => {
+      sendWsEvent('remote:quality_update', { sessionId, quality });
+      setRemoteSessions((prev) =>
+        prev.map((s) => (s.sessionId === sessionId ? { ...s, quality } : s))
+      );
+    },
+    [sendWsEvent]
+  );
+
+  const updateRemoteMode = useCallback(
+    (sessionId: string, mode: RemoteControlMode) => {
+      sendWsEvent('remote:mode_update', { sessionId, mode });
+      setRemoteSessions((prev) =>
+        prev.map((s) => (s.sessionId === sessionId ? { ...s, mode } : s))
+      );
+    },
+    [sendWsEvent]
+  );
+
+  const sendRemoteInput = useCallback(
+    (sessionId: string, input: RemoteInputPayload) => {
+      sendWsEvent('remote:input', { sessionId, input });
+    },
+    [sendWsEvent]
+  );
+
+  const sendRemoteFrame = useCallback(
+    (sessionId: string, dataUrl: string, width?: number, height?: number, fps?: number) => {
+      sendWsEvent('remote:frame', { sessionId, dataUrl, width, height, fps });
+    },
+    [sendWsEvent]
+  );
+
+  const subscribeRemoteFrames = useCallback((cb: (frame: RemoteFramePacket) => void) => {
+    remoteFrameListenersRef.current.add(cb);
+    return () => {
+      remoteFrameListenersRef.current.delete(cb);
+    };
+  }, []);
+
   const emergencyStop = useCallback(async () => {
     setOrbState('idle');
     setPendingApprovals([]);
+    setRemoteSessions([]);
+    setActiveRemoteSessionId(null);
+    setHostingRemoteSessionId(null);
     if (isAuthenticated) {
       await triggerEmergencyStopPilot();
     }
@@ -692,13 +880,28 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       resolveApproval,
       undoAction,
       emergencyStop,
+      remoteSessions,
+      activeRemoteSessionId,
+      setActiveRemoteSessionId,
+      hostingRemoteSessionId,
+      remoteError,
+      startRemoteSession,
+      stopRemoteSession,
+      updateRemoteQuality,
+      updateRemoteMode,
+      sendRemoteInput,
+      sendRemoteFrame,
+      setHostingRemoteSessionId,
+      subscribeRemoteFrames,
     }),
     [
       activePairing,
+      activeRemoteSessionId,
       auditLog,
       devices,
       dispatchAction,
       emergencyStop,
+      hostingRemoteSessionId,
       loadingSync,
       orbOpen,
       orbRuntime,
@@ -710,13 +913,22 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       pendingApprovals,
       reconnecting,
       refreshSync,
+      remoteError,
+      remoteSessions,
       resolveApproval,
       revokeDevice,
+      sendRemoteFrame,
+      sendRemoteInput,
       startPairingFlow,
+      startRemoteSession,
+      stopRemoteSession,
+      subscribeRemoteFrames,
       syncError,
       undoAction,
       undoStack,
       updateDevice,
+      updateRemoteMode,
+      updateRemoteQuality,
       wsConnected,
     ]
   );

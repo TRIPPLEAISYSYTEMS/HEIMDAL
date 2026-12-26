@@ -13,6 +13,7 @@ import {
   BarChart3,
   Settings,
   Lock,
+  MonitorSmartphone,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -70,6 +71,11 @@ export const Sidebar: React.FC = () => {
           icon: CalendarCheck,
           badge:
             data.scheduleProposals.filter((p) => p.status === 'pending').length || null,
+        },
+        {
+          id: 'remote',
+          label: 'Remote Desktop',
+          icon: MonitorSmartphone,
         },
       ],
     },

@@ -8,11 +8,13 @@ import type {
   SafetyPolicy,
   VoiceSettings,
 } from './platformRiskClient';
+import type { RemoteSessionInfo } from './remoteDesktopTypes';
 
 export interface PilotSyncSnapshot {
   devices: PairedDevice[];
   pendingApprovals: PilotActionRecord[];
   queuedPlatformActions: PilotActionRecord[];
+  remoteSessions: RemoteSessionInfo[];
   auditLog: PilotActionRecord[];
   serverTimeIso: string;
 }
@@ -29,6 +31,7 @@ export async function fetchPilotSync(): Promise<PilotSyncSnapshot | null> {
       queuedPlatformActions: Array.isArray(json.queuedPlatformActions)
         ? json.queuedPlatformActions
         : [],
+      remoteSessions: Array.isArray(json.remoteSessions) ? json.remoteSessions : [],
       auditLog: Array.isArray(json.auditLog) ? json.auditLog : [],
       serverTimeIso: String(json.serverTimeIso || new Date().toISOString()),
     };
@@ -171,6 +174,18 @@ export async function resolvePilotApproval(
 export async function triggerEmergencyStopPilot(sessionId?: string): Promise<boolean> {
   try {
     const resp = await authorizedAgentFetch('/api/pilot/sessions/stop', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId }),
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function stopRemoteSessionsRest(sessionId?: string): Promise<boolean> {
+  try {
+    const resp = await authorizedAgentFetch('/api/pilot/remote/sessions/stop', {
       method: 'POST',
       body: JSON.stringify({ sessionId }),
     });

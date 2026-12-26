@@ -19,9 +19,38 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.6.0';
+export const APP_RELEASE_VERSION = '2.7.0';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.0',
+    date: '2026-12-26',
+    title: 'Bidirectional Remote Desktop & Versioned Agent Handoff Log',
+    summary:
+      'Added a dedicated Remote Desktop section to mirror and control your Windows PC from your Android phone or your phone from your PC over Heimdal’s authenticated server relay, with instant stop on either screen.',
+    noticeBanner:
+      'Update v2.7.0 is live: New Remote Desktop section for PC ↔ Phone mirroring & control, plus cleaner mobile/APK header and Heimdal AI widget.',
+    highlights: [
+      {
+        category: 'feature',
+        title: 'Remote Desktop (PC ↔ Phone)',
+        detail:
+          'View and control your Windows PC from your phone APK (with Trackpad mode, shortcuts, and scroll) or share your Android phone screen to your PC with optional Accessibility taps, swipes, and Back/Home/Recents navigation.',
+      },
+      {
+        category: 'security',
+        title: 'Trusted Devices & Instant Stop',
+        detail:
+          'Sessions are strictly scoped to paired devices on your account, validate normalized coordinates and key allowlists, drop stale frames on slow networks, and stop immediately via Disconnect, Stop All, or Android’s ongoing notification.',
+      },
+      {
+        category: 'improvement',
+        title: 'Clean APK Header, AI Widget & Agent Handoff Log',
+        detail:
+          'Hid the top search bar on phone/APK screens, added the 4×2 Heimdal AI Assistant Android widget, and introduced AGENT_HANDOFF.md with full versioned project history for continuity across updates.',
+      },
+    ],
+  },
   {
     version: '2.6.0',
     date: '2026-12-26',

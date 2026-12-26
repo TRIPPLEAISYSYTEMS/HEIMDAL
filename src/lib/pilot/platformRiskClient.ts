@@ -27,6 +27,8 @@ export interface DeviceCapabilities {
   wakeWord: boolean;
   voiceId: boolean;
   ollama: boolean;
+  remoteScreen?: boolean;
+  remoteControl?: boolean;
 }
 
 export interface VoiceSettings {
@@ -106,6 +108,7 @@ export const ALL_CANONICAL_ROUTES: readonly DomainRoute[] = [
   'knowledge',
   'automations',
   'pilot',
+  'remote',
   'analytics',
   'settings',
   'school',
@@ -172,6 +175,9 @@ export function resolveCanonicalRouteInput(raw: string): DomainRoute | null {
     devices: 'pilot',
     voice: 'pilot',
     orb: 'pilot',
+    mirror: 'remote',
+    screen: 'remote',
+    'remote-desktop': 'remote',
     trophies: 'analytics',
     achievements: 'analytics',
     preferences: 'settings',

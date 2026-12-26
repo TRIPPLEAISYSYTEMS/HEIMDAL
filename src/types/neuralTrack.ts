@@ -13,6 +13,7 @@ export type DomainRoute =
   | 'knowledge'
   | 'automations'
   | 'pilot'
+  | 'remote'
   | 'analytics'
   | 'settings'
   // Legacy V1 route identifiers retained for backward compatibility

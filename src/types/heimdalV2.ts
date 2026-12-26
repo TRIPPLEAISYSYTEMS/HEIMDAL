@@ -20,6 +20,7 @@ export type V2ModuleRoute =
   | 'knowledge'
   | 'automations'
   | 'pilot'
+  | 'remote'
   | 'analytics'
   | 'settings';
 

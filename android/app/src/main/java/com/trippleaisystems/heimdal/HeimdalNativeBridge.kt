@@ -11,12 +11,15 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import androidx.core.app.NotificationCompat
 
 class HeimdalNativeBridge(
     private val context: Context,
-    private val onOpenExternal: (String) -> Unit
+    private val onOpenExternal: (String) -> Unit,
+    private val onStartScreenMirror: (String) -> Boolean = { false },
+    private val onStopScreenMirror: () -> Unit = {}
 ) {
     @JavascriptInterface
     fun syncWidgetData(jsonPayload: String) {
@@ -141,6 +144,46 @@ class HeimdalNativeBridge(
     fun openExternalUrl(url: String) {
         if (url.startsWith("https://") || url.startsWith("http://")) {
             onOpenExternal(url)
+        }
+    }
+
+    @JavascriptInterface
+    fun startScreenMirror(quality: String?): Boolean {
+        return try {
+            onStartScreenMirror(quality?.trim().orEmpty().ifEmpty { "balanced" })
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun stopScreenMirror() {
+        try {
+            onStopScreenMirror()
+        } catch (_: Exception) {
+        }
+    }
+
+    @JavascriptInterface
+    fun isScreenMirroring(): Boolean = ScreenMirrorService.isMirroringActive
+
+    @JavascriptInterface
+    fun injectRemoteInput(jsonPayload: String): Boolean {
+        if (jsonPayload.isBlank()) return false
+        return HeimdalRemoteAccessibilityService.dispatchInput(jsonPayload)
+    }
+
+    @JavascriptInterface
+    fun isRemoteAccessibilityEnabled(): Boolean = HeimdalRemoteAccessibilityService.isEnabled()
+
+    @JavascriptInterface
+    fun openAccessibilitySettings() {
+        try {
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
         }
     }
 

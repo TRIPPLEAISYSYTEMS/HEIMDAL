@@ -2,11 +2,13 @@ package com.trippleaisystems.heimdal
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.projection.MediaProjectionManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -56,6 +58,24 @@ class MainActivity : AppCompatActivity() {
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { /* Handled cleanly */ }
+
+    private var pendingMirrorQuality: String = "balanced"
+
+    private val mediaProjectionLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                val svcIntent = Intent(this, ScreenMirrorService::class.java).apply {
+                    action = ScreenMirrorService.ACTION_START
+                    putExtra(ScreenMirrorService.EXTRA_RESULT_CODE, result.resultCode)
+                    putExtra(ScreenMirrorService.EXTRA_RESULT_DATA, result.data)
+                    putExtra(ScreenMirrorService.EXTRA_QUALITY, pendingMirrorQuality)
+                }
+                ContextCompat.startForegroundService(this, svcIntent)
+                notifyMirrorStateToWeb("starting", null)
+            } else {
+                notifyMirrorStateToWeb("denied", "Screen capture permission cancelled.")
+            }
+        }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -117,6 +137,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        ScreenMirrorService.onFrameCallback = null
+        ScreenMirrorService.onStateCallback = null
         webView.removeJavascriptInterface("HeimdalNative")
         webView.destroy()
         super.onDestroy()
@@ -151,10 +173,40 @@ class MainActivity : AppCompatActivity() {
             userAgentString = "$userAgentString HeimdalAndroid/${BuildConfig.VERSION_NAME}"
         }
 
+        ScreenMirrorService.onFrameCallback = { dataUrl ->
+            val escaped = JSONObject.quote(dataUrl)
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.__heimdalOnScreenFrame && window.__heimdalOnScreenFrame($escaped);",
+                    null
+                )
+            }
+        }
+        ScreenMirrorService.onStateCallback = { state, reason ->
+            notifyMirrorStateToWeb(state, reason)
+        }
+
         webView.addJavascriptInterface(
-            HeimdalNativeBridge(this) { externalUrl ->
-                runOnUiThread { openInCustomTab(externalUrl) }
-            },
+            HeimdalNativeBridge(
+                context = this,
+                onOpenExternal = { externalUrl ->
+                    runOnUiThread { openInCustomTab(externalUrl) }
+                },
+                onStartScreenMirror = { quality ->
+                    pendingMirrorQuality = quality
+                    runOnUiThread {
+                        val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                        mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+                    }
+                    true
+                },
+                onStopScreenMirror = {
+                    val stopIntent = Intent(this, ScreenMirrorService::class.java).apply {
+                        action = ScreenMirrorService.ACTION_STOP
+                    }
+                    startService(stopIntent)
+                }
+            ),
             "HeimdalNative"
         )
 
@@ -390,6 +442,10 @@ class MainActivity : AppCompatActivity() {
                 obj.put("type", "navigate")
                 obj.put("route", "intelligence")
             }
+            "remote", "mirror", "remote-desktop" -> {
+                obj.put("type", "navigate")
+                obj.put("route", "remote")
+            }
             "retry" -> {
                 loadHeimdalOnline()
                 return
@@ -406,6 +462,17 @@ class MainActivity : AppCompatActivity() {
         pendingDeepLinkJson = jsonPayload
         if (pageLoadedOnce && !isShowingOfflinePage) {
             flushPendingDeepLink()
+        }
+    }
+
+    private fun notifyMirrorStateToWeb(state: String, reason: String?) {
+        val stateQuoted = JSONObject.quote(state)
+        val reasonQuoted = if (reason != null) JSONObject.quote(reason) else "undefined"
+        webView.post {
+            webView.evaluateJavascript(
+                "window.__heimdalOnScreenMirrorState && window.__heimdalOnScreenMirrorState($stateQuoted, $reasonQuoted);",
+                null
+            )
         }
     }
 

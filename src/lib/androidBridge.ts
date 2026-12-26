@@ -39,6 +39,12 @@ export interface HeimdalNativeInterface {
   scheduleAlarm?: (id: string, title: string, triggerAtEpochMs: number) => void;
   cancelAlarm?: (id: string) => void;
   openExternalUrl?: (url: string) => void;
+  startScreenMirror?: (quality?: string) => boolean;
+  stopScreenMirror?: () => void;
+  isScreenMirroring?: () => boolean;
+  injectRemoteInput?: (jsonPayload: string) => boolean;
+  isRemoteAccessibilityEnabled?: () => boolean;
+  openAccessibilitySettings?: () => void;
   getAppVersion?: () => string;
   getPlatform?: () => string;
 }
@@ -70,6 +76,8 @@ declare global {
   interface Window {
     HeimdalNative?: HeimdalNativeInterface;
     __heimdalDispatchDeepLink?: (payload: HeimdalDeepLinkEvent) => void;
+    __heimdalOnScreenFrame?: (dataUrl: string) => void;
+    __heimdalOnScreenMirrorState?: (state: 'starting' | 'active' | 'stopped' | 'denied', reason?: string) => void;
   }
 }
 
@@ -85,6 +93,7 @@ const VALID_ROUTES = new Set<DomainRoute>([
   'knowledge',
   'automations',
   'pilot',
+  'remote',
   'analytics',
   'settings',
   'school',
@@ -101,6 +110,63 @@ export function getNativeBridge(): HeimdalNativeInterface | null {
 
 export function isHeimdalAndroidApp(): boolean {
   return Boolean(getNativeBridge());
+}
+
+export function supportsNativeScreenMirror(): boolean {
+  const bridge = getNativeBridge();
+  return Boolean(bridge?.startScreenMirror && bridge?.stopScreenMirror);
+}
+
+export function startNativeScreenMirror(
+  quality: 'eco' | 'balanced' | 'sharp' | 'low' | 'medium' | 'high' = 'balanced'
+): boolean {
+  const bridge = getNativeBridge();
+  if (!bridge?.startScreenMirror) return false;
+  try {
+    return Boolean(bridge.startScreenMirror(quality));
+  } catch {
+    return false;
+  }
+}
+
+export function stopNativeScreenMirror(): void {
+  const bridge = getNativeBridge();
+  if (!bridge?.stopScreenMirror) return;
+  try {
+    bridge.stopScreenMirror();
+  } catch {
+    // Ignore stop errors
+  }
+}
+
+export function isNativeAccessibilityEnabled(): boolean {
+  const bridge = getNativeBridge();
+  if (!bridge?.isRemoteAccessibilityEnabled) return false;
+  try {
+    return Boolean(bridge.isRemoteAccessibilityEnabled());
+  } catch {
+    return false;
+  }
+}
+
+export function openNativeAccessibilitySettings(): void {
+  const bridge = getNativeBridge();
+  if (!bridge?.openAccessibilitySettings) return;
+  try {
+    bridge.openAccessibilitySettings();
+  } catch {
+    // Ignore intent launch failure
+  }
+}
+
+export function injectNativeRemoteInput(payload: Record<string, unknown>): boolean {
+  const bridge = getNativeBridge();
+  if (!bridge?.injectRemoteInput) return false;
+  try {
+    return Boolean(bridge.injectRemoteInput(JSON.stringify(payload)));
+  } catch {
+    return false;
+  }
 }
 
 export function buildWidgetSnapshot(
@@ -248,6 +314,9 @@ export function parseDeepLinkUrl(rawUrl: string): HeimdalDeepLinkEvent | null {
       }
       if (action === 'ai' || action === 'voice' || action === 'agent-studio') {
         return { type: 'navigate', route: 'intelligence' };
+      }
+      if (action === 'remote' || action === 'mirror' || action === 'remote-desktop') {
+        return { type: 'navigate', route: 'remote' };
       }
       if (VALID_ROUTES.has(action as DomainRoute)) {
         return { type: 'navigate', route: action as DomainRoute };

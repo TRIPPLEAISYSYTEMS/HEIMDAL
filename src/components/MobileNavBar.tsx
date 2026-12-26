@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Lock,
+  MonitorSmartphone,
   Network,
   Plus,
   Rocket,
@@ -64,6 +65,7 @@ export const MobileNavBar: React.FC = () => {
     { id: 'wellness', label: 'Wellness & Fitness', icon: Dumbbell },
     { id: 'knowledge', label: 'Knowledge & Graph', icon: Network },
     { id: 'automations', label: 'Automations', icon: Workflow },
+    { id: 'remote', label: 'Remote Desktop', icon: MonitorSmartphone },
     { id: 'analytics', label: 'Analytics & Vault', icon: BarChart3 },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];

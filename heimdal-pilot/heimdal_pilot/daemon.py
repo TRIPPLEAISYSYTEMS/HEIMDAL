@@ -15,6 +15,12 @@ import httpx
 import websockets
 
 from .config import APP_NAME, APP_VERSION, WAKE_PHRASE, HeimdalPilotConfig
+from .remote_host import (
+    RemoteDesktopStreamer,
+    execute_remote_input_sync,
+    has_input_control_deps,
+    has_screen_capture_deps,
+)
 from .risk_gate import classify_desktop_action
 
 
@@ -41,6 +47,8 @@ async def claim_pairing_code(cfg: HeimdalPilotConfig, code: str) -> str:
             "wakeWord": True,
             "voiceId": True,
             "ollama": True,
+            "remoteScreen": has_screen_capture_deps(),
+            "remoteControl": has_input_control_deps(),
         },
     }
     async with httpx.AsyncClient(timeout=15.0) as client:
@@ -153,22 +161,52 @@ async def run_daemon(cfg: HeimdalPilotConfig) -> None:
                     f"Ollama fallback: {cfg.ollama_model}"
                 )
                 await ws.send(json.dumps({"event": "sync:request", "data": {}}))
+                streamer = RemoteDesktopStreamer()
 
-                async for raw in ws:
+                try:
+                  async for raw in ws:
                     msg = json.loads(raw)
                     event = msg.get("event")
                     data = msg.get("data") or {}
 
                     if event == "pilot:stop":
                         print(f"[{APP_NAME}] Emergency Stop Pilot received. Halting active tasks.")
+                        await streamer.stop()
                         await ws.send(
                             json.dumps({"event": "voice:state", "data": {"state": "idle"}})
                         )
                         continue
 
                     if event == "device:revoked":
+                        await streamer.stop()
                         print(f"[{APP_NAME}] Device revoked by HEIMDAL. Exiting.")
                         return
+
+                    if event == "remote:session_state":
+                        session = data.get("session") or {}
+                        sid = str(session.get("sessionId") or "")
+                        state = str(session.get("state") or "")
+                        host_platform = str(session.get("hostPlatform") or "")
+                        if sid and host_platform == "windows":
+                            if state == "requesting":
+                                await streamer.start(ws, sid, str(session.get("quality") or "balanced"))
+                            elif streamer.session_id == sid:
+                                streamer.update_quality(str(session.get("quality") or "balanced"))
+                        continue
+
+                    if event == "remote:session_stopped":
+                        session = data.get("session") or {}
+                        if not session.get("sessionId") or streamer.session_id == session.get("sessionId"):
+                            await streamer.stop()
+                        continue
+
+                    if event == "remote:input":
+                        sid = str(data.get("sessionId") or "")
+                        if sid and streamer.session_id == sid:
+                            inp = data.get("input") or {}
+                            if isinstance(inp, dict):
+                                await asyncio.to_thread(execute_remote_input_sync, inp)
+                        continue
 
                     if event == "pilot:command":
                         record = data.get("record") or {}
@@ -205,6 +243,8 @@ async def run_daemon(cfg: HeimdalPilotConfig) -> None:
                             )
                         )
                         print(f"[{APP_NAME}] {tool_name}: {detail}")
+                finally:
+                    await streamer.stop()
         except Exception as exc:
             print(f"[{APP_NAME}] Disconnected ({exc}). Reconnecting in {backoff:.1f}s...")
             await asyncio.sleep(backoff)

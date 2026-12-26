@@ -25,6 +25,8 @@ export interface DeviceCapabilities {
   wakeWord: boolean;
   voiceId: boolean;
   ollama: boolean;
+  remoteScreen?: boolean;
+  remoteControl?: boolean;
 }
 
 export interface VoiceSettings {
@@ -102,6 +104,8 @@ export const DEFAULT_CAPABILITIES: DeviceCapabilities = {
   wakeWord: true,
   voiceId: true,
   ollama: false,
+  remoteScreen: true,
+  remoteControl: true,
 };
 
 export const HIGH_VALUE_FINANCE_KES_THRESHOLD = 50_000;

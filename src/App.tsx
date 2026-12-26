@@ -39,6 +39,7 @@ import { AnalyticsView } from './views/AnalyticsView';
 import { SettingsView } from './views/SettingsView';
 import { WaitlistIncubatorView } from './views/WaitlistIncubatorView';
 import { HistoryAchievementsView } from './views/HistoryAchievementsView';
+import { RemoteDesktopView } from './views/RemoteDesktopView';
 import { PilotOrbHud } from './components/pilot/PilotOrbHud';
 import { ApprovalPromptModal } from './components/pilot/ApprovalPromptModal';
 import { PairPcModal } from './components/pilot/PairPcModal';
@@ -97,6 +98,7 @@ const WorkspaceShell: React.FC = () => {
       knowledge: 'Heimdal — Knowledge Graph & Inbox',
       automations: 'Heimdal — Automations & Integrations',
       pilot: 'Heimdal — AI Workspace (Pilot & Devices)',
+      remote: 'Heimdal — Remote Desktop',
       analytics: 'Heimdal — Growth, Analytics & Vault',
       settings: 'Heimdal — Preferences & AI Permissions',
       waitlist: 'Heimdal — Idea/Project Waitlist & Incubator',
@@ -336,6 +338,7 @@ const WorkspaceShell: React.FC = () => {
                   {canonicalRoute === 'wellness' && <PersonalWellnessView />}
                   {canonicalRoute === 'knowledge' && <KnowledgeView />}
                   {canonicalRoute === 'automations' && <AutomationsView />}
+                  {canonicalRoute === 'remote' && <RemoteDesktopView />}
                   {state.activeRoute === 'history' ? (
                     <HistoryAchievementsView />
                   ) : canonicalRoute === 'analytics' ? (

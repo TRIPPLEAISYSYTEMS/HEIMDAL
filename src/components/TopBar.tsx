@@ -43,6 +43,7 @@ const MODULE_LABELS: Record<V2ModuleRoute, string> = {
   knowledge: 'Knowledge & Capture',
   automations: 'Automations & Integrations',
   pilot: 'Heimdal AI — Pilot',
+  remote: 'Remote Desktop',
   analytics: 'Growth, Analytics & Vault',
   settings: 'Settings & Governance',
 };

@@ -10,3 +10,5 @@
 -keep public class com.trippleaisystems.heimdal.TasksWidgetProvider { *; }
 -keep public class com.trippleaisystems.heimdal.HeimdalAiWidgetProvider { *; }
 -keep public class com.trippleaisystems.heimdal.HeimdalAlarmReceiver { *; }
+-keep public class com.trippleaisystems.heimdal.ScreenMirrorService { *; }
+-keep public class com.trippleaisystems.heimdal.HeimdalRemoteAccessibilityService { *; }

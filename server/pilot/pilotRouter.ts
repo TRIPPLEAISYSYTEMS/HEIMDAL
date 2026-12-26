@@ -14,6 +14,14 @@ import {
 } from '../ai/authMiddleware.ts';
 import { sharedPilotHub } from './pilotHub.ts';
 import type { PilotActionRecord, SafetyPolicy } from './riskEngine.ts';
+import {
+  isValidRemoteFrameDataUrl,
+  MAX_REMOTE_INPUT_EVENTS_PER_SEC,
+  RemoteInputEventSchema,
+  type RemoteControlMode,
+  type RemoteQualityPreset,
+  type RemoteSessionState,
+} from './remoteDesktop.ts';
 
 const ClaimPairingSchema = z.object({
   code: z.string().trim().min(4).max(32),
@@ -28,6 +36,8 @@ const ClaimPairingSchema = z.object({
       wakeWord: z.boolean().optional(),
       voiceId: z.boolean().optional(),
       ollama: z.boolean().optional(),
+      remoteScreen: z.boolean().optional(),
+      remoteControl: z.boolean().optional(),
     })
     .optional(),
 });
@@ -54,6 +64,8 @@ const UpdateDeviceSchema = z.object({
       wakeWord: z.boolean().optional(),
       voiceId: z.boolean().optional(),
       ollama: z.boolean().optional(),
+      remoteScreen: z.boolean().optional(),
+      remoteControl: z.boolean().optional(),
     })
     .optional(),
 });
@@ -288,6 +300,24 @@ export function createPilotProtectedRouter() {
     res.json({ ok: true, auditLog: sharedPilotHub.getAuditLog(userId) });
   });
 
+  router.get('/remote/sessions', (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    res.json({ ok: true, sessions: sharedPilotHub.getRemoteSessions(userId) });
+  });
+
+  router.post('/remote/sessions/stop', (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const sessionId =
+      req.body && typeof req.body.sessionId === 'string' ? req.body.sessionId.trim() : '';
+    if (sessionId) {
+      const stopped = sharedPilotHub.stopRemoteSession(userId, sessionId, 'user_stopped');
+      res.json({ ok: true, stopped: stopped ? 1 : 0, session: stopped });
+      return;
+    }
+    const stopped = sharedPilotHub.stopAllRemoteSessions(userId, 'user_stopped_all');
+    res.json({ ok: true, stopped });
+  });
+
   return router;
 }
 
@@ -470,8 +500,184 @@ export function attachPilotWebSocketServer(
           meta.userId,
           typeof msg.data?.sessionId === 'string' ? msg.data.sessionId : undefined
         );
+        return;
+      }
+
+      if (msg.event === 'remote:session_start' && msg.data) {
+        const hostDeviceId =
+          typeof msg.data.hostDeviceId === 'string' ? msg.data.hostDeviceId.trim() : '';
+        if (!hostDeviceId) return;
+        const quality =
+          msg.data.quality === 'eco' || msg.data.quality === 'sharp'
+            ? msg.data.quality
+            : 'balanced';
+        const mode: RemoteControlMode =
+          msg.data.mode === 'view_only' ? 'view_only' : 'control';
+        const outcome = sharedPilotHub.startRemoteSession({
+          ownerUserId: meta.userId,
+          hostDeviceId,
+          viewerDeviceId: meta.deviceId,
+          viewerLabel:
+            typeof msg.data.viewerLabel === 'string' ? msg.data.viewerLabel : undefined,
+          viewerPlatform:
+            msg.data.viewerPlatform === 'android' ||
+            msg.data.viewerPlatform === 'windows' ||
+            msg.data.viewerPlatform === 'macos' ||
+            msg.data.viewerPlatform === 'linux'
+              ? msg.data.viewerPlatform
+              : 'web',
+          quality,
+          mode,
+        });
+        if (!outcome.ok) {
+          sendFrame('remote:error', { error: outcome.error });
+        }
+        return;
+      }
+
+      if (
+        (msg.event === 'remote:session_state' || msg.event === 'remote:session_accept') &&
+        msg.data &&
+        typeof msg.data.sessionId === 'string'
+      ) {
+        const sessionId = msg.data.sessionId.trim();
+        const allowedStates = new Set<RemoteSessionState>([
+          'requesting',
+          'awaiting_permission',
+          'active',
+          'stopped',
+          'error',
+        ]);
+        const rawState =
+          msg.event === 'remote:session_accept'
+            ? 'active'
+            : typeof msg.data.state === 'string' && allowedStates.has(msg.data.state as RemoteSessionState)
+            ? (msg.data.state as RemoteSessionState)
+            : undefined;
+        sharedPilotHub.updateRemoteSession(meta.userId, sessionId, {
+          state: rawState,
+          canControl:
+            typeof msg.data.canControl === 'boolean' ? msg.data.canControl : undefined,
+          width: typeof msg.data.width === 'number' ? msg.data.width : undefined,
+          height: typeof msg.data.height === 'number' ? msg.data.height : undefined,
+          errorMessage:
+            typeof msg.data.errorMessage === 'string' ? msg.data.errorMessage : undefined,
+        });
+        return;
+      }
+
+      if (msg.event === 'remote:quality_update' && msg.data && typeof msg.data.sessionId === 'string') {
+        const quality = msg.data.quality as RemoteQualityPreset;
+        if (quality === 'eco' || quality === 'balanced' || quality === 'sharp') {
+          sharedPilotHub.updateRemoteSession(meta.userId, msg.data.sessionId.trim(), { quality });
+        }
+        return;
+      }
+
+      if (msg.event === 'remote:mode_update' && msg.data && typeof msg.data.sessionId === 'string') {
+        const mode = msg.data.mode as RemoteControlMode;
+        if (mode === 'control' || mode === 'view_only') {
+          sharedPilotHub.updateRemoteSession(meta.userId, msg.data.sessionId.trim(), { mode });
+        }
+        return;
+      }
+
+      if (msg.event === 'remote:session_stop' && msg.data) {
+        const sessionId = typeof msg.data.sessionId === 'string' ? msg.data.sessionId.trim() : '';
+        const reason =
+          typeof msg.data.reason === 'string' ? msg.data.reason.trim().slice(0, 60) : 'user_stopped';
+        if (sessionId) {
+          sharedPilotHub.stopRemoteSession(meta.userId, sessionId, reason);
+        } else {
+          sharedPilotHub.stopAllRemoteSessions(meta.userId, reason);
+        }
+        return;
+      }
+
+      if (msg.event === 'remote:frame' && msg.data && typeof msg.data.sessionId === 'string') {
+        const sessionId = msg.data.sessionId.trim();
+        const session = sharedPilotHub.getRemoteSession(meta.userId, sessionId);
+        if (!session) return;
+        const dataUrl = typeof msg.data.dataUrl === 'string' ? msg.data.dataUrl : '';
+        if (!isValidRemoteFrameDataUrl(dataUrl)) return;
+
+        // Only accept frames from the designated host socket
+        if (
+          !session.hostDeviceId.startsWith('web:') &&
+          meta.deviceId &&
+          meta.deviceId !== session.hostDeviceId
+        ) {
+          return;
+        }
+
+        sharedPilotHub.updateRemoteSession(
+          meta.userId,
+          sessionId,
+          {
+            touchLastFrame: true,
+            width: typeof msg.data.width === 'number' ? msg.data.width : undefined,
+            height: typeof msg.data.height === 'number' ? msg.data.height : undefined,
+            fps: typeof msg.data.fps === 'number' ? msg.data.fps : undefined,
+          },
+          session.state !== 'active'
+        );
+
+        const targetRoom = clientsByUser.get(meta.userId);
+        if (!targetRoom) return;
+        const framePacket = JSON.stringify({
+          event: 'remote:frame',
+          data: {
+            sessionId,
+            dataUrl,
+            width: typeof msg.data.width === 'number' ? Math.round(msg.data.width) : undefined,
+            height: typeof msg.data.height === 'number' ? Math.round(msg.data.height) : undefined,
+            ts: Date.now(),
+          },
+        });
+        for (const peer of targetRoom) {
+          if (peer.ws === ws || peer.ws.readyState !== WebSocket.OPEN) continue;
+          // Drop stale frames if a viewer connection is backed up
+          if (peer.ws.bufferedAmount > 512 * 1024) continue;
+          peer.ws.send(framePacket);
+        }
+        return;
+      }
+
+      if (msg.event === 'remote:input' && msg.data && typeof msg.data.sessionId === 'string') {
+        const sessionId = msg.data.sessionId.trim();
+        const session = sharedPilotHub.getRemoteSession(meta.userId, sessionId);
+        if (!session || session.mode !== 'control' || !session.canControl) return;
+
+        // Per-socket input event rate limiter (60 events/sec)
+        const now = Date.now();
+        if (now - inputWindowStart >= 1000) {
+          inputWindowStart = now;
+          inputCount = 0;
+        }
+        inputCount += 1;
+        if (inputCount > MAX_REMOTE_INPUT_EVENTS_PER_SEC) return;
+
+        const parsedInput = RemoteInputEventSchema.safeParse(msg.data.input);
+        if (!parsedInput.success) return;
+
+        const targetRoom = clientsByUser.get(meta.userId);
+        if (!targetRoom) return;
+        const packet = JSON.stringify({
+          event: 'remote:input',
+          data: { sessionId, input: parsedInput.data },
+        });
+        for (const peer of targetRoom) {
+          if (peer.ws === ws || peer.ws.readyState !== WebSocket.OPEN) continue;
+          if (!session.hostDeviceId.startsWith('web:') && peer.deviceId !== session.hostDeviceId) {
+            continue;
+          }
+          peer.ws.send(packet);
+        }
       }
     });
+
+    let inputWindowStart = Date.now();
+    let inputCount = 0;
 
     const cleanup = () => {
       const currentRoom = clientsByUser.get(meta.userId);
@@ -482,6 +688,7 @@ export function attachPilotWebSocketServer(
         }
       }
       if (meta.deviceId) {
+        sharedPilotHub.stopRemoteSessionsForDevice(meta.userId, meta.deviceId, 'host_disconnected');
         sharedPilotHub.setDevicePresence(meta.deviceId, false);
       }
     };

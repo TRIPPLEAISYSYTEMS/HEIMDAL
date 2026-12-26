@@ -19,4 +19,6 @@
     <string name="shortcut_pc_remote_long">Control Windows PC</string>
     <string name="widget_ai_label">Heimdal AI Assistant</string>
     <string name="widget_ai_desc">One-tap voice commands, PC &amp; workspace instructions, quick logging, and Orb Mode.</string>
+    <string name="remote_accessibility_label">Heimdal Remote Control</string>
+    <string name="remote_accessibility_desc">Allows your paired Heimdal PC to send taps, swipes, text, and Back/Home/Recents navigation only during an active Remote Desktop session.</string>
 </resources>
