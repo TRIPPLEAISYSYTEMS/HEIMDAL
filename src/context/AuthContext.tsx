@@ -3,6 +3,7 @@ import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
   getAuthRedirectUrl,
   getEmailConfirmedRedirectUrl,
+  getOAuthRedirectUrl,
   hasPendingCalendarOAuth,
   isEmailConfirmedRedirectUrl,
   isSupabaseConfigured,
@@ -25,20 +26,9 @@ import { clearAllAttachmentBlobs, clearUserCloudAttachments } from '../lib/attac
 import { clearStoredConsentPreferences } from '../lib/consentManager';
 import { parseLegalSectionFromLocation } from '../config/legalConfig';
 import {
-  cancelAgentSubscriptionClient,
   deleteAccountClient,
-  fetchAgentIdentityMe,
-  loginAiAgent,
-  registerAiAgent,
-  rotateAgentApiKeyClient,
-  setInMemoryAgentToken,
   updateCommunicationPrefsClient,
 } from '../lib/ai/aiApiClient';
-import type {
-  AgentLoginPayload,
-  AgentPublicProfile,
-  AgentRegistrationPayload,
-} from '../types/agentOs';
 
 export interface AppUser {
   uid: string;
@@ -46,9 +36,7 @@ export interface AppUser {
   displayName: string;
   photoURL: string;
   emailVerified: boolean;
-  authProvider: 'supabase' | 'heimdal_agent';
-  principalType?: 'human' | 'ai_agent';
-  agentProfile?: AgentPublicProfile;
+  authProvider: 'supabase';
 }
 
 interface AuthContextValue {
@@ -81,13 +69,6 @@ interface AuthContextValue {
   enterGuestMode: () => void;
   exitGuestMode: () => void;
   clearAuthError: () => void;
-  lastIssuedApiKey: string | null;
-  clearLastIssuedApiKey: () => void;
-  signUpAsAiAgent: (payload: AgentRegistrationPayload) => Promise<boolean>;
-  signInAsAiAgent: (payload: AgentLoginPayload) => Promise<boolean>;
-  refreshAgentProfile: () => Promise<void>;
-  rotateAgentKey: () => Promise<string | null>;
-  cancelAgentPass: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -119,20 +100,6 @@ function mapSupabaseUser(u: SupabaseUser | null): AppUser | null {
     photoURL: safeHttpsUrl(rawAvatar, 512),
     emailVerified: verified,
     authProvider: 'supabase',
-    principalType: 'human',
-  };
-}
-
-function mapAgentProfileToAppUser(agent: AgentPublicProfile): AppUser {
-  return {
-    uid: agent.id,
-    email: agent.operatorEmail,
-    displayName: `${agent.agentName} (@${agent.handle})`,
-    photoURL: '',
-    emailVerified: true,
-    authProvider: 'heimdal_agent',
-    principalType: 'ai_agent',
-    agentProfile: agent,
   };
 }
 
@@ -305,8 +272,6 @@ function readOAuthErrorFromUrl(): string | null {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [supabaseUser, setSupabaseUser] = useState<AppUser | null>(null);
-  const [agentUser, setAgentUser] = useState<AppUser | null>(null);
-  const [lastIssuedApiKey, setLastIssuedApiKey] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -317,7 +282,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isEmailConfirmedRedirectUrl()
   );
 
-  const user = agentUser ?? supabaseUser;
+  const user = supabaseUser;
 
   useEffect(() => {
     const urlError = readOAuthErrorFromUrl();
@@ -527,7 +492,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const { error } = await client.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: getAuthRedirectUrl(),
+          redirectTo: getOAuthRedirectUrl(),
           queryParams: {
             prompt: 'select_account',
           },
@@ -767,107 +732,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [requireClient]);
 
-  const signUpAsAiAgent = useCallback(
-    async (payload: AgentRegistrationPayload): Promise<boolean> => {
-      setAuthLoading(true);
-      setAuthError(null);
-      setAuthNotice(null);
-      try {
-        const res = await registerAiAgent(payload);
-        setInMemoryAgentToken(res.token);
-        setLastIssuedApiKey(res.apiKey);
-        setAgentUser(mapAgentProfileToAppUser(res.agent));
-        setGuestMode(false);
-        setEmailConfirmedPrompt(false);
-        setAuthNotice(
-          `Autonomous Agent Pass ($29/mo · ${res.agent.subscription.invoiceId}) activated for @${res.agent.handle}.`
-        );
-        return true;
-      } catch (err) {
-        setAuthError(
-          err instanceof Error ? err.message : 'Unable to register AI agent account right now.'
-        );
-        return false;
-      } finally {
-        setAuthLoading(false);
-      }
-    },
-    []
-  );
-
-  const signInAsAiAgent = useCallback(async (payload: AgentLoginPayload): Promise<boolean> => {
-    setAuthLoading(true);
-    setAuthError(null);
-    setAuthNotice(null);
-    try {
-      const res = await loginAiAgent(payload);
-      setInMemoryAgentToken(res.token);
-      setAgentUser(mapAgentProfileToAppUser(res.agent));
-      setGuestMode(false);
-      setEmailConfirmedPrompt(false);
-      setAuthNotice(`Authenticated as AI Agent @${res.agent.handle}.`);
-      return true;
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Invalid AI agent credentials or API key.'
-      );
-      return false;
-    } finally {
-      setAuthLoading(false);
-    }
-  }, []);
-
-  const refreshAgentProfile = useCallback(async () => {
-    if (!agentUser) return;
-    try {
-      const res = await fetchAgentIdentityMe();
-      if (res.principalType === 'ai_agent' && res.agent) {
-        setAgentUser(mapAgentProfileToAppUser(res.agent));
-      }
-    } catch {
-      // Non-fatal refresh error
-    }
-  }, [agentUser]);
-
-  const rotateAgentKey = useCallback(async (): Promise<string | null> => {
-    if (!agentUser) return null;
-    try {
-      const res = await rotateAgentApiKeyClient();
-      setLastIssuedApiKey(res.apiKey);
-      const me = await fetchAgentIdentityMe();
-      if (me.principalType === 'ai_agent' && me.agent) {
-        setAgentUser(mapAgentProfileToAppUser(me.agent));
-      }
-      return res.apiKey;
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Unable to rotate agent API key.');
-      return null;
-    }
-  }, [agentUser]);
-
-  const cancelAgentPass = useCallback(async (): Promise<boolean> => {
-    if (!agentUser) return false;
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      const res = await cancelAgentSubscriptionClient();
-      setAgentUser(mapAgentProfileToAppUser(res.agent));
-      setAuthNotice(
-        `Autonomous Agent Pass cancelled for @${res.agent.handle}. No future renewal charges will apply.`
-      );
-      return true;
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Unable to cancel Agent Pass subscription.');
-      return false;
-    } finally {
-      setAuthLoading(false);
-    }
-  }, [agentUser]);
-
-  const clearLastIssuedApiKey = useCallback(() => {
-    setLastIssuedApiKey(null);
-  }, []);
-
   const signOutUser = useCallback(async () => {
     const currentUid = user?.uid ?? null;
     if (typeof window !== 'undefined') {
@@ -877,9 +741,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthLoading(true);
     setAuthError(null);
     setAuthNotice(null);
-    setInMemoryAgentToken(null);
-    setLastIssuedApiKey(null);
-    setAgentUser(null);
     try {
       if (supabase) {
         const { error } = await supabase.auth.signOut();
@@ -940,9 +801,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         window.dispatchEvent(new CustomEvent('heimdal:primary-signout'));
       }
 
-      setInMemoryAgentToken(null);
-      setLastIssuedApiKey(null);
-      setAgentUser(null);
       setSupabaseUser(null);
       setGuestMode(false);
       setPasswordRecovery(false);
@@ -1008,13 +866,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       enterGuestMode,
       exitGuestMode,
       clearAuthError,
-      lastIssuedApiKey,
-      clearLastIssuedApiKey,
-      signUpAsAiAgent,
-      signInAsAiAgent,
-      refreshAgentProfile,
-      rotateAgentKey,
-      cancelAgentPass,
     }),
     [
       user,
@@ -1039,13 +890,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       enterGuestMode,
       exitGuestMode,
       clearAuthError,
-      lastIssuedApiKey,
-      clearLastIssuedApiKey,
-      signUpAsAiAgent,
-      signInAsAiAgent,
-      refreshAgentProfile,
-      rotateAgentKey,
-      cancelAgentPass,
     ]
   );
 

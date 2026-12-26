@@ -44,7 +44,6 @@ import {
 } from '../types/neuralTrack';
 import { ProviderConnectionsPanel } from '../components/intelligence/ProviderConnectionsPanel';
 import { ConfirmDialogModal } from '../components/ui/UiPrimitives';
-import { MpesaCheckoutPanel } from '../components/MpesaCheckoutPanel';
 import { openConsentPreferencesModal } from '../lib/consentManager';
 import { openLegalDocument } from './LegalDocsView';
 import { OPERATOR_CONFIG } from '../config/legalConfig';
@@ -117,7 +116,7 @@ export const SettingsView: React.FC = () => {
   const apiBaseUrl = state.settings.agent?.apiBaseUrl ?? DEFAULT_AGENT_SETTINGS.apiBaseUrl;
 
   const [activeTab, setActiveTab] = useState<
-    'general' | 'ai' | 'billing' | 'weights' | 'sync' | 'audit' | 'privacy'
+    'general' | 'ai' | 'weights' | 'sync' | 'audit' | 'privacy'
   >('general');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -287,7 +286,6 @@ export const SettingsView: React.FC = () => {
           [
             { id: 'general', label: 'Preferences & Theme' },
             { id: 'ai', label: 'AI Permissions & Providers' },
-            { id: 'billing', label: 'M-Pesa Billing (0769038667)' },
             { id: 'weights', label: 'Priority & Idea Weights' },
             { id: 'sync', label: `Sync & Conflicts (${unresolvedConflicts.length + pendingOps.length})` },
             { id: 'audit', label: `Audit Log (${data.auditLogs.length})` },
@@ -1004,16 +1002,6 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'billing' && (
-        <section className="flex flex-col gap-4">
-          <MpesaCheckoutPanel
-            apiBaseUrl={apiBaseUrl}
-            showConfig
-            onStatusToast={(msg, tone) => pushToast(msg, tone)}
-          />
-        </section>
-      )}
-
       {activeTab === 'audit' && (
         <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
           <h2 className="font-title text-title-sm text-on-surface">
@@ -1129,7 +1117,7 @@ export const SettingsView: React.FC = () => {
               Email Communications &amp; Unsubscribe
             </h2>
             <p className="text-body-sm text-on-surface-variant">
-              Optional marketing and product release emails are opt-in only and disabled by default. Essential account verification and billing receipts are always delivered when you trigger them.
+              Optional marketing and product release emails are opt-in only and disabled by default. Essential account verification emails are always delivered when you trigger them.
             </p>
             <div className="flex flex-col gap-3">
               <label className="flex items-start justify-between gap-3 cursor-pointer">

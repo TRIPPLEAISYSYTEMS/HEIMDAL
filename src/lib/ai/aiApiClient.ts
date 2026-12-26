@@ -11,25 +11,9 @@ import type {
 } from './aiTypes';
 import type {
   A2ATaskItem,
-  AgentLoginPayload,
-  AgentPublicProfile,
-  AgentRegistrationPayload,
   CustomAgentTool,
   CustomSystemModule,
-  MpesaBillingConfig,
-  MpesaBillingInvoice,
-  MpesaPayoutChannel,
 } from '../../types/agentOs';
-
-let inMemoryAgentToken: string | null = null;
-
-export function setInMemoryAgentToken(token: string | null): void {
-  inMemoryAgentToken = token && token.trim() ? token.trim() : null;
-}
-
-export function getInMemoryAgentToken(): string | null {
-  return inMemoryAgentToken;
-}
 
 export interface CatalogResponse {
   providers: ProviderCatalogEntry[];
@@ -50,11 +34,6 @@ export async function getAgentAuthHeaders(extraHeaders?: Record<string, string>)
     'Content-Type': 'application/json',
     ...extraHeaders,
   };
-
-  if (inMemoryAgentToken) {
-    headers.Authorization = `Bearer ${inMemoryAgentToken}`;
-    return headers;
-  }
 
   if (supabase) {
     try {
@@ -405,60 +384,6 @@ export async function requestLiveVoiceTicket(
   return parseJsonOrThrow(res);
 }
 
-export async function registerAiAgent(
-  payload: AgentRegistrationPayload,
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; token: string; apiKey: string; agent: AgentPublicProfile }> {
-  const res = await fetch(resolveAgentApiUrl('/api/agent-auth/register', apiBaseUrl), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return parseJsonOrThrow(res);
-}
-
-export async function loginAiAgent(
-  payload: AgentLoginPayload,
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; token: string; agent: AgentPublicProfile }> {
-  const res = await fetch(resolveAgentApiUrl('/api/agent-auth/login', apiBaseUrl), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return parseJsonOrThrow(res);
-}
-
-export async function fetchAgentIdentityMe(
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; principalType: 'human' | 'ai_agent'; agent?: AgentPublicProfile }> {
-  const res = await authorizedAgentFetch('/api/agent-auth/me', { method: 'GET' }, apiBaseUrl);
-  return parseJsonOrThrow(res);
-}
-
-export async function updateAgentIdentityMe(
-  patch: Partial<AgentPublicProfile>,
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; agent: AgentPublicProfile }> {
-  const res = await authorizedAgentFetch(
-    '/api/agent-auth/me',
-    { method: 'PATCH', body: JSON.stringify(patch) },
-    apiBaseUrl
-  );
-  return parseJsonOrThrow(res);
-}
-
-export async function rotateAgentApiKeyClient(
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; apiKey: string; keyPreview: string }> {
-  const res = await authorizedAgentFetch(
-    '/api/agent-auth/keys/rotate',
-    { method: 'POST', body: '{}' },
-    apiBaseUrl
-  );
-  return parseJsonOrThrow(res);
-}
-
 export async function syncServerCustomModule(
   mod: CustomSystemModule,
   apiBaseUrl?: string
@@ -535,102 +460,6 @@ export async function submitA2ATask(
   return parseJsonOrThrow(res);
 }
 
-export async function fetchMpesaBillingConfig(
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; config: MpesaBillingConfig }> {
-  const res = await authorizedAgentFetch('/api/billing/mpesa/config', { method: 'GET' }, apiBaseUrl);
-  return parseJsonOrThrow(res);
-}
-
-export async function updateMpesaBillingConfigClient(
-  patch: {
-    receivingPhone?: string;
-    payoutChannel?: MpesaPayoutChannel;
-    accountName?: string;
-    businessShortCode?: string;
-    accountReferencePrefix?: string;
-    usdToKesRate?: number;
-  },
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; config: MpesaBillingConfig }> {
-  const res = await authorizedAgentFetch(
-    '/api/billing/mpesa/config',
-    {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    },
-    apiBaseUrl
-  );
-  return parseJsonOrThrow(res);
-}
-
-export async function fetchMpesaInvoices(
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; config: MpesaBillingConfig; invoices: MpesaBillingInvoice[] }> {
-  const res = await authorizedAgentFetch(
-    '/api/billing/mpesa/invoices',
-    { method: 'GET' },
-    apiBaseUrl
-  );
-  return parseJsonOrThrow(res);
-}
-
-export async function triggerMpesaStkPush(
-  payload: {
-    payerPhone: string;
-    amountKes?: number;
-    accountReference?: string;
-    callbackUrl?: string;
-  },
-  apiBaseUrl?: string
-): Promise<{
-  ok: boolean;
-  invoice: MpesaBillingInvoice;
-  instructions: string;
-  config: MpesaBillingConfig;
-}> {
-  const res = await authorizedAgentFetch(
-    '/api/billing/mpesa/stk-push',
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    },
-    apiBaseUrl
-  );
-  return parseJsonOrThrow(res);
-}
-
-export async function confirmMpesaReceiptClient(
-  payload: {
-    invoiceId?: string;
-    mpesaReceiptNumber: string;
-    payerPhone?: string;
-    amountKes?: number;
-  },
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; invoice: MpesaBillingInvoice; config: MpesaBillingConfig }> {
-  const res = await authorizedAgentFetch(
-    '/api/billing/mpesa/confirm-receipt',
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    },
-    apiBaseUrl
-  );
-  return parseJsonOrThrow(res);
-}
-
-export async function cancelAgentSubscriptionClient(
-  apiBaseUrl?: string
-): Promise<{ ok: boolean; agent: AgentPublicProfile }> {
-  const res = await authorizedAgentFetch(
-    '/api/agent-auth/subscription/cancel',
-    { method: 'POST', body: '{}' },
-    apiBaseUrl
-  );
-  return parseJsonOrThrow(res);
-}
-
 export interface CommunicationPreferenceState {
   marketingEmails: boolean;
   productUpdates: boolean;
@@ -674,7 +503,6 @@ export async function deleteAccountClient(apiBaseUrl?: string): Promise<{
   deletedUserId: string;
   deletedAt: string;
   summary: {
-    deletedAgent: boolean;
     deletedModules: number;
     deletedTools: number;
     deletedA2ATasks: number;

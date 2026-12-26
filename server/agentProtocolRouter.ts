@@ -2,25 +2,17 @@ import express from 'express';
 import { z } from 'zod';
 import {
   addOwnerTool,
-  cancelAgentSubscription,
   deleteOwnerModule,
   deleteOwnerTool,
-  getAgentProfileById,
   listA2ATasks,
   listOwnerModules,
   listOwnerTools,
-  loginAgentAccount,
   recordA2ATask,
-  registerAgentAccount,
-  revokeAgentSessionToken,
-  rotateAgentApiKey,
-  updateAgentProfile,
   upsertOwnerModule,
-} from './agentIdentity.ts';
-import { initializeCommPrefsForNewAccount } from './accountPrivacyRouter.ts';
+} from './customModulesStore.ts';
 import { AGENT_FUNCTION_DECLARATIONS } from './agentTools.ts';
 import { getProvidersWithStatus } from './agentService.ts';
-import { extractBearerToken, type AuthenticatedRequest } from './ai/authMiddleware.ts';
+import type { AuthenticatedRequest } from './ai/authMiddleware.ts';
 
 const CustomFieldSchema = z.object({
   id: z.string().trim().min(1).max(64),
@@ -71,105 +63,6 @@ const A2ATaskInputSchema = z.object({
   intent: z.string().trim().min(1).max(200),
   input: z.record(z.string(), z.unknown()).default({}),
 });
-
-export function createAgentAuthRouter() {
-  const router = express.Router();
-
-  router.post('/register', (req, res) => {
-    const result = registerAgentAccount(req.body);
-    if (!result.ok) {
-      res.status(result.status).json({ ok: false, error: result.error });
-      return;
-    }
-    initializeCommPrefsForNewAccount(
-      result.agent.id,
-      result.agent.operatorEmail,
-      result.marketingOptIn
-    );
-    res.status(201).json({
-      ok: true,
-      token: result.token,
-      apiKey: result.apiKey,
-      agent: result.agent,
-    });
-  });
-
-  router.post('/login', (req, res) => {
-    const result = loginAgentAccount(req.body);
-    if (!result.ok) {
-      if (result.retryAfterSec) {
-        res.setHeader('Retry-After', String(result.retryAfterSec));
-      }
-      res.status(result.status).json({ ok: false, error: result.error });
-      return;
-    }
-    res.json({
-      ok: true,
-      token: result.token,
-      agent: result.agent,
-    });
-  });
-
-  return router;
-}
-
-export function createAgentProtectedAuthRouter() {
-  const router = express.Router();
-
-  router.get('/me', (req: AuthenticatedRequest, res) => {
-    const userId = req.authUser!.userId;
-    const profile = getAgentProfileById(userId);
-    if (!profile) {
-      res.json({
-        ok: true,
-        principalType: 'human',
-        userId,
-        email: req.authUser?.email ?? '',
-        authMethod: req.authUser?.authMethod,
-      });
-      return;
-    }
-    res.json({ ok: true, principalType: 'ai_agent', agent: profile });
-  });
-
-  router.patch('/me', (req: AuthenticatedRequest, res) => {
-    const userId = req.authUser!.userId;
-    const outcome = updateAgentProfile(userId, req.body);
-    if (!outcome.ok) {
-      res.status(outcome.status).json({ ok: false, error: outcome.error });
-      return;
-    }
-    res.json({ ok: true, agent: outcome.agent });
-  });
-
-  router.post('/keys/rotate', (req: AuthenticatedRequest, res) => {
-    const userId = req.authUser!.userId;
-    const outcome = rotateAgentApiKey(userId);
-    if (!outcome.ok) {
-      res.status(outcome.status).json({ ok: false, error: outcome.error });
-      return;
-    }
-    res.json({ ok: true, apiKey: outcome.apiKey, keyPreview: outcome.keyPreview });
-  });
-
-  router.post('/subscription/cancel', (req: AuthenticatedRequest, res) => {
-    const userId = req.authUser!.userId;
-    const outcome = cancelAgentSubscription(userId);
-    if (!outcome.ok) {
-      res.status(outcome.status).json({ ok: false, error: outcome.error });
-      return;
-    }
-    res.json({ ok: true, agent: outcome.agent });
-  });
-
-  router.post('/logout', (req: AuthenticatedRequest, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    const revoked = token ? revokeAgentSessionToken(token) : false;
-    res.json({ ok: true, revoked, loggedOutAt: new Date().toISOString() });
-  });
-
-  return router;
-}
 
 export function createAgentOsRouter() {
   const router = express.Router();

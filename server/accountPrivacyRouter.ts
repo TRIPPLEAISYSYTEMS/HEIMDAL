@@ -1,7 +1,6 @@
 import express from 'express';
 import { z } from 'zod';
-import { deleteAgentAccount } from './agentIdentity.ts';
-import { deleteOwnerMpesaInvoices } from './mpesaBilling.ts';
+import { deleteOwnerCustomData } from './customModulesStore.ts';
 import {
   getSupabaseAdminClient,
   type AuthenticatedRequest,
@@ -236,9 +235,8 @@ export async function handleDeleteAccountRequest(
   const userId = req.authUser!.userId;
   const authMethod = req.authUser!.authMethod;
 
-  const agentSummary = deleteAgentAccount(userId);
+  const customDataSummary = deleteOwnerCustomData(userId);
   const pilotSummary = sharedPilotHub.deleteUserData(userId);
-  const deletedInvoices = deleteOwnerMpesaInvoices(userId);
   setOllamaEndpointForUser(userId, '');
   sharedQuotaManager.clearUserData(userId);
   commPrefsByUserId.delete(userId);
@@ -290,9 +288,8 @@ export async function handleDeleteAccountRequest(
     deletedUserId: userId,
     deletedAt: new Date().toISOString(),
     summary: {
-      ...agentSummary,
+      ...customDataSummary,
       ...pilotSummary,
-      deletedInvoices,
       supabaseTablesCleared,
       supabaseStorageCleared,
       supabaseAuthUserDeleted,

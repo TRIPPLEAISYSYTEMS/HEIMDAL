@@ -139,7 +139,7 @@ const WorkspaceShell: React.FC = () => {
       if (evt.type === 'pair') {
         setAiTabRequest((prev) => ({ tab: 'devices', nonce: prev.nonce + 1 }));
         setActiveRoute('intelligence');
-        void startPairingFlow();
+        void startPairingFlow(evt.pairingCode);
         triggerNativeHaptic('medium');
         return;
       }
@@ -211,7 +211,7 @@ const WorkspaceShell: React.FC = () => {
   const showAuthGate = !authReady || (!user && !guestMode);
   const orbHideCls = orbOpen
     ? 'opacity-0 scale-[0.96] translate-y-4 pointer-events-none select-none'
-    : 'opacity-100 scale-100 translate-y-0';
+    : 'opacity-100';
 
   return (
     <div className="relative min-h-screen w-full text-on-surface overflow-x-clip">
@@ -363,14 +363,7 @@ const WorkspaceShell: React.FC = () => {
             </div>
           </div>
 
-          <div
-            aria-hidden={orbOpen}
-            className={`transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-              orbOpen ? 'opacity-0 translate-y-6 pointer-events-none' : 'opacity-100 translate-y-0'
-            }`}
-          >
-            <MobileNavBar />
-          </div>
+          <MobileNavBar hidden={orbOpen} />
           <CommandPaletteModal />
           <QuickCaptureModal />
           <WeeklyReviewModal />

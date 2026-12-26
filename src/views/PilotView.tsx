@@ -58,7 +58,7 @@ export const PilotDevicesPanel: React.FC = () => {
           className="min-h-[40px] px-4 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
         >
           <QrCode className="w-4 h-4" />
-          <span>Pair Windows PC</span>
+          <span>Pair Device (QR)</span>
         </button>
       </section>
     );
@@ -699,7 +699,7 @@ export const PilotView: React.FC<PilotViewProps> = ({
             className="min-h-[40px] px-4 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <QrCode className="w-4 h-4" />
-            <span>Pair Windows PC</span>
+            <span>Pair Device (QR)</span>
           </button>
         </div>
       </header>

@@ -17,7 +17,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { usePilot } from '../context/PilotContext';
@@ -34,7 +33,6 @@ export const Sidebar: React.FC = () => {
   } = useWorkspace();
   const { data, updatePreferences } = useHeimdalV2();
   const { pendingApprovals } = usePilot();
-  const { user } = useAuth();
 
   const collapsed = data.preferences.sidebarCollapsed;
   const rawActiveV2 = normalizeV2Route(state.activeRoute);
@@ -160,9 +158,7 @@ export const Sidebar: React.FC = () => {
                   Heimdal
                 </span>
                 <span className="block font-mono text-[10px] text-on-surface-variant mt-0.5 truncate">
-                  {user?.agentProfile
-                    ? `@${user.agentProfile.handle} · $29 Pass`
-                    : `${AI_PERMISSION_LEVELS[data.preferences.aiPermissionLevel].short} AI`}
+                  {`${AI_PERMISSION_LEVELS[data.preferences.aiPermissionLevel].short} AI`}
                 </span>
               </div>
             )}

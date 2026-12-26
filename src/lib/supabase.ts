@@ -172,12 +172,30 @@ export const supabaseCalendar: SupabaseClient | null = isSupabaseConfigured
     })
   : null;
 
+export const ANDROID_OAUTH_REDIRECT_URL = 'heimdal://auth-callback';
+
+export function isHeimdalAndroidWebView(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (Boolean((window as { HeimdalNative?: unknown }).HeimdalNative)) return true;
+  if (typeof navigator !== 'undefined' && /HeimdalAndroid\//i.test(navigator.userAgent)) {
+    return true;
+  }
+  return false;
+}
+
 export function getAuthRedirectUrl(): string {
   if (typeof window === 'undefined') return '';
   const basePath = import.meta.env.BASE_URL || '/';
   const withLeading = basePath.startsWith('/') ? basePath : `/${basePath}`;
   const normalizedBase = withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
   return `${window.location.origin}${normalizedBase}`;
+}
+
+export function getOAuthRedirectUrl(): string {
+  if (isHeimdalAndroidWebView()) {
+    return ANDROID_OAUTH_REDIRECT_URL;
+  }
+  return getAuthRedirectUrl();
 }
 
 export function getEmailConfirmedRedirectUrl(): string {

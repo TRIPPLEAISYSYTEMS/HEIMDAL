@@ -30,10 +30,13 @@ import android.widget.ProgressBar
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONObject
 
@@ -82,7 +85,7 @@ class MainActivity : AppCompatActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
 
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.parseColor("#050914")
         window.navigationBarColor = Color.parseColor("#050914")
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -91,6 +94,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_main)
+
+        val rootContainer = findViewById<View>(R.id.rootContainer)
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        ViewCompat.requestApplyInsets(rootContainer)
 
         swipeRefresh = findViewById(R.id.swipeRefresh)
         progressBar = findViewById(R.id.topProgress)
@@ -131,12 +144,24 @@ class MainActivity : AppCompatActivity() {
         handleIncomingIntent(intent)
     }
 
+    override fun onPause() {
+        flushCookiesQuietly()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        flushCookiesQuietly()
+        super.onStop()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
+        flushCookiesQuietly()
         super.onSaveInstanceState(outState)
         webView.saveState(outState)
     }
 
     override fun onDestroy() {
+        flushCookiesQuietly()
         ScreenMirrorService.onFrameCallback = null
         ScreenMirrorService.onStateCallback = null
         webView.removeJavascriptInterface("HeimdalNative")
@@ -289,6 +314,7 @@ class MainActivity : AppCompatActivity() {
                 if (parsedHost != null && parsedHost.equals(ALLOWED_HOST, ignoreCase = true)) {
                     isShowingOfflinePage = false
                     pageLoadedOnce = true
+                    flushCookiesQuietly()
                     flushPendingDeepLink()
                 }
             }
@@ -336,10 +362,27 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("file:///android_asset/offline.html")
     }
 
+    private fun flushCookiesQuietly() {
+        try {
+            CookieManager.getInstance().flush()
+        } catch (_: Exception) {
+            // Ignore CookieManager flush failures on older devices
+        }
+    }
+
     private fun openInCustomTab(url: String) {
         try {
+            val darkColors = CustomTabColorSchemeParams.Builder()
+                .setToolbarColor(Color.parseColor("#050914"))
+                .setNavigationBarColor(Color.parseColor("#050914"))
+                .setSecondaryToolbarColor(Color.parseColor("#0B1426"))
+                .build()
             val customTabsIntent = CustomTabsIntent.Builder()
-                .setShowTitle(true)
+                .setColorScheme(CustomTabsIntent.COLOR_SCHEME_DARK)
+                .setDefaultColorSchemeParams(darkColors)
+                .setShowTitle(false)
+                .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                .setInstantAppsEnabled(false)
                 .build()
             customTabsIntent.launchUrl(this, Uri.parse(url))
         } catch (_: Exception) {
@@ -379,6 +422,11 @@ class MainActivity : AppCompatActivity() {
         } else if (uri.scheme?.equals("https", ignoreCase = true) == true &&
             uri.host?.equals(ALLOWED_HOST, ignoreCase = true) == true
         ) {
+            val oauthCallbackUrl = buildSafeOAuthCallbackUrl(uri)
+            if (oauthCallbackUrl != null) {
+                loadUrlDirectlyInWebView(oauthCallbackUrl)
+                return
+            }
             val route = uri.getQueryParameter("route")
             val action = uri.getQueryParameter("action")
             if (!route.isNullOrBlank() || !action.isNullOrBlank()) {
@@ -390,8 +438,83 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildSafeOAuthCallbackUrl(uri: Uri): String? {
+        val allowedQueryKeys = setOf(
+            "code",
+            "error",
+            "error_code",
+            "error_description",
+            "type",
+            "state"
+        )
+        val allowedFragmentKeys = setOf(
+            "access_token",
+            "refresh_token",
+            "expires_in",
+            "expires_at",
+            "token_type",
+            "provider_token",
+            "provider_refresh_token",
+            "type",
+            "error",
+            "error_code",
+            "error_description"
+        )
+
+        val safeQueryBuilder = Uri.parse(HEIMDAL_START_URL).buildUpon()
+        var hasAuthParam = false
+
+        for (key in uri.queryParameterNames) {
+            val normalizedKey = key.lowercase()
+            if (normalizedKey in allowedQueryKeys) {
+                val value = uri.getQueryParameter(key)
+                if (!value.isNullOrEmpty()) {
+                    safeQueryBuilder.appendQueryParameter(key, value)
+                    hasAuthParam = true
+                }
+            }
+        }
+
+        val rawFragment = uri.encodedFragment.orEmpty()
+        val safeFragmentParts = mutableListOf<String>()
+        if (rawFragment.isNotEmpty()) {
+            for (pair in rawFragment.split("&")) {
+                val eqIdx = pair.indexOf('=')
+                if (eqIdx <= 0) continue
+                val rawKey = pair.substring(0, eqIdx)
+                val normalizedKey = Uri.decode(rawKey).lowercase()
+                if (normalizedKey in allowedFragmentKeys) {
+                    safeFragmentParts.add(pair)
+                    hasAuthParam = true
+                }
+            }
+        }
+
+        if (!hasAuthParam) return null
+        val built = safeQueryBuilder.build().toString()
+        return if (safeFragmentParts.isNotEmpty()) {
+            "$built#${safeFragmentParts.joinToString("&")}"
+        } else {
+            built
+        }
+    }
+
+    private fun loadUrlDirectlyInWebView(targetUrl: String) {
+        isShowingOfflinePage = false
+        webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+        webView.post {
+            webView.loadUrl(targetUrl)
+            flushCookiesQuietly()
+        }
+    }
+
     private fun dispatchDeepLinkFromUri(uri: Uri) {
         val action = (uri.host ?: uri.path ?: "").trim('/').lowercase()
+        if (action == "auth-callback") {
+            val callbackUrl = buildSafeOAuthCallbackUrl(uri)
+            loadUrlDirectlyInWebView(callbackUrl ?: HEIMDAL_START_URL)
+            return
+        }
         val obj = JSONObject()
         when (action) {
             "capture" -> {

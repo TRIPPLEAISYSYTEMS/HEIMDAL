@@ -255,7 +255,7 @@ export class PilotHub {
       userId: device.ownerUserId,
       email: `device+${device.deviceId}@heimdal.local`,
       isAnonymous: false,
-      authMethod: 'agent_token',
+      authMethod: 'device_token',
       deviceId: device.deviceId,
     };
   }

@@ -117,8 +117,23 @@ describe('Privacy, Unsubscribe, Subscription Cancellation & Account Deletion API
   let server: http.Server;
   let baseUrl = '';
 
+  const testToken = 'test-privacy-human-token';
+  const testUserId = 'human-privacy-user-1';
+
   beforeAll(async () => {
-    const { app } = buildHeimdalApp();
+    const { app } = buildHeimdalApp({
+      verifyToken: async (token) => {
+        if (token === testToken) {
+          return {
+            userId: testUserId,
+            email: 'human-privacy@example.com',
+            isAnonymous: false,
+            authMethod: 'test_token',
+          };
+        }
+        return null;
+      },
+    });
     server = http.createServer(app);
     await new Promise<void>((resolve) => {
       server.listen(0, '127.0.0.1', () => resolve());
@@ -131,7 +146,7 @@ describe('Privacy, Unsubscribe, Subscription Cancellation & Account Deletion API
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  it('enforces auth on deletion/communications and supports unsubscribe, pass cancellation, and full account erasure', async () => {
+  it('enforces auth on deletion/communications and supports unsubscribe and account erasure', async () => {
     const suffix = Date.now().toString(36);
 
     // Unauthenticated DELETE /api/account must return 401
@@ -160,31 +175,9 @@ describe('Privacy, Unsubscribe, Subscription Cancellation & Account Deletion API
     expect(unsubJson.ok).toBe(true);
     expect(Boolean(unsubJson.unsubscribedAt)).toBe(true);
 
-    // Register AI Agent account with explicit ageConfirmed + opt-in off by default
-    const regRes = await fetch(`${baseUrl}/api/agent-auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        handle: `privacy-agent-${suffix}`,
-        agentName: 'Privacy Compliance Test Agent',
-        operatorEmail: `agent-priv-${suffix}@example.com`,
-        passphrase: 'strong-privacy-pass-123',
-        plan: 'agent_pro_29',
-        ageConfirmed: true,
-        marketingOptIn: false,
-      }),
-    });
-    expect(regRes.status).toBe(201);
-    const regJson = (await regRes.json()) as {
-      ok: boolean;
-      token: string;
-      agent: { id: string; subscription: { status: string } };
-    };
-    expect(regJson.agent.subscription.status).toBe('active');
-
     const headers = {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${regJson.token}`,
+      Authorization: `Bearer ${testToken}`,
     };
 
     // Communication preferences default to opt-out (false/false)
@@ -209,20 +202,6 @@ describe('Privacy, Unsubscribe, Subscription Cancellation & Account Deletion API
     expect(patchJson.preferences.productUpdates).toBe(true);
     expect(patchJson.preferences.marketingEmails).toBe(false);
 
-    // Self-serve $29/mo Autonomous Agent Pass cancellation
-    const cancelRes = await fetch(`${baseUrl}/api/agent-auth/subscription/cancel`, {
-      method: 'POST',
-      headers,
-    });
-    expect(cancelRes.status).toBe(200);
-    const cancelJson = (await cancelRes.json()) as {
-      ok: boolean;
-      agent: { subscription: { status: string; cancelledAt?: string } };
-    };
-    expect(cancelJson.ok).toBe(true);
-    expect(cancelJson.agent.subscription.status).toBe('cancelled');
-    expect(Boolean(cancelJson.agent.subscription.cancelledAt)).toBe(true);
-
     // Create a custom module then delete the entire account & verify erasure
     const modRes = await fetch(`${baseUrl}/api/agent-os/modules`, {
       method: 'POST',
@@ -245,14 +224,9 @@ describe('Privacy, Unsubscribe, Subscription Cancellation & Account Deletion API
     expect(delRes.status).toBe(200);
     const delJson = (await delRes.json()) as {
       ok: boolean;
-      summary: { deletedAgent: boolean; deletedModules: number };
+      summary: { deletedModules: number };
     };
     expect(delJson.ok).toBe(true);
-    expect(delJson.summary.deletedAgent).toBe(true);
     expect(delJson.summary.deletedModules).toBeGreaterThanOrEqual(1);
-
-    // Token is now invalidated because the agent record no longer exists
-    const meAfter = await fetch(`${baseUrl}/api/agent-auth/me`, { headers });
-    expect(meAfter.status).toBe(401);
   });
 });

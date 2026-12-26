@@ -2,97 +2,58 @@ import http from 'http';
 import type { AddressInfo } from 'net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  loginAgentAccount,
-  registerAgentAccount,
-  rotateAgentApiKey,
-  verifyAgentCredential,
-} from '../../server/agentIdentity';
+  addOwnerTool,
+  deleteOwnerCustomData,
+  listA2ATasks,
+  listOwnerModules,
+  listOwnerTools,
+  recordA2ATask,
+  upsertOwnerModule,
+} from '../../server/customModulesStore';
 import { evaluateToolPermission, validateToolArgs } from '../../server/orchestrator';
 import { buildHeimdalApp } from '../../server';
 
-describe('AI Agent Identity, $29 Pass & SSRF Protections', () => {
-  it('registers an AI agent with $29/mo Autonomous Agent Pass and verifies both token & API key', async () => {
-    const suffix = Date.now().toString(36);
-    const res = registerAgentAccount({
-      handle: `unit-agent-${suffix}`,
-      agentName: 'Unit Test Autonomous Agent',
-      operatorEmail: `unit-${suffix}@example.com`,
-      passphrase: 'strong-passphrase-123',
-      modelFamily: 'gemini-4-hydrogen',
-      contextWindow: 1000000,
-      autonomyLevel: 4,
-      protocols: ['mcp', 'a2a', 'json-rpc'],
-      scopes: ['workspace:read', 'workspace:write', 'system:design_build', 'modules:publish'],
-      deterministicJson: true,
-      idempotencyRequired: true,
-      memoryNamespace: `ns-${suffix}`,
-      webhookCallbackUrl: 'https://hooks.example.com/heimdal-callback',
-      plan: 'agent_pro_29',
+describe('Custom Modules Store & Orchestrator Validation', () => {
+  it('stores and deletes owner-scoped modules, tools, and A2A tasks cleanly', () => {
+    const ownerId = `user_${Date.now().toString(36)}`;
+    const mod = upsertOwnerModule(ownerId, {
+      name: 'Owner Test Module',
+      slug: 'owner-test-module',
+      description: 'Test module',
+      layout: 'table',
+      fields: [{ id: 'f1', key: 'title', label: 'Title', type: 'text', required: true }],
+      records: [],
     });
+    expect(listOwnerModules(ownerId)).toHaveLength(1);
+    expect(listOwnerModules(ownerId)[0].id).toBe(mod.id);
 
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-
-    expect(res.token.startsWith('hmd_tok_')).toBe(true);
-    expect(res.apiKey.startsWith('hmd_agent_')).toBe(true);
-    expect(res.agent.subscription.planId).toBe('agent_pro_29');
-    expect(res.agent.subscription.priceUsd).toBe(29);
-    expect(res.agent.subscription.billingCycle).toBe('monthly');
-    expect(res.agent.subscription.status).toBe('active');
-    expect(res.agent.scopes).toContain('system:design_build');
-
-    const verifiedByToken = verifyAgentCredential(res.token);
-    expect(verifiedByToken?.userId).toBe(res.agent.id);
-    expect(verifiedByToken?.isAnonymous).toBe(false);
-    expect(verifiedByToken?.authMethod).toBe('agent_token');
-
-    const verifiedByKey = verifyAgentCredential(res.apiKey);
-    expect(verifiedByKey?.userId).toBe(res.agent.id);
-    expect(verifiedByKey?.authMethod).toBe('agent_api_key');
-
-    const loginPass = loginAgentAccount({
-      identifier: `unit-agent-${suffix}`,
-      passphrase: 'strong-passphrase-123',
+    addOwnerTool(ownerId, {
+      name: 'log_owner_item',
+      description: 'Logs an item',
+      parametersSchema: { type: 'object', properties: {} },
+      actionType: 'custom_record',
+      targetModuleSlug: mod.slug,
     });
-    expect(loginPass.ok).toBe(true);
+    expect(listOwnerTools(ownerId)).toHaveLength(1);
 
-    const loginKey = loginAgentAccount({ apiKey: res.apiKey });
-    expect(loginKey.ok).toBe(true);
-
-    const duplicate = registerAgentAccount({
-      handle: `unit-agent-${suffix}`,
-      agentName: 'Duplicate Agent',
-      operatorEmail: `dup-${suffix}@example.com`,
-      passphrase: 'another-passphrase-123',
-      plan: 'agent_pro_29',
+    recordA2ATask(ownerId, {
+      senderAgent: 'planner',
+      intent: 'sync',
+      input: {},
+      status: 'completed',
+      artifacts: [],
     });
-    expect(duplicate.ok).toBe(false);
-    if (!duplicate.ok) {
-      expect(duplicate.status).toBe(409);
-    }
+    expect(listA2ATasks(ownerId)).toHaveLength(1);
 
-    const rotated = rotateAgentApiKey(res.agent.id);
-    expect(rotated.ok).toBe(true);
-    if (rotated.ok) {
-      expect(verifyAgentCredential(res.apiKey)).toBeNull();
-      expect(verifyAgentCredential(rotated.apiKey)?.userId).toBe(res.agent.id);
-    }
-  });
-
-  it('rejects private/loopback webhook callback URLs via SSRF validation', () => {
-    const suffix = `${Date.now().toString(36)}ssrf`;
-    const blocked = registerAgentAccount({
-      handle: `ssrf-agent-${suffix}`,
-      agentName: 'SSRF Probe Agent',
-      operatorEmail: `ssrf-${suffix}@example.com`,
-      passphrase: 'strong-passphrase-123',
-      webhookCallbackUrl: 'http://127.0.0.1:8080/steal-metadata',
-      plan: 'agent_pro_29',
+    const summary = deleteOwnerCustomData(ownerId);
+    expect(summary).toEqual({
+      deletedModules: 1,
+      deletedTools: 1,
+      deletedA2ATasks: 1,
     });
-    expect(blocked.ok).toBe(false);
-    if (!blocked.ok) {
-      expect(blocked.status).toBe(400);
-    }
+    expect(listOwnerModules(ownerId)).toHaveLength(0);
+    expect(listOwnerTools(ownerId)).toHaveLength(0);
+    expect(listA2ATasks(ownerId)).toHaveLength(0);
   });
 
   it('validates & authorizes unlimited builder tools in orchestrator', () => {
@@ -117,12 +78,26 @@ describe('AI Agent Identity, $29 Pass & SSRF Protections', () => {
   });
 });
 
-describe('Heimdal Agent Protocol & HTTP Integration', () => {
+describe('Heimdal Protocol & HTTP Integration (Human Auth Only)', () => {
   let server: http.Server;
   let baseUrl = '';
+  const testUserToken = 'test-human-supabase-jwt';
+  const testUserId = 'human-user-agentos-1';
 
   beforeAll(async () => {
-    const { app } = buildHeimdalApp();
+    const { app } = buildHeimdalApp({
+      verifyToken: async (token) => {
+        if (token === testUserToken) {
+          return {
+            userId: testUserId,
+            email: 'operator@example.com',
+            isAnonymous: false,
+            authMethod: 'test_token',
+          };
+        }
+        return null;
+      },
+    });
     server = http.createServer(app);
     await new Promise<void>((resolve) => {
       server.listen(0, '127.0.0.1', () => resolve());
@@ -135,74 +110,63 @@ describe('Heimdal Agent Protocol & HTTP Integration', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  it('serves /llms.txt, /.well-known/agent.json, and /agents.json publicly with $29 subscription details', async () => {
+  it('returns 404 for removed AI Agent Sign In / Register endpoints', async () => {
+    const regRes = await fetch(`${baseUrl}/api/agent-auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handle: 'removed-agent' }),
+    });
+    expect(regRes.status).toBe(404);
+
+    const loginRes = await fetch(`${baseUrl}/api/agent-auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'removed-agent', passphrase: 'secret' }),
+    });
+    expect(loginRes.status).toBe(404);
+
+    const meRes = await fetch(`${baseUrl}/api/agent-auth/me`, {
+      headers: { Authorization: `Bearer ${testUserToken}` },
+    });
+    expect(meRes.status).toBe(404);
+  });
+
+  it('serves /llms.txt, /.well-known/agent.json, and /agents.json without AI Agent auth endpoints', async () => {
     const llmsRes = await fetch(`${baseUrl}/llms.txt`);
     expect(llmsRes.status).toBe(200);
     const llmsText = await llmsRes.text();
-    expect(llmsText).toContain('/api/agent-auth/register');
-    expect(llmsText).toContain('$29');
+    expect(llmsText).not.toContain('/api/agent-auth/');
+    expect(llmsText).toContain('/api/mcp');
 
     const cardRes = await fetch(`${baseUrl}/.well-known/agent.json`);
     expect(cardRes.status).toBe(200);
     const cardJson = (await cardRes.json()) as {
-      pricing?: { amount?: number; planId?: string };
+      authentication?: { provider?: string; registrationEndpoint?: string };
       endpoints?: { mcp?: string };
     };
-    expect(cardJson.pricing?.amount).toBe(29);
-    expect(cardJson.pricing?.planId).toBe('agent_pro_29');
+    expect(cardJson.authentication?.provider).toBe('supabase');
+    expect(cardJson.authentication?.registrationEndpoint).toBeUndefined();
     expect(cardJson.endpoints?.mcp).toBe('/api/mcp');
 
     const agentsRes = await fetch(`${baseUrl}/agents.json`);
     expect(agentsRes.status).toBe(200);
     const agentsJson = (await agentsRes.json()) as {
-      subscription?: { price_usd?: number; signup_endpoint?: string };
+      endpoints?: { mcp_rpc?: string };
     };
-    expect(agentsJson.subscription?.price_usd).toBe(29);
-    expect(agentsJson.subscription?.signup_endpoint).toBe('/api/agent-auth/register');
+    expect(agentsJson.endpoints?.mcp_rpc).toBe('/api/mcp');
   });
 
-  it('supports end-to-end AI signup, custom module & tool authoring, MCP JSON-RPC, and A2A tasks', async () => {
+  it('supports custom module & tool authoring, MCP JSON-RPC, and A2A tasks for authenticated human users', async () => {
     const suffix = Date.now().toString(36);
 
-    // Unauthenticated access to protected Agent OS must fail cleanly
     const unauth = await fetch(`${baseUrl}/api/agent-os/modules`);
     expect(unauth.status).toBe(401);
 
-    // 1. Register agent via HTTP JSON
-    const regRes = await fetch(`${baseUrl}/api/agent-auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        handle: `http-agent-${suffix}`,
-        agentName: 'HTTP Integration Agent',
-        operatorEmail: `http-${suffix}@example.com`,
-        passphrase: 'integration-secret-pass',
-        plan: 'agent_pro_29',
-      }),
-    });
-    expect(regRes.status).toBe(201);
-    const regData = (await regRes.json()) as {
-      ok: boolean;
-      token: string;
-      apiKey: string;
-      agent: { id: string; subscription: { priceUsd: number } };
-    };
-    expect(regData.ok).toBe(true);
-    expect(regData.agent.subscription.priceUsd).toBe(29);
-
     const authHeaders = {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${regData.token}`,
+      Authorization: `Bearer ${testUserToken}`,
     };
 
-    // 2. Verify /api/agent-auth/me
-    const meRes = await fetch(`${baseUrl}/api/agent-auth/me`, { headers: authHeaders });
-    expect(meRes.status).toBe(200);
-    const meData = (await meRes.json()) as { principalType: string; agent: { id: string } };
-    expect(meData.principalType).toBe('ai_agent');
-    expect(meData.agent.id).toBe(regData.agent.id);
-
-    // 3. Create unlimited custom module
     const modRes = await fetch(`${baseUrl}/api/agent-os/modules`, {
       method: 'POST',
       headers: authHeaders,
@@ -220,7 +184,6 @@ describe('Heimdal Agent Protocol & HTTP Integration', () => {
     });
     expect(modRes.status).toBe(201);
 
-    // 4. Publish custom MCP tool bound to that custom module
     const toolRes = await fetch(`${baseUrl}/api/agent-os/tools`, {
       method: 'POST',
       headers: authHeaders,
@@ -238,7 +201,6 @@ describe('Heimdal Agent Protocol & HTTP Integration', () => {
     });
     expect(toolRes.status).toBe(201);
 
-    // 5. Exercise MCP JSON-RPC initialize, tools/list, resources/list, tools/call
     const mcpInit = await fetch(`${baseUrl}/api/mcp`, {
       method: 'POST',
       headers: authHeaders,
@@ -272,7 +234,6 @@ describe('Heimdal Agent Protocol & HTTP Integration', () => {
     });
     expect(mcpCall.status).toBe(200);
 
-    // Confirm MCP custom tool call persisted record into custom module
     const listModsRes = await fetch(`${baseUrl}/api/agent-os/modules`, { headers: authHeaders });
     const listModsJson = (await listModsRes.json()) as {
       modules: { slug: string; records: { title?: string }[] }[];
@@ -280,13 +241,9 @@ describe('Heimdal Agent Protocol & HTTP Integration', () => {
     const createdMod = listModsJson.modules.find((m) => m.slug === `bounty-queue-${suffix}`);
     expect(createdMod?.records.some((r) => r.title === 'Ship MCP Federation')).toBe(true);
 
-    // 6. Exercise A2A Task Exchange
     const a2aRes = await fetch(`${baseUrl}/api/a2a/tasks`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${regData.apiKey}`,
-      },
+      headers: authHeaders,
       body: JSON.stringify({
         senderAgent: 'peer-planner-agent',
         intent: 'sync_workspace_schema',

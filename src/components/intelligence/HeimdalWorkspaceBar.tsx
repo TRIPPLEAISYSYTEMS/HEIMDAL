@@ -247,7 +247,7 @@ export const HeimdalWorkspaceBar: React.FC<HeimdalWorkspaceBarProps> = ({
             className="min-h-[38px] px-3.5 rounded-lg glass-btn-primary text-xs font-label text-on-primary inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <QrCode className="w-3.5 h-3.5" />
-            <span>Pair Windows PC</span>
+            <span>Pair Device (QR)</span>
           </button>
           <button
             type="button"

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -24,20 +24,31 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { usePilot } from '../context/PilotContext';
 import { normalizeV2Route } from '../lib/heimdalV2Helpers';
+import { triggerNativeHaptic } from '../lib/androidBridge';
 import { V2ModuleRoute } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
-export const MobileNavBar: React.FC = () => {
+interface MobileNavBarProps {
+  hidden?: boolean;
+}
+
+export const MobileNavBar: React.FC<MobileNavBarProps> = ({ hidden = false }) => {
   const { state, setActiveRoute, toggleFocusLock, setTunnelVisionOpen } = useWorkspace();
   const { setQuickCaptureOpen, data, startTutorial, tutorialStepIndex } = useHeimdalV2();
   const { pendingApprovals } = usePilot();
   const [moreOpen, setMoreOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
 
-  useFocusTrap(drawerRef, moreOpen, {
+  useFocusTrap(drawerRef, moreOpen && !hidden, {
     onEscape: () => setMoreOpen(false),
   });
+
+  useEffect(() => {
+    if (hidden && moreOpen) {
+      setMoreOpen(false);
+    }
+  }, [hidden, moreOpen]);
 
   const rawModule = normalizeV2Route(state.activeRoute);
   const activeModule = rawModule === 'pilot' ? 'intelligence' : rawModule;
@@ -73,15 +84,19 @@ export const MobileNavBar: React.FC = () => {
   const isMoreActive = allModules.some((m) => m.id === activeModule);
 
   const handleSelect = (id: V2ModuleRoute) => {
+    triggerNativeHaptic('light');
     setActiveRoute(id);
     setMoreOpen(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   };
 
   return (
     <>
-      {moreOpen && (
+      {moreOpen && !hidden && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-[#020510]/60 backdrop-blur-sm flex flex-col justify-end"
+          className="lg:hidden fixed inset-0 z-[55] bg-[#020510]/65 backdrop-blur-sm flex flex-col justify-end"
           role="dialog"
           aria-modal="true"
           aria-label="Heimdal modules"
@@ -90,7 +105,7 @@ export const MobileNavBar: React.FC = () => {
           <div
             ref={drawerRef}
             tabIndex={-1}
-            className="glass-modal border-t border-primary/40 rounded-t-2xl p-4 pb-safe flex flex-col gap-3 max-h-[82dvh] overflow-y-auto"
+            className="glass-modal border-t border-primary/40 rounded-t-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col gap-3 max-h-[82dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -101,7 +116,7 @@ export const MobileNavBar: React.FC = () => {
                 type="button"
                 onClick={() => setMoreOpen(false)}
                 aria-label="Close navigation menu"
-                className="w-10 h-10 rounded-lg glass-btn text-on-surface-variant inline-flex items-center justify-center cursor-pointer"
+                className="w-10 h-10 rounded-lg glass-btn text-on-surface-variant inline-flex items-center justify-center cursor-pointer touch-manipulation"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -116,7 +131,8 @@ export const MobileNavBar: React.FC = () => {
                     key={m.id}
                     type="button"
                     onClick={() => handleSelect(m.id)}
-                    className={`min-h-[48px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-left cursor-pointer ${
+                    aria-current={active ? 'page' : undefined}
+                    className={`min-h-[48px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-left cursor-pointer touch-manipulation ${
                       active ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface'
                     }`}
                   >
@@ -131,9 +147,10 @@ export const MobileNavBar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  triggerNativeHaptic('medium');
                   toggleFocusLock();
                 }}
-                className={`min-h-[44px] px-3 rounded-xl font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer ${
+                className={`min-h-[44px] px-3 rounded-xl font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation ${
                   state.focusLockActive ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface'
                 }`}
               >
@@ -143,20 +160,22 @@ export const MobileNavBar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  triggerNativeHaptic('light');
                   setMoreOpen(false);
                   setTunnelVisionOpen(true);
                 }}
-                className="min-h-[44px] px-3 rounded-xl glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-3 rounded-xl glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation"
               >
                 <span>Focus Timer</span>
               </button>
               <button
                 type="button"
                 onClick={() => {
+                  triggerNativeHaptic('light');
                   setMoreOpen(false);
                   startTutorial(tutorialStepIndex || 0);
                 }}
-                className="min-h-[44px] px-3 rounded-xl glass-btn-cyan font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-3 rounded-xl glass-btn-cyan font-label text-label-sm inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation"
               >
                 <BookOpen className="w-4 h-4" />
                 <span>Feature Guide</span>
@@ -176,7 +195,10 @@ export const MobileNavBar: React.FC = () => {
 
       <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-chrome border-t border-outline-variant pb-safe"
+        aria-hidden={hidden}
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-outline-variant bg-surface/95 backdrop-blur-md pb-safe select-none transition-opacity duration-300 ${
+          hidden ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'
+        }`}
       >
         <div className="grid grid-cols-5 items-center h-14">
           {primaryTabs.map((tab) => {
@@ -186,15 +208,17 @@ export const MobileNavBar: React.FC = () => {
               <button
                 key={tab.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   if (tab.id === 'capture') {
+                    triggerNativeHaptic('light');
                     setMoreOpen(false);
                     setQuickCaptureOpen(true);
                   } else {
                     handleSelect(tab.id);
                   }
                 }}
-                className={`min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                className={`min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer touch-manipulation active:scale-95 transition-colors ${
                   tab.id === 'capture'
                     ? 'text-primary font-semibold'
                     : active
@@ -220,9 +244,12 @@ export const MobileNavBar: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setMoreOpen((p) => !p)}
+            onClick={() => {
+              triggerNativeHaptic('light');
+              setMoreOpen((p) => !p);
+            }}
             aria-expanded={moreOpen}
-            className={`min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+            className={`min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer touch-manipulation active:scale-95 transition-colors ${
               moreOpen || isMoreActive ? 'text-primary' : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >

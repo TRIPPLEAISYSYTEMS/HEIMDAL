@@ -53,8 +53,23 @@ function clearTestEnv() {
   }
 }
 
+const TEST_HUMAN_TOKEN = 'test-routing-human-token';
+const TEST_HUMAN_USER_ID = 'human-routing-user-1';
+
 async function startTestServer() {
-  const built = buildHeimdalApp();
+  const built = buildHeimdalApp({
+    verifyToken: async (token) => {
+      if (token === TEST_HUMAN_TOKEN) {
+        return {
+          userId: TEST_HUMAN_USER_ID,
+          email: 'routing-user@example.com',
+          isAnonymous: false,
+          authMethod: 'test_token',
+        };
+      }
+      return null;
+    },
+  });
   const server = http.createServer(built.app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as AddressInfo).port;
@@ -105,7 +120,7 @@ describe('API Key Endpoints, Routing & Discovery Verification', () => {
       const llms = await nativeFetch(`${srv.baseUrl}/llms.txt`);
       expect(llms.status).toBe(200);
       expect(llms.headers.get('content-type')).toContain('text/markdown');
-      expect(await llms.text()).toContain('Autonomous Agent Pass');
+      expect(await llms.text()).toContain('/api/mcp');
 
       const agentsJson = await nativeFetch(`${srv.baseUrl}/agents.json`);
       expect(agentsJson.status).toBe(200);
@@ -157,136 +172,54 @@ describe('API Key Endpoints, Routing & Discovery Verification', () => {
     }
   });
 
-  it('registers, logs in, persists marketingOptIn, rotates API keys, submits MCP/A2A, cancels pass, and deletes account cleanly', async () => {
+  it('serves protected catalog, providers, voices, route preview, usage, MCP, A2A, privacy, and account deletion for human users', async () => {
     const srv = await startTestServer();
-    const handle = `agent_${Date.now()}`;
-    const email = `${handle}@example.com`;
-    const passphrase = 'correct-horse-battery-staple';
+    const email = `user_${Date.now()}@example.com`;
+    const authHeader = { Authorization: `Bearer ${TEST_HUMAN_TOKEN}` };
 
     try {
-      // 1. Register agent with marketingOptIn = true
-      const regRes = await nativeFetch(`${srv.baseUrl}/api/agent-auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          handle,
-          agentName: 'Verification Agent',
-          operatorEmail: email,
-          passphrase,
-          marketingOptIn: true,
-        }),
-      });
-      expect(regRes.status).toBe(201);
-      const regJson = (await regRes.json()) as {
-        ok: boolean;
-        token: string;
-        apiKey: string;
-        agent: { id: string; handle: string };
-      };
-      expect(regJson.ok).toBe(true);
-      expect(regJson.token).toMatch(/^hmd_tok_/);
-      expect(regJson.apiKey).toMatch(/^hmd_agent_/);
-
-      // 2. Verify marketingOptIn persisted on /api/privacy/communications
       const commsGet = await nativeFetch(`${srv.baseUrl}/api/privacy/communications`, {
-        headers: { Authorization: `Bearer ${regJson.apiKey}` },
+        headers: authHeader,
       });
       expect(commsGet.status).toBe(200);
-      const commsJson = (await commsGet.json()) as {
-        preferences: { marketingEmails: boolean; productUpdates: boolean };
-      };
-      expect(commsJson.preferences.marketingEmails).toBe(true);
-      expect(commsJson.preferences.productUpdates).toBe(true);
 
-      // 3. Login via handle, email, and API key
-      const loginHandle = await nativeFetch(`${srv.baseUrl}/api/agent-auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: handle, passphrase }),
-      });
-      expect(loginHandle.status).toBe(200);
-
-      const loginEmail = await nativeFetch(`${srv.baseUrl}/api/agent-auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: email, passphrase }),
-      });
-      expect(loginEmail.status).toBe(200);
-
-      const loginApiKey = await nativeFetch(`${srv.baseUrl}/api/agent-auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: regJson.apiKey }),
-      });
-      expect(loginApiKey.status).toBe(200);
-
-      // 4. Key rotation invalidates old key immediately and activates new key
-      const rotateRes = await nativeFetch(`${srv.baseUrl}/api/agent-auth/keys/rotate`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${regJson.apiKey}` },
-      });
-      expect(rotateRes.status).toBe(200);
-      const rotateJson = (await rotateRes.json()) as { apiKey: string };
-      expect(rotateJson.apiKey).toMatch(/^hmd_agent_/);
-      expect(rotateJson.apiKey).not.toBe(regJson.apiKey);
-
-      const oldKeyCheck = await nativeFetch(`${srv.baseUrl}/api/agent-auth/me`, {
-        headers: { Authorization: `Bearer ${regJson.apiKey}` },
-      });
-      expect(oldKeyCheck.status).toBe(401);
-
-      const newKeyCheck = await nativeFetch(`${srv.baseUrl}/api/agent-auth/me`, {
-        headers: { Authorization: `Bearer ${rotateJson.apiKey}` },
-      });
-      expect(newKeyCheck.status).toBe(200);
-
-      // 5. Protected Agent Catalog, Providers, Voices, Route Preview, Usage, MCP & A2A
       const catalogRes = await nativeFetch(`${srv.baseUrl}/api/agent/catalog`, {
-        headers: { Authorization: `Bearer ${rotateJson.apiKey}` },
+        headers: authHeader,
       });
       expect(catalogRes.status).toBe(200);
 
       const providersRes = await nativeFetch(`${srv.baseUrl}/api/agent/providers`, {
-        headers: { Authorization: `Bearer ${rotateJson.apiKey}` },
+        headers: authHeader,
       });
       expect(providersRes.status).toBe(200);
 
       const voicesRes = await nativeFetch(`${srv.baseUrl}/api/agent/voices`, {
-        headers: { Authorization: `Bearer ${rotateJson.apiKey}` },
+        headers: authHeader,
       });
       expect(voicesRes.status).toBe(200);
 
       const routeRes = await nativeFetch(`${srv.baseUrl}/api/agent/route-preview`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${rotateJson.apiKey}`,
-        },
+        headers: { 'Content-Type': 'application/json', ...authHeader },
         body: JSON.stringify({ routingMode: 'auto_free', taskProfile: 'general' }),
       });
       expect(routeRes.status).toBe(200);
 
       const usageRes = await nativeFetch(`${srv.baseUrl}/api/agent/usage`, {
-        headers: { Authorization: `Bearer ${rotateJson.apiKey}` },
+        headers: authHeader,
       });
       expect(usageRes.status).toBe(200);
 
       const mcpRes = await nativeFetch(`${srv.baseUrl}/api/mcp`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${rotateJson.apiKey}`,
-        },
+        headers: { 'Content-Type': 'application/json', ...authHeader },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
       });
       expect(mcpRes.status).toBe(200);
 
       const a2aRes = await nativeFetch(`${srv.baseUrl}/api/a2a/tasks`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${rotateJson.apiKey}`,
-        },
+        headers: { 'Content-Type': 'application/json', ...authHeader },
         body: JSON.stringify({
           senderAgent: 'verifier',
           intent: 'health.check',
@@ -295,7 +228,6 @@ describe('API Key Endpoints, Routing & Discovery Verification', () => {
       });
       expect(a2aRes.status).toBe(201);
 
-      // 6. Unsubscribe & M-Pesa config + Agent pass cancel + Account DELETE
       const unsubRes = await nativeFetch(`${srv.baseUrl}/api/privacy/unsubscribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -303,33 +235,17 @@ describe('API Key Endpoints, Routing & Discovery Verification', () => {
       });
       expect(unsubRes.status).toBe(200);
 
-      const mpesaRes = await nativeFetch(`${srv.baseUrl}/api/billing/mpesa/config`, {
-        headers: { Authorization: `Bearer ${rotateJson.apiKey}` },
-      });
-      expect(mpesaRes.status).toBe(200);
-
-      const cancelRes = await nativeFetch(`${srv.baseUrl}/api/agent-auth/subscription/cancel`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${rotateJson.apiKey}` },
-      });
-      expect(cancelRes.status).toBe(200);
-
       const delRes = await nativeFetch(`${srv.baseUrl}/api/account`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${rotateJson.apiKey}` },
+        headers: authHeader,
       });
       expect(delRes.status).toBe(200);
       const delJson = (await delRes.json()) as {
         ok: boolean;
-        summary: { deletedAgent: boolean };
+        summary: { deletedModules: number };
       };
       expect(delJson.ok).toBe(true);
-      expect(delJson.summary.deletedAgent).toBe(true);
-
-      const afterDeleteMe = await nativeFetch(`${srv.baseUrl}/api/agent-auth/me`, {
-        headers: { Authorization: `Bearer ${rotateJson.apiKey}` },
-      });
-      expect(afterDeleteMe.status).toBe(401);
+      expect(typeof delJson.summary.deletedModules).toBe('number');
     } finally {
       await srv.close();
     }
@@ -338,31 +254,21 @@ describe('API Key Endpoints, Routing & Discovery Verification', () => {
   it('preserves authMethod inside WsTicketStore across issue and consume', () => {
     const store = new WsTicketStore(10_000);
     const { ticket } = store.issue({
-      userId: 'agent_123',
+      userId: 'user_123',
       email: 'ops@example.com',
       isAnonymous: false,
-      authMethod: 'agent_api_key',
+      authMethod: 'supabase_jwt',
     });
     const consumed = store.consume(ticket);
-    expect(consumed?.userId).toBe('agent_123');
-    expect(consumed?.authMethod).toBe('agent_api_key');
+    expect(consumed?.userId).toBe('user_123');
+    expect(consumed?.authMethod).toBe('supabase_jwt');
     expect(store.consume(ticket)).toBeNull();
   });
 
   it('routes /api/ai/transcribe and /api/ai/tts through v1beta Interactions API and maps auth/validation status codes cleanly', async () => {
     const srv = await startTestServer();
     try {
-      const regRes = await nativeFetch(`${srv.baseUrl}/api/agent-auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          handle: `audio_${Date.now()}`,
-          agentName: 'Audio Test Agent',
-          operatorEmail: `audio_${Date.now()}@example.com`,
-          passphrase: 'audio-secret-passphrase',
-        }),
-      });
-      const { apiKey } = (await regRes.json()) as { apiKey: string };
+      const apiKey = TEST_HUMAN_TOKEN;
 
       // 1. Missing GEMINI_API_KEY returns 401 (auth_failed), not 500
       const missingKeyTranscribe = await nativeFetch(`${srv.baseUrl}/api/ai/transcribe`, {
@@ -488,17 +394,7 @@ describe('API Key Endpoints, Routing & Discovery Verification', () => {
   it('handles all /api/integrations/* checks cleanly without crashes or unimplemented stubs', async () => {
     const srv = await startTestServer();
     try {
-      const regRes = await nativeFetch(`${srv.baseUrl}/api/agent-auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          handle: `int_${Date.now()}`,
-          agentName: 'Integration Verifier',
-          operatorEmail: `int_${Date.now()}@example.com`,
-          passphrase: 'integration-secret-passphrase',
-        }),
-      });
-      const { apiKey } = (await regRes.json()) as { apiKey: string };
+      const apiKey = TEST_HUMAN_TOKEN;
 
       // Malformed N8N_WEBHOOK_BASE_URL must NOT throw 500
       process.env.N8N_WEBHOOK_BASE_URL = 'not-a-valid-url';
@@ -596,20 +492,8 @@ describe('API Key Endpoints, Routing & Discovery Verification', () => {
   it('constructs custom OpenAI-compatible URL without duplicate /v1 and validates all provider healthCheck routes', async () => {
     const srv = await startTestServer();
     try {
-      const regRes = await nativeFetch(`${srv.baseUrl}/api/agent-auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          handle: `prov_${Date.now()}`,
-          agentName: 'Provider Tester',
-          operatorEmail: `prov_${Date.now()}@example.com`,
-          passphrase: 'provider-secret-passphrase',
-        }),
-      });
-      const { userId, apiKey } = await (async () => {
-        const j = (await regRes.json()) as { apiKey: string; agent: { id: string } };
-        return { apiKey: j.apiKey, userId: j.agent.id };
-      })();
+      const apiKey = TEST_HUMAN_TOKEN;
+      const userId = TEST_HUMAN_USER_ID;
 
       process.env.OPENROUTER_API_KEY = 'or-key';
       process.env.GROQ_API_KEY = 'gsk-key';

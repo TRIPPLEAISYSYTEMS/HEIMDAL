@@ -6,7 +6,7 @@ What data HEIMDAL keeps, why each item is needed, how payment data is kept out o
 
 | Category | Examples | Why Needed |
 | --- | --- | --- |
-| **Account Identity** | Email, display name, agent handle, hashed passphrase/API key | Authentication, account recovery, and ownership scoping. |
+| **Account Identity** | Email, display name (managed by Supabase Auth) | Authentication, account recovery, and ownership scoping. |
 | **Workspace Content** | Tasks, notes, academic units, CRM contacts, wellness logs, KES entries | Core user-requested productivity and personal OS features. |
 | **Attachments & Audio** | Uploaded documents/images, temporary voice audio sent for transcription | Previewing user files and executing requested AI/voice turns. |
 | **Pilot Companion Metadata** | Device name, platform, capability flags, hashed token, 250-entry audit ring | Secure cross-device pairing, presence, approval routing, and Undo history. |
@@ -28,11 +28,11 @@ What data HEIMDAL keeps, why each item is needed, how payment data is kept out o
 
 When a user triggers **Settings → Privacy, Legal & Data → Delete Account & Data** (requiring typed `DELETE` confirmation), `DELETE /api/account`:
 
-1. Removes the **Agent identity**, handle, API key hash, custom modules, custom tools, and A2A tasks (`deleteAgentAccount`).
+1. Removes owner-scoped **custom modules, custom tools, and A2A tasks** (`deleteOwnerCustomData`).
 2. Removes all **Pilot paired devices**, device token hashes, active pairing codes, pending approvals, session approvals, queued platform actions, and audit logs (`sharedPilotHub.deleteUserData`).
-3. Removes **M-Pesa session invoices**, user **Ollama endpoint**, **quota usage records**, and **communication preferences**.
+3. Removes user **Ollama endpoint**, **quota usage records**, and **communication preferences**.
 4. Deletes **Supabase storage attachments**, workspace/V2/conversation/preference/profile rows, and attempts `auth.admin.deleteUser` when `SUPABASE_SERVICE_ROLE_KEY` is configured.
-5. Returns a structured JSON verification summary (`deletedAgent`, `deletedDevices`, `deletedApprovals`, `deletedAuditEntries`, `deletedInvoices`, `supabaseTablesCleared`, `supabaseStorageCleared`, `supabaseAuthUserDeleted`) so deletion can be audited.
+5. Returns a structured JSON verification summary (`deletedModules`, `deletedTools`, `deletedA2ATasks`, `deletedDevices`, `deletedApprovals`, `deletedAuditEntries`, `supabaseTablesCleared`, `supabaseStorageCleared`, `supabaseAuthUserDeleted`) so deletion can be audited.
 
 ## 5. Regional Privacy Laws to Check
 

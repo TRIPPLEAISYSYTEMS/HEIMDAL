@@ -2,6 +2,7 @@ import type { Session, SupabaseClient, User as SupabaseUser } from '@supabase/su
 import {
   clearCalendarOAuthPending,
   getAuthRedirectUrl,
+  getOAuthRedirectUrl,
   hasOAuthCallbackParams,
   hasPendingCalendarOAuth,
   isSupabaseConfigured,
@@ -545,13 +546,13 @@ export async function signInWithGoogleWorkspace(): Promise<{
         };
       }
 
-      // Standard top-level browser redirect (e.g. GitHub Pages, installed PWA, standalone tab)
+      // Standard top-level browser redirect (e.g. GitHub Pages, installed PWA, Android APK)
       markCalendarOAuthPending();
       const { error } = await supabaseCalendar.auth.signInWithOAuth({
         provider: 'google',
         options: {
           scopes: SCOPES.join(' '),
-          redirectTo: getAuthRedirectUrl(),
+          redirectTo: getOAuthRedirectUrl(),
           queryParams: {
             access_type: 'offline',
             prompt: 'consent select_account',

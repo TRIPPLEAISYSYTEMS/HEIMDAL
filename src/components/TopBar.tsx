@@ -512,11 +512,6 @@ export const TopBar: React.FC = () => {
                         {user.displayName ?? 'Heimdal Account'}
                       </p>
                       <p className="text-body-sm text-on-surface-variant truncate">{user.email}</p>
-                      {user.agentProfile && (
-                        <p className="font-mono text-[11px] text-primary mt-0.5 truncate">
-                          AI Agent · ${user.agentProfile.subscription.priceUsd}/mo Pass
-                        </p>
-                      )}
                     </div>
                   </div>
                   <button

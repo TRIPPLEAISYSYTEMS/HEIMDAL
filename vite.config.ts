@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+import {sentryVitePlugin} from '@sentry/vite-plugin';
 
 export default defineConfig(() => {
   const rootDir = import.meta.dirname;
@@ -177,8 +178,21 @@ export default defineConfig(() => {
           }
         },
       },
+      ...(process.env.SENTRY_AUTH_TOKEN
+        ? [
+            sentryVitePlugin({
+              org: 'trippleaisystems',
+              project: 'heimdal-web',
+              authToken: process.env.SENTRY_AUTH_TOKEN,
+              sourcemaps: {
+                filesToDeleteAfterUpload: ['./dist/**/*.map'],
+              },
+            }),
+          ]
+        : []),
     ],
     build: {
+      sourcemap: process.env.SENTRY_AUTH_TOKEN ? ('hidden' as const) : false,
       chunkSizeWarningLimit: 900,
       rolldownOptions: {
         output: {

@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import './server/sentryInstrument.ts';
+import * as Sentry from '@sentry/node';
 import express from 'express';
 import http from 'http';
 import crypto from 'crypto';
@@ -38,18 +40,11 @@ import {
   type AuthenticatedRequest,
   type TokenVerifier,
 } from './server/ai/authMiddleware.ts';
-import { verifyAgentCredential } from './server/agentIdentity.ts';
 import {
   createA2ARouter,
-  createAgentAuthRouter,
   createAgentOsRouter,
-  createAgentProtectedAuthRouter,
   createMcpRouter,
 } from './server/agentProtocolRouter.ts';
-import {
-  createMpesaCallbackRouter,
-  createMpesaProtectedBillingRouter,
-} from './server/mpesaBilling.ts';
 import {
   createPrivacyProtectedRouter,
   createPrivacyPublicRouter,
@@ -215,25 +210,18 @@ export interface BuildAppOptions {
   verifyToken?: TokenVerifier;
 }
 
-export const verifyCombinedAccessToken: TokenVerifier = async (token: string) => {
-  const agentUser = verifyAgentCredential(token);
-  if (agentUser) return agentUser;
-  return verifySupabaseAccessToken(token);
-};
-
 export function buildHeimdalApp(options: BuildAppOptions = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  const resolvedVerifier = options.verifyToken ?? verifyCombinedAccessToken;
+  const resolvedVerifier = options.verifyToken ?? verifySupabaseAccessToken;
   const requireAuth = createRequireAuthMiddleware({
     verifyToken: resolvedVerifier,
   });
   const wsTicketStore = new WsTicketStore(45_000);
   const chatLimiter = createDualRateLimiter(45, 90, 60_000);
   const testLimiter = createDualRateLimiter(20, 40, 60_000);
-  const authLimiter = createDualRateLimiter(15, 30, 60_000);
 
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -262,7 +250,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
       res.setHeader(
         'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, X-Webhook-Secret, X-Heimdal-Guest, Idempotency-Key'
+        'Content-Type, Authorization, X-Webhook-Secret, X-Heimdal-Guest, Idempotency-Key, sentry-trace, baggage, traceparent'
       );
     }
 
@@ -280,7 +268,6 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
       liveModel: GEMINI_LIVE_MODEL,
       authRequired: true,
       agentProtocols: ['mcp', 'a2a', 'json-rpc', 'rest', 'websocket'],
-      agentPassUsdMonthly: 29,
     });
   });
 
@@ -312,7 +299,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     servePublicManifest(
       'llms.txt',
       'text/markdown; charset=utf-8',
-      '# Heimdal Autonomous Agent OS\nPlan: $29/month Autonomous Agent Pass.\nEndpoints: /api/agent-auth/register, /api/agent-auth/login, /api/agent-os/modules, /api/agent-os/tools, /api/mcp, /api/a2a/tasks\n',
+      '# Heimdal OS\nEndpoints: /api/agent-os/modules, /api/agent-os/tools, /api/mcp, /api/a2a/tasks\n',
       res
     );
   });
@@ -321,7 +308,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     servePublicManifest(
       path.join('.well-known', 'agent.json'),
       'application/json; charset=utf-8',
-      JSON.stringify({ name: 'Heimdal Autonomous Agent OS', pricing: { amountUsd: 29, cycle: 'monthly' }, endpoints: { mcp: '/api/mcp', a2a: '/api/a2a/tasks', register: '/api/agent-auth/register' } }),
+      JSON.stringify({ name: 'Heimdal OS', endpoints: { mcp: '/api/mcp', a2a: '/api/a2a/tasks' } }),
       res
     );
   });
@@ -330,30 +317,15 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     servePublicManifest(
       'agents.json',
       'application/json; charset=utf-8',
-      JSON.stringify({ name: 'Heimdal Autonomous Agent OS', pricing: { agentPassUsdMonthly: 29 }, discovery: { llmsTxt: '/llms.txt', a2aCard: '/.well-known/agent.json' } }),
+      JSON.stringify({ name: 'Heimdal OS', discovery: { llmsTxt: '/llms.txt', a2aCard: '/.well-known/agent.json' } }),
       res
     );
   });
 
-  // AI Agent Registration, Login, Profile, Builder OS, MCP, and A2A Protocol Routes
-  app.use('/api/agent-auth', (req, res, next) => {
-    if (req.path === '/register' || req.path === '/login') {
-      const rate = authLimiter(undefined, getClientIp(req));
-      if (!rate.allowed) {
-        res.setHeader('Retry-After', String(rate.retryAfterSec));
-        res.status(429).json({ ok: false, error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
-        return;
-      }
-    }
-    next();
-  });
-  app.use('/api/agent-auth', createAgentAuthRouter());
-  app.use('/api/agent-auth', requireAuth, createAgentProtectedAuthRouter());
+  // Builder OS, MCP, and A2A Protocol Routes (Supabase user session required)
   app.use('/api/agent-os', requireAuth, createAgentOsRouter());
   app.use('/api/mcp', requireAuth, createMcpRouter());
   app.use('/api/a2a', requireAuth, createA2ARouter());
-  app.use('/api/billing/mpesa', createMpesaCallbackRouter());
-  app.use('/api/billing/mpesa', requireAuth, createMpesaProtectedBillingRouter());
   app.use('/api/privacy', createPrivacyPublicRouter());
   app.use('/api/privacy', requireAuth, createPrivacyProtectedRouter());
   app.use('/api/pilot', createPilotPublicRouter());
@@ -995,6 +967,8 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
   app.all(['/api', '/api/*'], (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
   });
+
+  Sentry.setupExpressErrorHandler(app);
 
   return { app, wsTicketStore, verifyToken: resolvedVerifier };
 }

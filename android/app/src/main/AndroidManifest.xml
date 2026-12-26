@@ -152,5 +152,49 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/heimdal_accessibility_config" />
         </service>
+
+        <!-- Sentry Android SDK (heimdal-android): all features enabled, strict no-PII data collection -->
+        <meta-data
+            android:name="io.sentry.dsn"
+            android:value="https://ebd25c9e76aa0562cca482ddb058d478@o4512635055964160.ingest.de.sentry.io/4512670104223826" />
+        <meta-data
+            android:name="io.sentry.traces.sample-rate"
+            android:value="0.1" />
+        <meta-data
+            android:name="io.sentry.logs.enabled"
+            android:value="true" />
+        <meta-data
+            android:name="io.sentry.session-replay.session-sample-rate"
+            android:value="0.1" />
+        <meta-data
+            android:name="io.sentry.session-replay.on-error-sample-rate"
+            android:value="1.0" />
+        <meta-data
+            android:name="io.sentry.session-replay.mask-all-text"
+            android:value="true" />
+        <meta-data
+            android:name="io.sentry.session-replay.mask-all-images"
+            android:value="true" />
+        <meta-data
+            android:name="io.sentry.session-replay.screenshot-strategy"
+            android:value="canvas" />
+        <meta-data
+            android:name="io.sentry.data-collection.user-info"
+            android:value="false" />
+        <meta-data
+            android:name="io.sentry.data-collection.url-query-params.mode"
+            android:value="off" />
+        <meta-data
+            android:name="io.sentry.data-collection.file-paths"
+            android:value="false" />
+        <meta-data
+            android:name="io.sentry.data-collection.http-headers.request.mode"
+            android:value="off" />
+        <meta-data
+            android:name="io.sentry.data-collection.http-headers.response.mode"
+            android:value="off" />
+        <meta-data
+            android:name="io.sentry.data-collection.cookies.mode"
+            android:value="off" />
     </application>
 </manifest>

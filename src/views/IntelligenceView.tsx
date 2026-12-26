@@ -678,7 +678,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                     className="min-h-[34px] px-3 rounded-lg glass-btn text-xs text-on-surface inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <QrCode className="w-3.5 h-3.5 text-primary" />
-                    <span>Pair PC</span>
+                    <span>Pair (QR)</span>
                   </button>
                 </div>
               ) : (

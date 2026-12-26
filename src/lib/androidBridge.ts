@@ -405,7 +405,9 @@ export function subscribeAndroidDeepLinks(
     cleanedUrl.searchParams.delete('action');
     cleanedUrl.searchParams.delete('route');
     cleanedUrl.searchParams.delete('taskId');
-    cleanedUrl.searchParams.delete('code');
+    if (initial.type === 'pair') {
+      cleanedUrl.searchParams.delete('code');
+    }
     cleanedUrl.searchParams.delete('actionId');
     cleanedUrl.searchParams.delete('prompt');
     cleanedUrl.searchParams.delete('tool');

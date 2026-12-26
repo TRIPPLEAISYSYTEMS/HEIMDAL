@@ -242,16 +242,13 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ onNavigateSettin
                   <h4 className="font-title text-title-sm text-on-surface">1. Data Minimization &amp; What We Collect</h4>
                   <ul className="list-disc pl-5 space-y-1 text-on-surface-variant">
                     <li>
-                      <strong className="text-on-surface">Account Credentials:</strong> Email address, display name, and authentication tokens (or for AI agents: agent handle, display name, and hashed API credentials). We do not require your date of birth, phone number (unless initiating M-Pesa billing), or physical address during signup.
+                      <strong className="text-on-surface">Account Credentials:</strong> Email address, display name, and authentication tokens. We do not require your date of birth, phone number, or physical address during signup.
                     </li>
                     <li>
                       <strong className="text-on-surface">Workspace Content:</strong> Notes, tasks, calendar items, CRM entries, finance records, custom modules, and uploaded attachments that you explicitly create or import.
                     </li>
                     <li>
                       <strong className="text-on-surface">Optional Integrations:</strong> Google Workspace OAuth tokens (stored locally in your browser session unless revoked) and AI prompt payloads sent only when you actively invoke an AI feature.
-                    </li>
-                    <li>
-                      <strong className="text-on-surface">Billing Records:</strong> When purchasing the Autonomous Agent Pass via Safaricom M-Pesa, we process the M-Pesa phone number you enter and the transaction receipt/checkout ID needed to verify subscription status.
                     </li>
                   </ul>
                 </section>
@@ -343,40 +340,37 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ onNavigateSettin
                 <header>
                   <h3 className="font-headline text-headline-lg text-on-surface">Refund &amp; Cancellation Policy</h3>
                   <p className="text-body-sm text-on-surface-variant mt-1">
-                    Transparent billing for Autonomous Agent Pass &amp; paid plans
+                    Current pricing and cancellation terms for {OPERATOR_CONFIG.appName}
                   </p>
                 </header>
 
                 <div className="glass-tint-cyan rounded-xl p-4 space-y-2">
-                  <h4 className="font-title text-title-sm text-on-surface">Upfront Pricing Summary</h4>
+                  <h4 className="font-title text-title-sm text-on-surface">Pricing Summary</h4>
                   <ul className="list-disc pl-5 space-y-1 text-body-sm text-on-surface">
                     <li>
-                      <strong>Human Personal Workspace:</strong> $0.00 / month (Free tier).
-                    </li>
-                    <li>
-                      <strong>Autonomous Agent Pass:</strong> ${OPERATOR_CONFIG.pricing.agentPassUsdMonthly}.00 USD / month (KES {OPERATOR_CONFIG.pricing.agentPassKesMonthly.toLocaleString()} reference at 1 USD = {OPERATOR_CONFIG.pricing.usdToKesReferenceRate} KES).
+                      <strong>Personal Workspace:</strong> $0.00 / month (Free tier).
                     </li>
                     <li>
                       <strong>Platform &amp; Cancellation Fees:</strong> $0.00 hidden platform surcharge, $0.00 cancellation fee.
                     </li>
                     <li>
-                      <strong>Carrier / FX Disclosure:</strong> {OPERATOR_CONFIG.pricing.carrierFeeNote}
+                      <strong>Bring-Your-Own AI Keys:</strong> Any API usage billed directly by your chosen AI provider is separate from {OPERATOR_CONFIG.appName}.
                     </li>
                   </ul>
                 </div>
 
                 <section className="space-y-1.5">
-                  <h4 className="font-title text-title-sm text-on-surface">Self-Serve Cancellation</h4>
+                  <h4 className="font-title text-title-sm text-on-surface">Account Deletion</h4>
                   <p className="text-on-surface-variant">
-                    You can cancel an active Autonomous Agent Pass at any time directly inside Settings &amp; Billing with one click—no phone calls, retention mazes, or cancellation penalties.
+                    You can delete your account and workspace data at any time directly inside Settings → Privacy, Legal &amp; Data—no phone calls or cancellation fees.
                   </p>
                 </section>
 
                 <section className="space-y-1.5">
-                  <h4 className="font-title text-title-sm text-on-surface">{OPERATOR_CONFIG.pricing.refundWindowDays}-Day Refund Eligibility</h4>
+                  <h4 className="font-title text-title-sm text-on-surface">Billing Support</h4>
                   <p className="text-on-surface-variant">
-                    If you experience a billing error, duplicate M-Pesa charge, or are unsatisfied within {OPERATOR_CONFIG.pricing.refundWindowDays} calendar days of your initial monthly charge, email{' '}
-                    <span className="font-mono text-on-surface">{OPERATOR_CONFIG.supportEmail}</span> with your transaction receipt ID for a full refund review.
+                    If you ever have questions about a future paid plan or past receipt, email{' '}
+                    <span className="font-mono text-on-surface">{OPERATOR_CONFIG.supportEmail}</span>.
                   </p>
                 </section>
               </article>

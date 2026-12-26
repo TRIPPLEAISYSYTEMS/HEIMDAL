@@ -82,7 +82,7 @@ export const RELEASE_NOTES: ReleaseNoteEntry[] = [
         category: 'security',
         title: 'Complete Deletion & Webhook Verification',
         detail:
-          'Account deletion now clears paired Pilot devices, pending approvals, pairing codes, and audit logs in addition to workspace, billing, and cloud records. Webhook secrets use constant-time checks.',
+          'Account deletion now clears paired Pilot devices, pending approvals, pairing codes, and audit logs in addition to workspace and cloud records. Webhook secrets use constant-time checks.',
       },
       {
         category: 'improvement',
@@ -124,11 +124,11 @@ export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
     version: '2.4.0',
     date: '2026-12-20',
-    title: 'Multi-Model AI Hub & M-Pesa Billing',
+    title: 'Multi-Model AI Hub & Provider Routing',
     summary:
-      'Expanded multi-provider AI routing, bring-your-own-key testing, agent memory vault, and M-Pesa payment workflows.',
+      'Expanded multi-provider AI routing, bring-your-own-key testing, and agent memory vault. (M-Pesa billing was subsequently removed.)',
     noticeBanner:
-      'Update v2.4.0: Multi-model AI routing, session BYOK key testing, and M-Pesa billing.',
+      'Update v2.4.0: Multi-model AI routing and session BYOK key testing.',
     highlights: [
       {
         category: 'feature',
@@ -205,12 +205,12 @@ export const FIVE_DOCUMENTS_SUMMARY: GovernanceDocSummary[] = [
       {
         label: 'Separate sign-in paths per identity',
         status: 'Verified',
-        note: 'Human users (Supabase JWT), AI agents (hmd_agent_ key / hmd_tok_ session), and paired PCs (hdp_ device token) each authenticate separately.',
+        note: 'Human users (Supabase JWT) and paired PCs (hdp_ device token) each authenticate separately.',
       },
       {
         label: 'Server-enforced session expiry & logout',
         status: 'Verified',
-        note: '24h HMAC token expiry, 45s single-use WebSocket tickets, 5m pairing codes, and POST /api/agent-auth/logout immediate revocation.',
+        note: 'Supabase session verification, 45s single-use WebSocket tickets, and 5m expiring pairing codes.',
       },
       {
         label: 'Least-privilege role matrix written down',

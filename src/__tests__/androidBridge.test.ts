@@ -116,5 +116,50 @@ describe('androidBridge', () => {
     expect(
       parseDeepLinkUrl('https://trippleaisysytems.github.io/HEIMDAL/?action=orb-listen')
     ).toEqual({ type: 'orb-listen' });
+    expect(parseDeepLinkUrl('heimdal://pair?code=HEIM-ABC234')).toEqual({
+      type: 'pair',
+      pairingCode: 'HEIM-ABC234',
+    });
+  });
+
+  it('generates client-side pairing QR data URLs and deep links', async () => {
+    const {
+      buildLocalPairingSession,
+      buildPairingDeepLink,
+      buildPairingWebUrl,
+      generateClientPairingCode,
+    } = await import('../lib/pilot/pairingQr');
+
+    const code = generateClientPairingCode();
+    expect(code).toMatch(/^HEIM-[A-HJ-NP-Z2-9]{6}$/);
+    expect(buildPairingDeepLink('heim-abc234')).toBe('heimdal://pair?code=HEIM-ABC234');
+    expect(buildPairingWebUrl('heim-abc234')).toBe(
+      'https://trippleaisysytems.github.io/HEIMDAL/?action=pair&code=HEIM-ABC234'
+    );
+
+    const session = await buildLocalPairingSession('HEIM-TEST99');
+    expect(session.code).toBe('HEIM-TEST99');
+    expect(session.isLocalFallback).toBe(true);
+    expect(session.qrUri).toBe('heimdal://pair?code=HEIM-TEST99');
+    expect(session.qrSvgDataUrl.startsWith('data:image/png;base64,')).toBe(true);
+  });
+
+  it('routes interactive OAuth redirects to heimdal://auth-callback inside Android WebView only', async () => {
+    const { ANDROID_OAUTH_REDIRECT_URL, getOAuthRedirectUrl, isHeimdalAndroidWebView } =
+      await import('../lib/supabase');
+
+    vi.stubGlobal('window', {
+      location: { origin: 'https://trippleaisysytems.github.io' },
+    });
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 Chrome/130' });
+    expect(isHeimdalAndroidWebView()).toBe(false);
+    expect(getOAuthRedirectUrl()).toBe('https://trippleaisysytems.github.io/');
+
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 AppleWebKit/537.36 HeimdalAndroid/1.0.0',
+    });
+    expect(isHeimdalAndroidWebView()).toBe(true);
+    expect(getOAuthRedirectUrl()).toBe(ANDROID_OAUTH_REDIRECT_URL);
   });
 });
+

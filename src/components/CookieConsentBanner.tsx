@@ -56,7 +56,7 @@ export const CookieConsentBanner: React.FC = () => {
         <aside
           role="region"
           aria-label="Cookie and browser storage consent"
-          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-lg z-[65] glass-modal rounded-2xl border border-outline-variant p-4 sm:p-5 shadow-2xl"
+          className="fixed bottom-20 lg:bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-lg z-[65] glass-modal rounded-2xl border border-outline-variant p-4 sm:p-5 shadow-2xl"
         >
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">

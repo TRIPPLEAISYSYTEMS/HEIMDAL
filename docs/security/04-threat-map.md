@@ -6,7 +6,7 @@ All major entry points into HEIMDAL, concrete abuse questions, implemented safeg
 
 | Way In | Abuse Scenario | Current Control in HEIMDAL | Residual Risk |
 | --- | --- | --- | :---: |
-| **Login Page / `/api/agent-auth/login`** | Password guessing / credential stuffing | `scrypt` hashing + timing-safe compare, IP rate limit (`15–30/min`), **per-account progressive lockout** (5 failures → 30s up to 15m), non-enumerating errors, server-side logout revocation. | **Low** |
+| **Sign-In (Supabase Auth)** | Password guessing / credential stuffing | Managed by Supabase Auth with provider rate limiting and verified server-side JWT checks on every protected route. | **Low** |
 | **Contact, Capture & Chat Forms** | Code/XSS injection or oversized payloads | React text escaping, Zod length/format validation, URL scheme validation (`http:`/`https:` only), `25 MB` JSON cap, strict model/provider allowlists. | **Low** |
 | **File & Audio Uploads** | Malicious MIME types or oversized payloads | Audio transcription checks `ALLOWED_AUDIO_MIME_TYPES`, validates base64 characters, and enforces a `12 MB` cap. Attachments preview safely without executing scripts. | **Medium** *(add malware scan if hosting public multi-tenant uploads)* |
 | **Admin / Settings & Pilot Approvals** | Unauthorized privilege escalation or accidental destructive actions | Protected by verified bearer JWT/agent key; Pilot risky actions require explicit human confirmation with Before/After diffs and **60s auto-deny**; Emergency Stop cancels active queues. | **Low–Medium** |

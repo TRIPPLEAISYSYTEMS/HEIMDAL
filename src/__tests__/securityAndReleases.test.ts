@@ -7,9 +7,23 @@ import { sharedPilotHub } from '../../server/pilot/pilotHub.ts';
 describe('Five Documents security controls & release notes API', () => {
   let server: http.Server;
   let baseUrl = '';
+  const testToken = 'test-security-human-token';
+  const testUserId = 'human-security-user-1';
 
   beforeAll(async () => {
-    const { app } = buildHeimdalApp();
+    const { app } = buildHeimdalApp({
+      verifyToken: async (token) => {
+        if (token === testToken) {
+          return {
+            userId: testUserId,
+            email: 'security-user@example.test',
+            isAnonymous: false,
+            authMethod: 'test_token',
+          };
+        }
+        return null;
+      },
+    });
     server = http.createServer(app);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const addr = server.address();
@@ -35,94 +49,8 @@ describe('Five Documents security controls & release notes API', () => {
     expect(FIVE_DOCUMENTS_SUMMARY.length).toBe(5);
   });
 
-  it('applies progressive failed-login lockout after 5 wrong attempts', async () => {
-    const handle = `lockout_${Date.now().toString(36)}`;
-    const reg = await fetch(`${baseUrl}/api/agent-auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        handle,
-        agentName: 'Lockout Test Agent',
-        operatorEmail: `${handle}@example.test`,
-        passphrase: 'correct-horse-battery',
-      }),
-    });
-    expect(reg.status).toBe(201);
-
-    for (let i = 0; i < 4; i++) {
-      const bad = await fetch(`${baseUrl}/api/agent-auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: handle, passphrase: 'wrong-password' }),
-      });
-      expect(bad.status).toBe(401);
-    }
-
-    const fifth = await fetch(`${baseUrl}/api/agent-auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier: handle, passphrase: 'wrong-password' }),
-    });
-    expect(fifth.status).toBe(429);
-    expect(Number(fifth.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
-
-    const whileLocked = await fetch(`${baseUrl}/api/agent-auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier: handle, passphrase: 'correct-horse-battery' }),
-    });
-    expect(whileLocked.status).toBe(429);
-  });
-
-  it('immediately revokes agent session tokens on POST /api/agent-auth/logout', async () => {
-    const handle = `logout_${Date.now().toString(36)}`;
-    const reg = await fetch(`${baseUrl}/api/agent-auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        handle,
-        agentName: 'Logout Test Agent',
-        operatorEmail: `${handle}@example.test`,
-        passphrase: 'secure-passphrase-1',
-      }),
-    });
-    expect(reg.status).toBe(201);
-    const regBody = (await reg.json()) as { token: string };
-
-    const beforeLogout = await fetch(`${baseUrl}/api/agent-auth/me`, {
-      headers: { Authorization: `Bearer ${regBody.token}` },
-    });
-    expect(beforeLogout.status).toBe(200);
-
-    const logoutRes = await fetch(`${baseUrl}/api/agent-auth/logout`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${regBody.token}` },
-    });
-    expect(logoutRes.status).toBe(200);
-    const logoutBody = (await logoutRes.json()) as { revoked: boolean };
-    expect(logoutBody.revoked).toBe(true);
-
-    const afterLogout = await fetch(`${baseUrl}/api/agent-auth/me`, {
-      headers: { Authorization: `Bearer ${regBody.token}` },
-    });
-    expect(afterLogout.status).toBe(401);
-  });
-
   it('clears paired Pilot devices, approvals, and audit records on account deletion', async () => {
-    const handle = `delpilot_${Date.now().toString(36)}`;
-    const reg = await fetch(`${baseUrl}/api/agent-auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        handle,
-        agentName: 'Delete Pilot Test',
-        operatorEmail: `${handle}@example.test`,
-        passphrase: 'secure-passphrase-2',
-      }),
-    });
-    expect(reg.status).toBe(201);
-    const regBody = (await reg.json()) as { token: string; agent: { id: string } };
-    const ownerId = regBody.agent.id;
+    const ownerId = testUserId;
 
     const pairing = await sharedPilotHub.createPairingSession(ownerId);
     const claimed = sharedPilotHub.claimPairingCode({
@@ -135,7 +63,7 @@ describe('Five Documents security controls & release notes API', () => {
 
     const delRes = await fetch(`${baseUrl}/api/account`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${regBody.token}` },
+      headers: { Authorization: `Bearer ${testToken}` },
     });
     expect(delRes.status).toBe(200);
     const delBody = (await delRes.json()) as { summary: { deletedDevices: number } };

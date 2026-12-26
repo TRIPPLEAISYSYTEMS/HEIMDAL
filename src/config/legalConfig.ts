@@ -37,7 +37,7 @@ export const OPERATOR_CONFIG = {
     billingCadence: 'Monthly',
     cancellationNotice: 'Cancel anytime; no cancellation fees or lock-in contracts.',
     carrierFeeNote:
-      'Safaricom M-Pesa standard mobile carrier transfer tariffs or card/FX conversion fees charged by your provider are separate from Heimdal.',
+      'Third-party AI provider usage fees (if you supply your own API keys) are billed directly by those providers and are separate from Heimdal.',
     refundWindowDays: 14,
   },
 } as const;
@@ -47,7 +47,7 @@ export const LEGAL_NAV_ITEMS: LegalNavItem[] = [
     id: 'privacy',
     label: 'Privacy Policy',
     path: '/privacy',
-    shortDescription: 'How Heimdal handles workspace, account, AI proxy, and billing data.',
+    shortDescription: 'How Heimdal handles workspace, account, and AI proxy data.',
   },
   {
     id: 'terms',
@@ -163,11 +163,6 @@ export const THIRD_PARTY_SDKS_DISCLOSURE = [
     name: 'Google Identity Services (GIS)',
     role: 'Optional Google Calendar / Gmail / Drive / Tasks connection',
     gating: 'Only loaded/invoked if you click Connect Google Workspace in Settings.',
-  },
-  {
-    name: 'Safaricom M-Pesa Daraja API (Server Proxy)',
-    role: 'Optional KES mobile money checkout for Autonomous Agent Pass',
-    gating: 'Server-side only; triggered solely when you submit a checkout phone number.',
   },
   {
     name: 'Google Fonts CDN',

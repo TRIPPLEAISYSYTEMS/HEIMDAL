@@ -1,6 +1,7 @@
 plugins {
     id "com.android.application"
     id "org.jetbrains.kotlin.android"
+    id "io.sentry.android.gradle"
 }
 
 def keystorePath = System.getenv("KEYSTORE_PATH")
@@ -77,4 +78,22 @@ dependencies {
     implementation "androidx.browser:browser:1.8.0"
     implementation "androidx.core:core-splashscreen:1.0.1"
     implementation "androidx.activity:activity-ktx:1.9.3"
+}
+
+def sentryAuthToken = System.getenv("SENTRY_AUTH_TOKEN")
+def hasSentryAuthToken = sentryAuthToken != null && !sentryAuthToken.trim().isEmpty()
+
+sentry {
+    org = "trippleaisystems"
+    projectName = "heimdal-android"
+    authToken = sentryAuthToken
+    includeProguardMapping = hasSentryAuthToken
+    autoUploadProguardMapping = hasSentryAuthToken
+    includeSourceContext = hasSentryAuthToken
+    tracingInstrumentation {
+        enabled = true
+    }
+    autoInstallation {
+        enabled = true
+    }
 }

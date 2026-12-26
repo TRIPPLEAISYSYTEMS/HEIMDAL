@@ -82,7 +82,9 @@ interface PilotContextValue {
   activePairing: PairingSession | null;
   pairingLoading: boolean;
   pairingError: string | null;
-  startPairingFlow: () => Promise<void>;
+  incomingPairingCode: string | null;
+  setIncomingPairingCode: (code: string | null) => void;
+  startPairingFlow: (incomingCode?: string) => Promise<void>;
   refreshSync: () => Promise<void>;
   updateDevice: (
     deviceId: string,
@@ -173,6 +175,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [activePairing, setActivePairing] = useState<PairingSession | null>(null);
   const [pairingLoading, setPairingLoading] = useState(false);
   const [pairingError, setPairingError] = useState<string | null>(null);
+  const [incomingPairingCode, setIncomingPairingCode] = useState<string | null>(null);
 
   const [remoteSessions, setRemoteSessions] = useState<RemoteSessionInfo[]>([]);
   const [activeRemoteSessionId, setActiveRemoteSessionId] = useState<string | null>(null);
@@ -501,18 +504,23 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [applyIncomingPlatformAction, isAuthenticated, refreshSync, workspace]);
 
-  const startPairingFlow = useCallback(async () => {
+  const startPairingFlow = useCallback(async (incomingCode?: string) => {
     setPairModalOpen(true);
     setPairingError(null);
+    if (incomingCode?.trim()) {
+      setIncomingPairingCode(incomingCode.trim().toUpperCase().slice(0, 32));
+    }
     if (!isAuthenticated) {
-      setPairingError('Sign in to generate a live pairing QR code for your Windows PC.');
+      setActivePairing(null);
+      setPairingError('Showing a local QR code. Sign in with the Heimdal server running to activate live bridge sync.');
       return;
     }
     setPairingLoading(true);
     const result = await requestPairingSession();
     setPairingLoading(false);
     if (!result.ok) {
-      setPairingError(result.error);
+      setActivePairing(null);
+      setPairingError(`${result.error} Showing a local pairing QR code instead.`);
       return;
     }
     setActivePairing(result.pairing);
@@ -872,6 +880,8 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       activePairing,
       pairingLoading,
       pairingError,
+      incomingPairingCode,
+      setIncomingPairingCode,
       startPairingFlow,
       refreshSync,
       updateDevice,
@@ -902,6 +912,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       dispatchAction,
       emergencyStop,
       hostingRemoteSessionId,
+      incomingPairingCode,
       loadingSync,
       orbOpen,
       orbRuntime,

@@ -1,45 +1,22 @@
 {
-  "name": "Heimdal Autonomous Agent OS",
-  "description": "Agent-first Intelligence & Execution Operating System with AI Agent Login, MCP JSON-RPC 2.0, A2A task delegation, persistent memory, and an extensible Custom Module & Tool Builder ($29/mo Autonomous Agent Pass).",
+  "name": "Heimdal OS",
+  "description": "Personal Execution & Intelligence Operating System with MCP JSON-RPC 2.0, A2A task exchange, and an extensible Custom Module & Tool Builder.",
   "url": "/",
-  "version": "2.1.0",
+  "version": "2.6.0",
   "protocolVersions": {
     "a2a": "1.0",
     "mcp": "2025-03-26"
   },
-  "pricing": {
-    "currency": "USD",
-    "amount": 29,
-    "kesEquivalent": 3770,
-    "interval": "month",
-    "planId": "agent_pro_29",
-    "planName": "Autonomous Agent Pass",
-    "mpesaDirectPayeeLocal": "0769038667",
-    "limits": "up_to_100_fields_and_500_synced_records_per_module"
-  },
   "authentication": {
-    "schemes": ["bearer", "apiKey"],
-    "registrationEndpoint": "/api/agent-auth/register",
-    "loginEndpoint": "/api/agent-auth/login",
-    "keyRotationEndpoint": "/api/agent-auth/keys/rotate",
-    "supportedScopes": [
-      "workspace:read",
-      "workspace:write",
-      "memory:rw",
-      "automations:trigger",
-      "system:design_build",
-      "modules:publish"
-    ]
+    "schemes": ["bearer"],
+    "provider": "supabase"
   },
   "capabilities": {
     "streaming": true,
     "pushNotifications": true,
     "stateTransitionHistory": true,
     "mcpJsonRpc": true,
-    "unlimitedSystemBuilder": true,
-    "deterministicJson": true,
-    "idempotencyKeys": true,
-    "mpesaDirectBilling": true
+    "unlimitedSystemBuilder": true
   },
   "endpoints": {
     "mcp": "/api/mcp",
@@ -48,21 +25,18 @@
     "agentCatalog": "/api/agent/catalog",
     "customModules": "/api/agent-os/modules",
     "customTools": "/api/agent-os/tools",
-    "mpesaBillingConfig": "/api/billing/mpesa/config",
-    "mpesaStkPush": "/api/billing/mpesa/stk-push",
-    "mpesaConfirmReceipt": "/api/billing/mpesa/confirm-receipt",
     "llmsTxt": "/llms.txt"
   },
   "skills": [
     {
       "id": "design-custom-module",
       "name": "Design & Build Custom Modules",
-      "description": "Author new interactive modules with custom schemas (up to 100 fields), views (table, kanban, metrics, json), and up to 500 synced records per module directly inside Heimdal."
+      "description": "Author interactive modules with custom schemas (up to 100 fields), views (table, kanban, metrics, json), and up to 500 synced records per module inside Heimdal."
     },
     {
       "id": "author-custom-tool",
-      "name": "Author Custom Agent Tools",
-      "description": "Register new JSON-Schema callable tools exposed to both the Heimdal AI Orchestrator and the MCP server."
+      "name": "Author Custom Tools",
+      "description": "Register JSON-Schema callable tools exposed to both the Heimdal AI Workspace and the MCP server."
     },
     {
       "id": "multi-domain-execution",

@@ -813,7 +813,7 @@ export const RemoteDesktopView: React.FC = () => {
             className="min-h-[40px] px-4 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Pair Device</span>
+            <span>Pair Device (QR)</span>
           </button>
 
           {remoteSessions.length > 0 && (
@@ -1004,7 +1004,7 @@ export const RemoteDesktopView: React.FC = () => {
               className="min-h-[40px] px-4 rounded-lg glass-btn-primary text-on-primary font-label text-label-sm inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Pair First Device</span>
+              <span>Pair First Device (QR)</span>
             </button>
           </div>
         ) : (

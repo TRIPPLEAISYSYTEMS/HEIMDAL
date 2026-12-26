@@ -108,7 +108,7 @@ export const PilotOrbHud: React.FC = () => {
             : 'Enter Heimdal Orb Mode'
         }
         title='Heimdal Orb Mode ("Hey Heimdal")'
-        className={`fixed bottom-[70px] lg:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[58px] h-[58px] rounded-full flex items-center justify-center cursor-pointer transition-transform duration-200 hover:scale-110 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary bg-[#050C1F]/65 backdrop-blur-md border ${
+        className={`fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[58px] h-[58px] rounded-full flex items-center justify-center cursor-pointer transition-transform duration-200 hover:scale-110 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary bg-[#050C1F]/65 backdrop-blur-md border ${
           hasPending || orbState === 'awaiting_approval'
             ? 'border-warning/80 shadow-[0_0_28px_rgba(251,191,36,0.45)]'
             : 'border-primary/60 shadow-[0_0_28px_rgba(34,211,238,0.38)] hover:shadow-[0_0_38px_rgba(34,211,238,0.58)]'
