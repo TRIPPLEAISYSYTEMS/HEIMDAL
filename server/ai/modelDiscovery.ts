@@ -1,5 +1,11 @@
 import type { AgentProviderId, ModelDescriptor } from '../../src/lib/ai/aiTypes.ts';
 import { discoverOllamaModels, resolveOllamaEndpoint } from './providers/ollamaProvider.ts';
+import {
+  getOrderedNvidiaKeys,
+  markNvidiaKeyCooldown,
+  markNvidiaKeyHealthy,
+  shouldRotateNvidiaKey,
+} from './nvidiaKeyPool.ts';
 import { normalizeProviderError } from './providerErrors.ts';
 import { getUserProviderCredential } from './userProviderCredentials.ts';
 
@@ -215,6 +221,99 @@ export async function refreshCerebrasCatalog(apiKeyOverride?: string): Promise<{
   return { models, source: 'https://api.cerebras.ai/v1/models' };
 }
 
+export async function refreshNvidiaCatalog(
+  apiKeyOverride?: string,
+  userId?: string
+): Promise<{
+  models: ModelDescriptor[];
+  source: string;
+}> {
+  const { keys } = getOrderedNvidiaKeys(userId, apiKeyOverride);
+  if (keys.length === 0) {
+    throw normalizeProviderError('nvidia', 401, 'NVIDIA_API_KEY is not configured.');
+  }
+
+  let res: Response | null = null;
+  let lastError: unknown = null;
+  for (const apiKey of keys) {
+    const attempt = await fetch('https://integrate.api.nvidia.com/v1/models', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (attempt.ok) {
+      markNvidiaKeyHealthy(apiKey);
+      res = attempt;
+      break;
+    }
+    const errText = await attempt.text().catch(() => '');
+    const normalized = normalizeProviderError(
+      'nvidia',
+      attempt.status,
+      errText,
+      attempt.headers.get('retry-after')
+    );
+    lastError = normalized;
+    if (shouldRotateNvidiaKey(normalized.details.code)) {
+      markNvidiaKeyCooldown(
+        apiKey,
+        normalized.details.code as 'rate_limited' | 'quota_exhausted' | 'auth_failed',
+        normalized.details.retryAfterMs
+      );
+      continue;
+    }
+    throw normalized;
+  }
+
+  if (!res) {
+    throw lastError ?? normalizeProviderError('nvidia', 429, 'All NVIDIA API keys are rate limited.');
+  }
+  const json = (await res.json()) as {
+    data?: { id?: string; owned_by?: string }[];
+  };
+  const nowIso = new Date().toISOString();
+  const models: ModelDescriptor[] = (json.data ?? [])
+    .filter((m) => {
+      const id = (m.id || '').toLowerCase();
+      if (!id) return false;
+      return !/embed|rerank|guard|safety|whisper|tts|audio|asr|parakeet|riva|parse|ocr|deplot|kosmos|neva|paligemma|reward/.test(
+        id
+      );
+    })
+    .map((m) => {
+      const id = m.id!;
+      const caps = inferModelCapabilities(id);
+      return {
+        providerId: 'nvidia' as const,
+        modelId: id,
+        displayName: `${id} (NIM)`,
+        freeTierStatus: 'free_limited' as const,
+        supportsStreaming: true,
+        supportsTools: caps.supportsTools,
+        supportsVision: caps.supportsVision,
+        supportsReasoning: caps.supportsReasoning,
+        supportsCoding: caps.supportsCoding,
+        lastVerifiedAt: nowIso,
+        sourceUrl: 'https://integrate.api.nvidia.com/v1/models',
+        discoverySource: 'live_api' as const,
+        isAvailable: true,
+        tierHint: 'NVIDIA NIM',
+      };
+    });
+
+  // Surface widely used chat/reasoning families first
+  models.sort((a, b) => {
+    const rank = (id: string) =>
+      /llama-3\.3|llama-4|deepseek-r1|deepseek-v3|nemotron.*ultra|qwen.*instruct/i.test(id) ? 0 : 1;
+    const diff = rank(a.modelId) - rank(b.modelId);
+    return diff !== 0 ? diff : a.modelId.localeCompare(b.modelId);
+  });
+
+  return {
+    models: models.slice(0, 80),
+    source: 'https://integrate.api.nvidia.com/v1/models',
+  };
+}
+
 export async function discoverModelsForProvider(
   providerId: AgentProviderId,
   userId?: string
@@ -223,6 +322,7 @@ export async function discoverModelsForProvider(
   if (providerId === 'openrouter') return refreshOpenRouterCatalog(userCred?.apiKey);
   if (providerId === 'groq') return refreshGroqCatalog(userCred?.apiKey);
   if (providerId === 'cerebras') return refreshCerebrasCatalog(userCred?.apiKey);
+  if (providerId === 'nvidia') return refreshNvidiaCatalog(userCred?.apiKey, userId);
   if (providerId === 'ollama') {
     const endpoint = userCred?.baseUrl || resolveOllamaEndpoint(userId);
     if (!endpoint) {

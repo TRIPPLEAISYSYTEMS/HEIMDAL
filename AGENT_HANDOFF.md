@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.6` (2026-12-27)
+- **Latest Version:** `v2.7.8` (2026-12-27)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,38 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.8 — 2026-12-27 — Multi-Key NVIDIA NIM Backup Pool & Rate-Limit Failover
+- **Author:** AI Coding Agent
+- **User Request:** Support 3 NVIDIA API keys with automatic backup failover when rate limits are hit.
+- **Changes Made:**
+  - Created `server/ai/nvidiaKeyPool.ts` collecting deduplicated keys from `NVIDIA_API_KEY`, `NVIDIA_API_KEY_2`, `NVIDIA_API_KEY_3`, `NVIDIA_API_KEYS`, or comma-separated overrides/BYOK entries. Tracks per-key cooldowns by SHA-256 hash (no plaintext secrets stored in cooldown map), round-robins healthy keys, and skips cooling-down keys.
+  - Updated `server/ai/providers/openAiCompatibleProvider.ts` (`generate`, `stream` strictly before emitting deltas, and `healthCheck` reporting `healthy/total backup keys healthy`) to rotate NVIDIA keys automatically on `rate_limited`, `quota_exhausted`, or `auth_failed`.
+  - Updated `server/ai/modelDiscovery.ts` (`refreshNvidiaCatalog`) and `server/ai/providerRegistry.ts` (`hasAnyNvidiaApiKey`) to use the pool.
+  - Added `NVIDIA_API_KEY_2=` and `NVIDIA_API_KEY_3=` to `.env.example`.
+  - Added unit tests in `src/__tests__/nvidiaKeyPool.test.ts`.
+  - Synced `src/data/releaseNotes.ts` to `2.7.8`.
+- **Manual Follow-Ups Required:**
+  - Add `NVIDIA_API_KEY`, `NVIDIA_API_KEY_2`, and `NVIDIA_API_KEY_3` to AWS Secrets Manager (`heimdal/prod/env` in `eu-north-1`), push `v2.7.8` to `main`, and re-run **Deploy Heimdal Backend (AWS eu-north-1)**.
+- **Verification:** `npx vitest run src/__tests__/nvidiaKeyPool.test.ts src/__tests__/multiModelAi.test.ts src/__tests__/apiEndpointsAndRouting.test.ts`, `compile_applet`, and `lint_applet` run post-edit.
+
+---
+
+### v2.7.7 — 2026-12-27 — NVIDIA NIM Live Model Discovery & Compatibility Fixes
+- **Author:** AI Coding Agent
+- **User Request:** User wants to use `NVIDIA_API_KEY` on AWS (`heimdal/prod/env`) and reported NVIDIA NIM currently does not work in the app.
+- **Root Causes Found:**
+  1. `Auto Free` intentionally excludes `free_limited` providers (including `nvidia`, enforced by `src/__tests__/multiModelAi.test.ts`), so users must select **Manual → NVIDIA NIM** (or enable **Allow Paid / Credits Fallback**).
+  2. `nvidia` was missing from live model discovery (`DISCOVERY_SUPPORTED_PROVIDERS`), leaving only two static model IDs that may be deprecated/gated on a given NVIDIA account.
+  3. `openAiCompatibleProvider.ts` only retried `tools` / `stream_options` removal on HTTP `400` (not `422`), used a tight `15s` `healthCheck` timeout for cold-start NIM endpoints, and sent `max_tokens: 16` + `temperature: 0` for reasoning models like DeepSeek R1.
+- **Changes Made:**
+  - Added `refreshNvidiaCatalog` in `server/ai/modelDiscovery.ts` calling `https://integrate.api.nvidia.com/v1/models` (filters non-chat models, keeps `freeTierStatus: 'free_limited'`).
+  - Added `'nvidia'` to `DISCOVERY_SUPPORTED_PROVIDERS` in `server/ai/providerRegistry.ts`.
+  - Updated `server/ai/providers/openAiCompatibleProvider.ts` to retry unsupported `tools`/`stream_options` on `400 || 422`, raise `nvidia` healthCheck timeout to `30_000ms`, bump reasoning model healthCheck `max_tokens` to `128` without forcing `temperature: 0`, and surface actionable `404`/`410` Public API Endpoints guidance.
+  - Synced `src/data/releaseNotes.ts` to `2.7.7`.
+- **Verification:** `npx vitest run src/__tests__/multiModelAi.test.ts src/__tests__/apiEndpointsAndRouting.test.ts`, `compile_applet`, and `lint_applet` run post-edit.
+
+---
 
 ### v2.7.6 — 2026-12-27 — Fix Rolldown Native Binding in Docker (`node:22-bookworm-slim`)
 - **Author:** AI Coding Agent

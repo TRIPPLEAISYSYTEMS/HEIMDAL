@@ -10,6 +10,7 @@ import type {
   ProviderCatalogEntry,
 } from '../../src/lib/ai/aiTypes.ts';
 import { discoverModelsForProvider } from './modelDiscovery.ts';
+import { hasAnyNvidiaApiKey } from './nvidiaKeyPool.ts';
 import { resolveOllamaEndpoint } from './providers/ollamaProvider.ts';
 import { sharedQuotaManager } from './quotaManager.ts';
 import {
@@ -22,6 +23,7 @@ const DISCOVERY_SUPPORTED_PROVIDERS = new Set<AgentProviderId>([
   'openrouter',
   'groq',
   'cerebras',
+  'nvidia',
   'ollama',
 ]);
 
@@ -71,6 +73,9 @@ export class ProviderRegistry {
       const token = userCred?.apiKey || process.env.CLOUDFLARE_API_TOKEN?.trim();
       const accountId = userCred?.secondaryKey || process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
       return Boolean(token && accountId);
+    }
+    if (providerId === 'nvidia') {
+      return hasAnyNvidiaApiKey(userId);
     }
     const def = getProviderDefinition(providerId);
     return Boolean(userCred?.apiKey || process.env[def.envVar]?.trim());

@@ -2,6 +2,13 @@ import { getProviderDefinition } from '../../../src/lib/agentProviders.ts';
 import type { AgentProviderId } from '../../../src/lib/ai/aiTypes.ts';
 import { getOpenAIToolsSchema, type AgentToolCall } from '../../agentTools.ts';
 import { validateExternalHttpUrl } from '../../orchestrator.ts';
+import {
+  getNvidiaApiKeyPool,
+  getOrderedNvidiaKeys,
+  markNvidiaKeyCooldown,
+  markNvidiaKeyHealthy,
+  shouldRotateNvidiaKey,
+} from '../nvidiaKeyPool.ts';
 import { normalizeProviderError, ProviderCallError } from '../providerErrors.ts';
 import { sharedQuotaManager } from '../quotaManager.ts';
 import { getUserProviderCredential } from '../userProviderCredentials.ts';
@@ -22,7 +29,7 @@ function resolveOpenAiCompatibleTarget(
   overrides?: { apiKeyOverride?: string; baseUrlOverride?: string }
 ): {
   targetUrl: string;
-  apiKey: string;
+  apiKeys: string[];
   providerName: string;
 } {
   const provider = getProviderDefinition(providerId);
@@ -62,9 +69,32 @@ function resolveOpenAiCompatibleTarget(
       : userCred?.apiKey?.trim() || process.env.CUSTOM_AI_API_KEY?.trim() || 'custom-key';
     return {
       targetUrl,
-      apiKey,
+      apiKeys: [apiKey],
       providerName: provider.name,
     };
+  }
+
+  const targetUrl = provider.baseUrl || '';
+  if (!targetUrl.startsWith('https://')) {
+    throw new ProviderCallError({
+      providerId,
+      code: 'invalid_request',
+      retryable: false,
+      message: `Provider ${provider.name} lacks a valid HTTPS endpoint.`,
+    });
+  }
+
+  if (providerId === 'nvidia') {
+    const { keys } = getOrderedNvidiaKeys(userId, overrides?.apiKeyOverride);
+    if (keys.length === 0) {
+      throw new ProviderCallError({
+        providerId,
+        code: 'auth_failed',
+        retryable: false,
+        message: `${provider.envVar} is not configured. Add up to 3 backup keys (NVIDIA_API_KEY, NVIDIA_API_KEY_2, NVIDIA_API_KEY_3) or comma-separated keys.`,
+      });
+    }
+    return { targetUrl, apiKeys: keys, providerName: provider.name };
   }
 
   const apiKey = hasExplicitOverride
@@ -78,16 +108,7 @@ function resolveOpenAiCompatibleTarget(
       message: `${provider.envVar} is not configured. Plug in your API key in Model Library & API Keys.`,
     });
   }
-  const targetUrl = provider.baseUrl || '';
-  if (!targetUrl.startsWith('https://')) {
-    throw new ProviderCallError({
-      providerId,
-      code: 'invalid_request',
-      retryable: false,
-      message: `Provider ${provider.name} lacks a valid HTTPS endpoint.`,
-    });
-  }
-  return { targetUrl, apiKey, providerName: provider.name };
+  return { targetUrl, apiKeys: [apiKey], providerName: provider.name };
 }
 
 function buildOpenAiMessages(ctx: ProviderInvokeContext): Record<string, unknown>[] {
@@ -185,12 +206,11 @@ function safeParseToolCalls(
 export const openAiCompatibleProviderAdapter: ProviderAdapter = {
   async generate(ctx: ProviderInvokeContext): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const { targetUrl, apiKey } = resolveOpenAiCompatibleTarget(ctx.providerId, ctx.userId, {
+    const { targetUrl, apiKeys } = resolveOpenAiCompatibleTarget(ctx.providerId, ctx.userId, {
       apiKeyOverride: ctx.apiKeyOverride,
       baseUrlOverride: ctx.baseUrlOverride,
     });
     const openAiMessages = buildOpenAiMessages(ctx);
-    const headers = buildHeaders(ctx.providerId, apiKey);
     const temperature =
       ctx.agentConfig.reasoningDepth === 'fast'
         ? 0.2
@@ -198,86 +218,109 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
         ? 0.4
         : 0.3;
 
-    const payload: Record<string, unknown> = {
-      model: ctx.modelId,
-      messages: openAiMessages,
-      temperature,
-      max_tokens: 4096,
-    };
-    if (ctx.supportsTools) {
-      payload.tools = getOpenAIToolsSchema();
-      payload.tool_choice = 'auto';
-    }
-
     const { signal, cleanup } = mergeAbortSignals(ctx.abortSignal, UPSTREAM_TIMEOUT_MS);
+    let lastError: ProviderCallError | null = null;
     try {
-      let res = await fetch(targetUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-        signal,
-      });
-      sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+      for (let i = 0; i < apiKeys.length; i++) {
+        const apiKey = apiKeys[i];
+        const isLastKey = i === apiKeys.length - 1;
+        const headers = buildHeaders(ctx.providerId, apiKey);
+        const payload: Record<string, unknown> = {
+          model: ctx.modelId,
+          messages: openAiMessages,
+          temperature,
+          max_tokens: 4096,
+        };
+        if (ctx.supportsTools) {
+          payload.tools = getOpenAIToolsSchema();
+          payload.tool_choice = 'auto';
+        }
 
-      if (!res.ok && res.status === 400 && ctx.supportsTools) {
-        const errText = await res.text().catch(() => '');
-        if (/tool|function/i.test(errText)) {
-          delete payload.tools;
-          delete payload.tool_choice;
-          res = await fetch(targetUrl, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(payload),
-            signal,
-          });
-          sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
-        } else {
-          throw normalizeProviderError(
+        let res = await fetch(targetUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+          signal,
+        });
+
+        if (!res.ok && (res.status === 400 || res.status === 422) && ctx.supportsTools) {
+          const errText = await res.text().catch(() => '');
+          if (/tool|function/i.test(errText)) {
+            delete payload.tools;
+            delete payload.tool_choice;
+            res = await fetch(targetUrl, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(payload),
+              signal,
+            });
+          } else {
+            sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+            throw normalizeProviderError(
+              ctx.providerId,
+              res.status,
+              errText,
+              res.headers.get('retry-after'),
+              ctx.modelId
+            );
+          }
+        }
+
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          const normalized = normalizeProviderError(
             ctx.providerId,
             res.status,
             errText,
             res.headers.get('retry-after'),
             ctx.modelId
           );
+          if (ctx.providerId === 'nvidia' && shouldRotateNvidiaKey(normalized.details.code)) {
+            markNvidiaKeyCooldown(
+              apiKey,
+              normalized.details.code as 'rate_limited' | 'quota_exhausted' | 'auth_failed',
+              normalized.details.retryAfterMs
+            );
+            lastError = normalized;
+            if (!isLastKey) continue;
+          }
+          sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+          throw normalized;
         }
+
+        if (ctx.providerId === 'nvidia') markNvidiaKeyHealthy(apiKey);
+        sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+
+        const json = (await res.json()) as {
+          usage?: { prompt_tokens?: number; completion_tokens?: number };
+          choices?: {
+            message?: {
+              content?: string | null;
+              tool_calls?: { id?: string; function?: { name?: string; arguments?: unknown } }[];
+            };
+          }[];
+        };
+
+        const msg = json.choices?.[0]?.message;
+        const replyText = typeof msg?.content === 'string' ? msg.content : '';
+        const toolCalls = safeParseToolCalls(msg?.tool_calls ?? []);
+        const inputTokens = json.usage?.prompt_tokens ?? Math.ceil(ctx.systemInstruction.length / 4);
+        const outputTokens = json.usage?.completion_tokens ?? Math.ceil(replyText.length / 4);
+
+        return {
+          replyText,
+          toolCalls,
+          inputTokens,
+          outputTokens,
+          estimatedCostUsd: 0,
+          latencyMs: Date.now() - startedAt,
+          streamed: false,
+        };
       }
-
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw normalizeProviderError(
-          ctx.providerId,
-          res.status,
-          errText,
-          res.headers.get('retry-after'),
-          ctx.modelId
-        );
-      }
-
-      const json = (await res.json()) as {
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
-        choices?: {
-          message?: {
-            content?: string | null;
-            tool_calls?: { id?: string; function?: { name?: string; arguments?: unknown } }[];
-          };
-        }[];
-      };
-
-      const msg = json.choices?.[0]?.message;
-      const replyText = typeof msg?.content === 'string' ? msg.content : '';
-      const toolCalls = safeParseToolCalls(msg?.tool_calls ?? []);
-      const inputTokens = json.usage?.prompt_tokens ?? Math.ceil(ctx.systemInstruction.length / 4);
-      const outputTokens = json.usage?.completion_tokens ?? Math.ceil(replyText.length / 4);
-
-      return {
-        replyText,
-        toolCalls,
-        inputTokens,
-        outputTokens,
-        estimatedCostUsd: 0,
-        latencyMs: Date.now() - startedAt,
-        streamed: false,
-      };
+      throw (
+        lastError ??
+        normalizeProviderError(ctx.providerId, 429, 'All configured API keys failed.', null, ctx.modelId)
+      );
     } catch (err) {
       throw normalizeProviderError(ctx.providerId, err, '', null, ctx.modelId);
     } finally {
@@ -290,12 +333,11 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
     onDelta: (text: string) => void
   ): Promise<AdapterGenerationResult> {
     const startedAt = Date.now();
-    const { targetUrl, apiKey } = resolveOpenAiCompatibleTarget(ctx.providerId, ctx.userId, {
+    const { targetUrl, apiKeys } = resolveOpenAiCompatibleTarget(ctx.providerId, ctx.userId, {
       apiKeyOverride: ctx.apiKeyOverride,
       baseUrlOverride: ctx.baseUrlOverride,
     });
     const openAiMessages = buildOpenAiMessages(ctx);
-    const headers = buildHeaders(ctx.providerId, apiKey);
     const temperature =
       ctx.agentConfig.reasoningDepth === 'fast'
         ? 0.2
@@ -322,159 +364,189 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
     };
 
     const { signal, cleanup } = mergeAbortSignals(ctx.abortSignal, UPSTREAM_TIMEOUT_MS);
+    let lastError: ProviderCallError | null = null;
+    let emittedAnyDelta = false;
     try {
-      let res = await fetch(targetUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(buildBody(ctx.supportsTools, true)),
-        signal,
-      });
-      sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+      for (let i = 0; i < apiKeys.length; i++) {
+        const apiKey = apiKeys[i];
+        const isLastKey = i === apiKeys.length - 1;
+        const headers = buildHeaders(ctx.providerId, apiKey);
 
-      if (!res.ok && res.status === 400) {
-        const errText = await res.text().catch(() => '');
-        const dropStreamOpts = /stream_options/i.test(errText);
-        const dropTools = ctx.supportsTools && /tool|function/i.test(errText);
-        if (dropStreamOpts || dropTools) {
-          res = await fetch(targetUrl, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(
-              buildBody(ctx.supportsTools && !dropTools, !dropStreamOpts)
-            ),
-            signal,
-          });
-          sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
-        } else {
-          throw normalizeProviderError(
+        let res = await fetch(targetUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(buildBody(ctx.supportsTools, true)),
+          signal,
+        });
+
+        if (!res.ok && (res.status === 400 || res.status === 422)) {
+          const errText = await res.text().catch(() => '');
+          const dropStreamOpts = /stream_options|include_usage|extra.?field|unexpected/i.test(errText);
+          const dropTools = ctx.supportsTools && /tool|function/i.test(errText);
+          if (dropStreamOpts || dropTools) {
+            res = await fetch(targetUrl, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(
+                buildBody(ctx.supportsTools && !dropTools, !dropStreamOpts)
+              ),
+              signal,
+            });
+          } else {
+            sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+            throw normalizeProviderError(
+              ctx.providerId,
+              res.status,
+              errText,
+              res.headers.get('retry-after'),
+              ctx.modelId
+            );
+          }
+        }
+
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          const normalized = normalizeProviderError(
             ctx.providerId,
             res.status,
             errText,
             res.headers.get('retry-after'),
             ctx.modelId
           );
+          if (
+            ctx.providerId === 'nvidia' &&
+            !emittedAnyDelta &&
+            shouldRotateNvidiaKey(normalized.details.code)
+          ) {
+            markNvidiaKeyCooldown(
+              apiKey,
+              normalized.details.code as 'rate_limited' | 'quota_exhausted' | 'auth_failed',
+              normalized.details.retryAfterMs
+            );
+            lastError = normalized;
+            if (!isLastKey) continue;
+          }
+          sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+          throw normalized;
         }
-      }
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw normalizeProviderError(
-          ctx.providerId,
-          res.status,
-          errText,
-          res.headers.get('retry-after'),
-          ctx.modelId
-        );
-      }
+        if (ctx.providerId === 'nvidia') markNvidiaKeyHealthy(apiKey);
+        sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
 
-      if (!res.body) {
-        return await this.generate(ctx);
-      }
+        if (!res.body) {
+          return await this.generate({ ...ctx, apiKeyOverride: apiKey });
+        }
 
-      let replyText = '';
-      let inputTokens = Math.ceil(ctx.systemInstruction.length / 4);
-      let outputTokens = 0;
-      const toolAccum = new Map<
-        number,
-        { id: string; name: string; argChunks: string[] }
-      >();
+        let replyText = '';
+        let inputTokens = Math.ceil(ctx.systemInstruction.length / 4);
+        let outputTokens = 0;
+        const toolAccum = new Map<
+          number,
+          { id: string; name: string; argChunks: string[] }
+        >();
 
-      await readSseLines(
-        res.body,
-        (payload) => {
-          if (!payload || payload === '[DONE]') return;
-          try {
-            const parsed = JSON.parse(payload) as {
-              error?: { message?: string; code?: unknown };
-              usage?: { prompt_tokens?: number; completion_tokens?: number };
-              choices?: {
-                delta?: {
-                  content?: string | null;
-                  tool_calls?: {
-                    index?: number;
-                    id?: string;
-                    function?: { name?: string; arguments?: string };
-                  }[];
-                };
-              }[];
-            };
+        await readSseLines(
+          res.body,
+          (payload) => {
+            if (!payload || payload === '[DONE]') return;
+            try {
+              const parsed = JSON.parse(payload) as {
+                error?: { message?: string; code?: unknown };
+                usage?: { prompt_tokens?: number; completion_tokens?: number };
+                choices?: {
+                  delta?: {
+                    content?: string | null;
+                    tool_calls?: {
+                      index?: number;
+                      id?: string;
+                      function?: { name?: string; arguments?: string };
+                    }[];
+                  };
+                }[];
+              };
 
-            if (parsed.error?.message) {
-              throw new ProviderCallError({
-                providerId: ctx.providerId,
-                modelId: ctx.modelId,
-                code: 'unknown',
-                retryable: false,
-                message: parsed.error.message,
-              });
-            }
-
-            if (parsed.usage?.prompt_tokens) {
-              inputTokens = parsed.usage.prompt_tokens;
-            }
-            if (parsed.usage?.completion_tokens) {
-              outputTokens = parsed.usage.completion_tokens;
-            }
-
-            const delta = parsed.choices?.[0]?.delta;
-            if (typeof delta?.content === 'string' && delta.content.length > 0) {
-              replyText += delta.content;
-              onDelta(delta.content);
-            }
-            if (Array.isArray(delta?.tool_calls)) {
-              for (const tc of delta.tool_calls) {
-                const idx = typeof tc.index === 'number' ? tc.index : 0;
-                const entry = toolAccum.get(idx) ?? {
-                  id: tc.id || `oa_${Date.now()}_${idx}`,
-                  name: '',
-                  argChunks: [],
-                };
-                if (tc.id) entry.id = tc.id;
-                if (tc.function?.name) entry.name += tc.function.name;
-                if (typeof tc.function?.arguments === 'string') {
-                  entry.argChunks.push(tc.function.arguments);
-                }
-                toolAccum.set(idx, entry);
+              if (parsed.error?.message) {
+                throw new ProviderCallError({
+                  providerId: ctx.providerId,
+                  modelId: ctx.modelId,
+                  code: 'unknown',
+                  retryable: false,
+                  message: parsed.error.message,
+                });
               }
-            }
-          } catch (inner) {
-            if (inner instanceof ProviderCallError) throw inner;
-          }
-        },
-        signal
-      );
 
-      if (outputTokens === 0) {
-        outputTokens = Math.ceil(replyText.length / 4);
-      }
+              if (parsed.usage?.prompt_tokens) {
+                inputTokens = parsed.usage.prompt_tokens;
+              }
+              if (parsed.usage?.completion_tokens) {
+                outputTokens = parsed.usage.completion_tokens;
+              }
 
-      const toolCalls: AgentToolCall[] = [];
-      for (const [, item] of [...toolAccum.entries()].sort((a, b) => a[0] - b[0])) {
-        if (!item.name) continue;
-        let args: Record<string, unknown> = {};
-        const raw = item.argChunks.join('').trim();
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object') {
-              args = parsed as Record<string, unknown>;
+              const delta = parsed.choices?.[0]?.delta;
+              if (typeof delta?.content === 'string' && delta.content.length > 0) {
+                emittedAnyDelta = true;
+                replyText += delta.content;
+                onDelta(delta.content);
+              }
+              if (Array.isArray(delta?.tool_calls)) {
+                for (const tc of delta.tool_calls) {
+                  const idx = typeof tc.index === 'number' ? tc.index : 0;
+                  const entry = toolAccum.get(idx) ?? {
+                    id: tc.id || `oa_${Date.now()}_${idx}`,
+                    name: '',
+                    argChunks: [],
+                  };
+                  if (tc.id) entry.id = tc.id;
+                  if (tc.function?.name) entry.name += tc.function.name;
+                  if (typeof tc.function?.arguments === 'string') {
+                    entry.argChunks.push(tc.function.arguments);
+                  }
+                  toolAccum.set(idx, entry);
+                }
+              }
+            } catch (inner) {
+              if (inner instanceof ProviderCallError) throw inner;
             }
-          } catch {
-            args = {};
-          }
+          },
+          signal
+        );
+
+        if (outputTokens === 0) {
+          outputTokens = Math.ceil(replyText.length / 4);
         }
-        toolCalls.push({ id: item.id, name: item.name, args });
-      }
 
-      return {
-        replyText,
-        toolCalls,
-        inputTokens,
-        outputTokens,
-        estimatedCostUsd: 0,
-        latencyMs: Date.now() - startedAt,
-        streamed: true,
-      };
+        const toolCalls: AgentToolCall[] = [];
+        for (const [, item] of [...toolAccum.entries()].sort((a, b) => a[0] - b[0])) {
+          if (!item.name) continue;
+          let args: Record<string, unknown> = {};
+          const raw = item.argChunks.join('').trim();
+          if (raw) {
+            try {
+              const parsed = JSON.parse(raw);
+              if (parsed && typeof parsed === 'object') {
+                args = parsed as Record<string, unknown>;
+              }
+            } catch {
+              args = {};
+            }
+          }
+          toolCalls.push({ id: item.id, name: item.name, args });
+        }
+
+        return {
+          replyText,
+          toolCalls,
+          inputTokens,
+          outputTokens,
+          estimatedCostUsd: 0,
+          latencyMs: Date.now() - startedAt,
+          streamed: true,
+        };
+      }
+      throw (
+        lastError ??
+        normalizeProviderError(ctx.providerId, 429, 'All configured API keys failed.', null, ctx.modelId)
+      );
     } catch (err) {
       throw normalizeProviderError(ctx.providerId, err, '', null, ctx.modelId);
     } finally {
@@ -491,46 +563,96 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
   }) {
     const startedAt = Date.now();
     try {
-      const { targetUrl, apiKey, providerName } = resolveOpenAiCompatibleTarget(
+      const { targetUrl, apiKeys, providerName } = resolveOpenAiCompatibleTarget(
         ctx.providerId,
         ctx.userId,
         { apiKeyOverride: ctx.apiKeyOverride, baseUrlOverride: ctx.baseUrlOverride }
       );
-      const { signal, cleanup } = mergeAbortSignals(undefined, 15_000);
+      const keysToTest =
+        ctx.providerId === 'nvidia'
+          ? getNvidiaApiKeyPool(ctx.userId, ctx.apiKeyOverride)
+          : apiKeys;
+      const timeoutMs = ctx.providerId === 'nvidia' ? 30_000 : 15_000;
+      const isReasoningModel = /r1|reason|thinking|qwq/i.test(ctx.modelId);
+      const { signal, cleanup } = mergeAbortSignals(undefined, timeoutMs);
       try {
-        const res = await fetch(targetUrl, {
-          method: 'POST',
-          headers: buildHeaders(ctx.providerId, apiKey),
-          body: JSON.stringify({
-            model: ctx.modelId,
-            messages: [{ role: 'user', content: 'Reply strictly with OK.' }],
-            max_tokens: 16,
-            temperature: 0,
-          }),
-          signal,
-        });
-        sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
-        if (!res.ok) {
-          const errText = await res.text().catch(() => '');
-          const normalized = normalizeProviderError(
-            ctx.providerId,
-            res.status,
-            errText,
-            res.headers.get('retry-after'),
-            ctx.modelId
-          );
+        const body: Record<string, unknown> = {
+          model: ctx.modelId,
+          messages: [{ role: 'user', content: 'Reply strictly with OK.' }],
+          max_tokens: isReasoningModel ? 128 : 16,
+        };
+        if (!isReasoningModel) {
+          body.temperature = 0;
+        }
+
+        let healthyCount = 0;
+        let lastFailure: ProviderCallError | null = null;
+        let lastHint = '';
+        for (const apiKey of keysToTest) {
+          const res = await fetch(targetUrl, {
+            method: 'POST',
+            headers: buildHeaders(ctx.providerId, apiKey),
+            body: JSON.stringify(body),
+            signal,
+          });
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            const normalized = normalizeProviderError(
+              ctx.providerId,
+              res.status,
+              errText,
+              res.headers.get('retry-after'),
+              ctx.modelId
+            );
+            lastFailure = normalized;
+            lastHint =
+              ctx.providerId === 'nvidia' && (res.status === 404 || res.status === 410)
+                ? ' Refresh the NVIDIA model list or verify "Public API Endpoints" is enabled for your key at build.nvidia.com.'
+                : '';
+            if (ctx.providerId === 'nvidia' && shouldRotateNvidiaKey(normalized.details.code)) {
+              markNvidiaKeyCooldown(
+                apiKey,
+                normalized.details.code as 'rate_limited' | 'quota_exhausted' | 'auth_failed',
+                normalized.details.retryAfterMs
+              );
+            }
+            if (ctx.providerId !== 'nvidia') {
+              sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+              return {
+                ok: false,
+                latencyMs: Date.now() - startedAt,
+                message: normalized.details.message,
+                error: normalized.details,
+              };
+            }
+            continue;
+          }
+          if (ctx.providerId === 'nvidia') markNvidiaKeyHealthy(apiKey);
+          sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
+          healthyCount++;
+        }
+
+        const latencyMs = Date.now() - startedAt;
+        if (healthyCount === 0) {
+          const err =
+            lastFailure ??
+            normalizeProviderError(ctx.providerId, 429, 'All NVIDIA API keys failed.', null, ctx.modelId);
           return {
             ok: false,
-            latencyMs: Date.now() - startedAt,
-            message: normalized.details.message,
-            error: normalized.details,
+            latencyMs,
+            message: `${err.details.message}${lastHint}`,
+            error: err.details,
           };
         }
-        const latencyMs = Date.now() - startedAt;
+
+        const poolNote =
+          ctx.providerId === 'nvidia' && keysToTest.length > 1
+            ? ` (${healthyCount}/${keysToTest.length} backup keys healthy)`
+            : '';
         return {
           ok: true,
           latencyMs,
-          message: `${providerName} (${ctx.modelId}) responded cleanly in ${latencyMs}ms.`,
+          message: `${providerName} (${ctx.modelId}) responded cleanly in ${latencyMs}ms${poolNote}.`,
         };
       } finally {
         cleanup();

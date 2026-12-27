@@ -19,9 +19,55 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.6';
+export const APP_RELEASE_VERSION = '2.7.8';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.8',
+    date: '2026-12-27',
+    title: 'Multi-Key NVIDIA NIM Backup Pool & Rate-Limit Failover',
+    summary:
+      'Added automatic round-robin rotation and per-key cooldown failover across NVIDIA_API_KEY, NVIDIA_API_KEY_2, NVIDIA_API_KEY_3 (and comma-separated key lists) so rate limits seamlessly roll over to backup keys.',
+    noticeBanner:
+      'Update v2.7.8: Added 3-key NVIDIA NIM backup pool with automatic 429/quota failover.',
+    highlights: [
+      {
+        category: 'feature',
+        title: 'Automatic Backup Key Failover',
+        detail:
+          'When one NVIDIA key returns HTTP 429, 402, or 401/403, Heimdal places only that key on cooldown (hashed via SHA-256 in memory) and immediately retries with the next healthy backup key.',
+      },
+      {
+        category: 'improvement',
+        title: 'Multi-Key Health Check Reporting',
+        detail:
+          'Testing NVIDIA NIM now checks every configured key and reports how many backup keys are healthy without exposing any key values.',
+      },
+    ],
+  },
+  {
+    version: '2.7.7',
+    date: '2026-12-27',
+    title: 'NVIDIA NIM Live Model Discovery & Compatibility Fixes',
+    summary:
+      'Added live NVIDIA NIM model discovery (/v1/models), 422 fallback handling for stream_options/tools, 30s health-check timeout for cold starts, reasoning-safe test limits, and clearer 404/410 endpoint guidance.',
+    noticeBanner:
+      'Update v2.7.7: Added live NVIDIA NIM model discovery and fixed NIM test/streaming compatibility.',
+    highlights: [
+      {
+        category: 'feature',
+        title: 'Live NVIDIA NIM Model Discovery',
+        detail:
+          'Added refreshNvidiaCatalog using https://integrate.api.nvidia.com/v1/models so active models for your NVIDIA_API_KEY load automatically.',
+      },
+      {
+        category: 'improvement',
+        title: 'NVIDIA Streaming & Key-Test Hardening',
+        detail:
+          'Handles HTTP 422 parameter fallbacks, extends health-check timeout to 30s for NIM cold starts, raises test max_tokens for reasoning models, and explains 404/410 Public API Endpoint gating.',
+      },
+    ],
+  },
   {
     version: '2.7.6',
     date: '2026-12-27',
