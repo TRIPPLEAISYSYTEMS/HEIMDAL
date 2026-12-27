@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.5` (2026-12-27)
+- **Latest Version:** `v2.7.6` (2026-12-27)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,20 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.6 — 2026-12-27 — Fix Rolldown Native Binding in Docker (`node:22-bookworm-slim`)
+- **Author:** AI Coding Agent
+- **User Request:** Docker `npm install` fallback succeeded in both stages, but `vite build` (Vite 8 / Rolldown) failed inside `node:22-alpine` with missing optional native binding `@rolldown/binding-linux-x64-musl` (`npm/cli#4828`).
+- **Changes Made:**
+  - Switched both `Dockerfile` stages from `node:22-alpine` to `node:22-bookworm-slim` (glibc) so `linux-x64-gnu` native bindings work cleanly.
+  - Updated fallback install to `rm -f package-lock.json && npm install ...` so `npm/cli#4828` cannot drop optional native bindings when resolving from a stale lockfile.
+  - Switched `HEALTHCHECK` from `wget` to built-in Node 22 `fetch`.
+  - Synced `src/data/releaseNotes.ts` to `2.7.6`.
+- **Manual Follow-Ups Required:**
+  - Push updated `Dockerfile` to GitHub `main` and re-run **Deploy Heimdal Backend (AWS eu-north-1)**.
+- **Verification:** `compile_applet` and `lint_applet` run post-edit.
+
+---
 
 ### v2.7.5 — 2026-12-27 — Fix Dockerfile `npm ci` Failure on Stale `package-lock.json`
 - **Author:** AI Coding Agent

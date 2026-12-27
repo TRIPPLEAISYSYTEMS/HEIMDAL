@@ -19,9 +19,26 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.5';
+export const APP_RELEASE_VERSION = '2.7.6';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.6',
+    date: '2026-12-27',
+    title: 'Fix Vite 8 / Rolldown Native Binding in Docker Build',
+    summary:
+      'Switched Dockerfile from node:22-alpine (musl) to node:22-bookworm-slim (glibc), removed stale package-lock.json before npm install fallback to bypass npm/cli#4828, and switched HEALTHCHECK to built-in Node fetch.',
+    noticeBanner:
+      'Update v2.7.6: Switched Docker image to node:22-bookworm-slim to resolve Rolldown native binding failure.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Reliable Vite 8 / Rolldown Container Builds',
+        detail:
+          'Using Debian glibc (node:22-bookworm-slim) and clearing stale package-lock.json before fallback install ensures optional native bindings install cleanly for AWS ECR builds.',
+      },
+    ],
+  },
   {
     version: '2.7.5',
     date: '2026-12-27',
