@@ -112,6 +112,18 @@ Resources:
                   - iam:ListRolePolicies
                   - iam:ListAttachedRolePolicies
                 Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/heimdal-*'
+              - Sid: ServiceLinkedRoles
+                Effect: Allow
+                Action:
+                  - iam:CreateServiceLinkedRole
+                Resource:
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS'
+                Condition:
+                  StringEquals:
+                    iam:AWSServiceName:
+                      - elasticloadbalancing.amazonaws.com
+                      - ecs.amazonaws.com
 
 Outputs:
   GitHubDeployRoleArn:

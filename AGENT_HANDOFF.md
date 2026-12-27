@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.3` (2026-12-27)
+- **Latest Version:** `v2.7.5` (2026-12-27)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,30 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.5 — 2026-12-27 — Fix Dockerfile `npm ci` Failure on Stale `package-lock.json`
+- **Author:** AI Coding Agent
+- **User Request:** AWS initial CloudFormation stack (`heimdal-backend`: ECR + VPC + Secret + ALB + ECS cluster) succeeded in `3m 45s`, but **Build & push image to ECR** failed in `Dockerfile` because `npm ci` reported missing `@babel/*` / `@rollup/*` transitive dependencies in the GitHub repo's `package-lock.json`.
+- **Changes Made:**
+  - Updated `Dockerfile` builder and runner stages to run `npm ci --no-audit --no-fund || npm install --no-audit --no-fund` (with `--omit=dev` in runner) when `package-lock.json` exists.
+  - Synced `src/data/releaseNotes.ts` to `2.7.5`.
+- **Manual Follow-Ups Required:**
+  - Commit/push the updated `Dockerfile` to GitHub (and optionally regenerate `package-lock.json` with `npm install --package-lock-only`), then re-run **Deploy Heimdal Backend (AWS eu-north-1)**.
+- **Verification:** `npm run build:server`, `compile_applet`, and `lint_applet` run post-edit.
+
+---
+
+### v2.7.4 — 2026-12-27 — Add Scoped ELB & ECS `iam:CreateServiceLinkedRole` Permission
+- **Author:** AI Coding Agent
+- **User Request:** `heimdal-backend` stack creation failed on `LoadBalancer` with `AccessDenied` for `iam:CreateServiceLinkedRole` on `AWSServiceRoleForElasticLoadBalancing`.
+- **Changes Made:**
+  - Added `Sid: ServiceLinkedRoles` to `HeimdalDeployEuNorth1` in `infra/aws/github-oidc-role.yaml` granting `iam:CreateServiceLinkedRole` strictly for `elasticloadbalancing.amazonaws.com` and `ecs.amazonaws.com` (conditioned on `iam:AWSServiceName`).
+  - Synced `src/data/releaseNotes.ts` to `2.7.4`.
+- **Manual Follow-Ups Required:**
+  - Apply the inline policy update to `heimdal-github-deploy-role` in AWS CloudShell, delete the rolled-back `heimdal-backend` stack (`aws cloudformation delete-stack`), and re-run **Deploy Heimdal Backend (AWS eu-north-1)**.
+- **Verification:** `compile_applet` and `lint_applet` run post-edit.
+
+---
 
 ### v2.7.3 — 2026-12-27 — Fix AWS GitHub OIDC Trust Policy for Immutable `@id` `sub` Claim
 - **Author:** AI Coding Agent

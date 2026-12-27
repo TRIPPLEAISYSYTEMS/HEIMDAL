@@ -19,9 +19,43 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.3';
+export const APP_RELEASE_VERSION = '2.7.5';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.5',
+    date: '2026-12-27',
+    title: 'Fix Docker Build When package-lock.json Is Out of Sync',
+    summary:
+      'Updated Dockerfile builder and runner stages to automatically fall back to npm install if npm ci fails due to a stale package-lock.json, unblocking the AWS ECR image push and ECS Fargate deploy.',
+    noticeBanner:
+      'Update v2.7.5: Fixed Dockerfile npm ci fallback so AWS ECR Docker builds succeed even with a stale lockfile.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Resilient Docker Dependency Install',
+        detail:
+          'Both Dockerfile stages now prefer fast deterministic npm ci and automatically fall back to npm install --no-audit --no-fund if package-lock.json is missing transitive packages.',
+      },
+    ],
+  },
+  {
+    version: '2.7.4',
+    date: '2026-12-27',
+    title: 'Allow ELB & ECS Service-Linked Roles in AWS Deploy Role',
+    summary:
+      'Added scoped iam:CreateServiceLinkedRole permissions for elasticloadbalancing.amazonaws.com and ecs.amazonaws.com in infra/aws/github-oidc-role.yaml so first-time ALB and ECS Fargate deployments succeed in eu-north-1.',
+    noticeBanner:
+      'Update v2.7.4: Added scoped ELB/ECS service-linked role permission to AWS GitHub deploy role.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'First-Time ALB & ECS Deploy Unblocked',
+        detail:
+          'Added least-privilege iam:CreateServiceLinkedRole conditioned on iam:AWSServiceName for elasticloadbalancing.amazonaws.com and ecs.amazonaws.com.',
+      },
+    ],
+  },
   {
     version: '2.7.3',
     date: '2026-12-27',
