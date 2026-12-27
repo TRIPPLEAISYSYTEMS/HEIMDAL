@@ -19,9 +19,32 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.0';
+export const APP_RELEASE_VERSION = '2.7.1';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.1',
+    date: '2026-12-27',
+    title: 'Uniform GitHub Org Casing for AWS OIDC Deploys',
+    summary:
+      'Standardized GitHub organization capitalization to trippleaisysytems/HEIMDAL across AWS CloudFormation OIDC defaults, repository links, and security docs to prevent case-sensitive STS AssumeRoleWithWebIdentity failures.',
+    noticeBanner:
+      'Update v2.7.1: Standardized GitHub org casing (trippleaisysytems/HEIMDAL) across AWS OIDC and repo links.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'AWS GitHub OIDC Trust Default Fixed',
+        detail:
+          'Updated infra/aws/github-oidc-role.yaml to default GitHubOrg to lowercase trippleaisysytems and documented case-sensitivity for GitHubOrg, GitHubRepo, and GitHubBranch.',
+      },
+      {
+        category: 'improvement',
+        title: 'Uniform Repository Links & Docs',
+        detail:
+          'Updated SettingsModal, SettingsView, and docs/security/01-security-rules.md to consistently reference trippleaisysytems/HEIMDAL.',
+      },
+    ],
+  },
   {
     version: '2.7.0',
     date: '2026-12-26',

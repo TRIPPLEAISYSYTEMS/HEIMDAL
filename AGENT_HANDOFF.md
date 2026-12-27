@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.0` (2026-12-26)
+- **Latest Version:** `v2.7.1` (2026-12-27)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,21 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.1 — 2026-12-27 — Standardize GitHub Org Capitalization (`trippleaisysytems/HEIMDAL`)
+- **Author:** AI Coding Agent
+- **User Request:** Fix capitalization inconsistencies across GitHub-related files after AWS OIDC deploy failed with `Not authorized to perform sts:AssumeRoleWithWebIdentity`.
+- **Changes Made:**
+  - Updated `infra/aws/github-oidc-role.yaml` description and `GitHubOrg` default from `TRIPPLEAISYSYTEMS` to `trippleaisysytems`, and added case-sensitivity descriptions for `GitHubOrg`, `GitHubRepo` (`HEIMDAL`), and `GitHubBranch` (`main`).
+  - Standardized GitHub repository URLs from `TRIPPLEAISYSYTEMS/HEIMDAL` to `trippleaisysytems/HEIMDAL` in `src/components/SettingsModal.tsx` and `src/views/SettingsView.tsx`.
+  - Standardized workspace operator casing to `trippleaisysytems` in `docs/security/01-security-rules.md`.
+  - Synced `APP_RELEASE_VERSION` and `RELEASE_NOTES` in `src/data/releaseNotes.ts` to `2.7.1`.
+  - Preserved all historical entries (including `v1.0.0` baseline) unchanged and kept Android package ID `com.trippleaisystems.heimdal` untouched.
+- **Manual Follow-Ups Required:**
+  - Push/commit the updated `infra/aws/github-oidc-role.yaml` to GitHub, then update the `heimdal-github-oidc` CloudFormation stack in `eu-north-1` (setting `GitHubOrg` to `trippleaisysytems`) or update the `heimdal-github-deploy-role` trust policy in IAM, then re-run **Deploy Heimdal Backend (AWS eu-north-1)**.
+- **Verification:** `grep` confirmed zero remaining `TRIPPLEAISYSYTEMS` outside historical `AGENT_HANDOFF.md` `v1.0.0`; `compile_applet` and `lint_applet` run post-edit.
+
+---
 
 ### v2.7.0 — 2026-12-26 — Bidirectional Remote Desktop Section & AI Agent Handoff Log
 - **Author:** AI Coding Agent
