@@ -8,10 +8,18 @@ Parameters:
     Type: String
     Default: TRIPPLEAISYSYTEMS
     Description: Exact GitHub org/username (case-sensitive for OIDC sub matching).
+  GitHubOrgId:
+    Type: String
+    Default: '247014485'
+    Description: Immutable numeric GitHub org/user ID used in repo:ORG@ID/REPO@ID OIDC sub claims.
   GitHubRepo:
     Type: String
     Default: HEIMDAL
     Description: Exact GitHub repository name (case-sensitive for OIDC sub matching).
+  GitHubRepoId:
+    Type: String
+    Default: '1481870245'
+    Description: Immutable numeric GitHub repository ID used in repo:ORG@ID/REPO@ID OIDC sub claims.
   GitHubBranch:
     Type: String
     Default: main
@@ -57,7 +65,9 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
-                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubOrg}/${GitHubRepo}:ref:refs/heads/${GitHubBranch}'
+                token.actions.githubusercontent.com:sub:
+                  - !Sub 'repo:${GitHubOrg}/${GitHubRepo}:ref:refs/heads/${GitHubBranch}'
+                  - !Sub 'repo:${GitHubOrg}@${GitHubOrgId}/${GitHubRepo}@${GitHubRepoId}:ref:refs/heads/${GitHubBranch}'
       Policies:
         - PolicyName: HeimdalDeployEuNorth1
           PolicyDocument:

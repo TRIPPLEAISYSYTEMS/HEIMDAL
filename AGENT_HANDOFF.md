@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.2` (2026-12-27)
+- **Latest Version:** `v2.7.3` (2026-12-27)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,23 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.3 — 2026-12-27 — Fix AWS GitHub OIDC Trust Policy for Immutable `@id` `sub` Claim
+- **Author:** AI Coding Agent
+- **User Request:** CloudTrail `AssumeRoleWithWebIdentity` event revealed the exact root cause of the `AccessDenied` failure.
+- **Confirmed Root Cause (via CloudTrail `f380adbf-04ad-4dac-86f0-a191effac13f`):**
+  - GitHub emitted the **immutable-ID OIDC `sub` claim**:
+    `repo:TRIPPLEAISYSYTEMS@247014485/HEIMDAL@1481870245:ref:refs/heads/main`
+  - `infra/aws/github-oidc-role.yaml` previously only allowed `repo:TRIPPLEAISYSYTEMS/HEIMDAL:ref:refs/heads/main` (without `@247014485` / `@1481870245`).
+  - Note: CloudFormation's managed RCP was NOT blocking it — the trust policy reached STS cleanly and simply rejected the non-matching `sub`.
+- **Changes Made:**
+  - Added `GitHubOrgId` (`247014485`) and `GitHubRepoId` (`1481870245`) parameters to `infra/aws/github-oidc-role.yaml` and updated `token.actions.githubusercontent.com:sub` to allow both classic and `@id` exact branch-pinned values (no wildcards).
+  - Synced `src/data/releaseNotes.ts` to `2.7.3`.
+- **Manual Follow-Ups Required:**
+  - Apply the updated trust policy to `heimdal-github-deploy-role` via AWS CloudShell one-liner (or update the `heimdal-github-oidc` CloudFormation stack with the updated `infra/aws/github-oidc-role.yaml`), then re-run **Deploy Heimdal Backend (AWS eu-north-1)**.
+- **Verification:** `compile_applet` and `lint_applet` run post-edit.
+
+---
 
 ### v2.7.2 — 2026-12-27 — Align Exact `TRIPPLEAISYSYTEMS/HEIMDAL` Casing & Diagnose AWS OIDC Block
 - **Author:** AI Coding Agent

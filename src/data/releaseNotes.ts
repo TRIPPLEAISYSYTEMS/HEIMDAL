@@ -19,9 +19,26 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.2';
+export const APP_RELEASE_VERSION = '2.7.3';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.3',
+    date: '2026-12-27',
+    title: 'Fix AWS GitHub OIDC Trust for Immutable Repo ID Subject Claim',
+    summary:
+      'Updated infra/aws/github-oidc-role.yaml to match GitHub’s immutable-ID OIDC subject format (repo:TRIPPLEAISYSYTEMS@247014485/HEIMDAL@1481870245:ref:refs/heads/main) alongside the classic format.',
+    noticeBanner:
+      'Update v2.7.3: Fixed AWS GitHub OIDC trust policy to match GitHub’s repo@ID subject claim.',
+    highlights: [
+      {
+        category: 'security',
+        title: 'Pinned Immutable GitHub Owner & Repo IDs',
+        detail:
+          'CloudTrail confirmed GitHub emits repo:TRIPPLEAISYSYTEMS@247014485/HEIMDAL@1481870245:ref:refs/heads/main; github-oidc-role.yaml now pins GitHubOrgId (247014485) and GitHubRepoId (1481870245) with zero wildcard org/repo matching.',
+      },
+    ],
+  },
   {
     version: '2.7.2',
     date: '2026-12-27',
