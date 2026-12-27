@@ -126,15 +126,17 @@ class MainActivity : AppCompatActivity() {
 
         configureWebView()
         requestRuntimePermissionsIfNeeded()
-        handleIncomingIntent(intent)
+        val handledDirectUrl = handleIncomingIntent(intent)
         setupBackNavigation()
 
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState)
-        } else if (isNetworkAvailable()) {
-            loadHeimdalOnline()
-        } else {
-            loadOfflineFallback()
+        if (!handledDirectUrl) {
+            if (savedInstanceState != null) {
+                webView.restoreState(savedInstanceState)
+            } else if (isNetworkAvailable()) {
+                loadHeimdalOnline()
+            } else {
+                loadOfflineFallback()
+            }
         }
     }
 
@@ -325,7 +327,7 @@ class MainActivity : AppCompatActivity() {
                 error: WebResourceError?
             ) {
                 super.onReceivedError(view, request, error)
-                if (request?.isForMainFrame == true && !isNetworkAvailable()) {
+                if (request?.isForMainFrame == true && !pageLoadedOnce && !isNetworkAvailable()) {
                     swipeRefresh.isRefreshing = false
                     loadOfflineFallback()
                 }
@@ -394,8 +396,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleIncomingIntent(intent: Intent?) {
-        if (intent == null) return
+    private fun handleIncomingIntent(intent: Intent?): Boolean {
+        if (intent == null) return false
 
         // 1. Handle Android Share Sheet (ACTION_SEND text/plain)
         if (Intent.ACTION_SEND == intent.action && intent.type == "text/plain") {
@@ -412,20 +414,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }.toString()
             queueOrDispatchDeepLink(json)
-            return
+            return false
         }
 
         // 2. Handle custom deep link (heimdal://...) or verified App Link
-        val uri = intent.data ?: return
+        val uri = intent.data ?: return false
         if (uri.scheme?.equals("heimdal", ignoreCase = true) == true) {
-            dispatchDeepLinkFromUri(uri)
+            return dispatchDeepLinkFromUri(uri)
         } else if (uri.scheme?.equals("https", ignoreCase = true) == true &&
             uri.host?.equals(ALLOWED_HOST, ignoreCase = true) == true
         ) {
             val oauthCallbackUrl = buildSafeOAuthCallbackUrl(uri)
             if (oauthCallbackUrl != null) {
                 loadUrlDirectlyInWebView(oauthCallbackUrl)
-                return
+                return true
             }
             val route = uri.getQueryParameter("route")
             val action = uri.getQueryParameter("action")
@@ -433,9 +435,11 @@ class MainActivity : AppCompatActivity() {
                 val targetUrl = uri.toString()
                 if (pageLoadedOnce) {
                     webView.loadUrl(targetUrl)
+                    return true
                 }
             }
         }
+        return false
     }
 
     private fun buildSafeOAuthCallbackUrl(uri: Uri): String? {
@@ -508,12 +512,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun dispatchDeepLinkFromUri(uri: Uri) {
+    private fun dispatchDeepLinkFromUri(uri: Uri): Boolean {
         val action = (uri.host ?: uri.path ?: "").trim('/').lowercase()
         if (action == "auth-callback") {
             val callbackUrl = buildSafeOAuthCallbackUrl(uri)
             loadUrlDirectlyInWebView(callbackUrl ?: HEIMDAL_START_URL)
-            return
+            return true
         }
         val obj = JSONObject()
         when (action) {
@@ -526,7 +530,7 @@ class MainActivity : AppCompatActivity() {
             "focus", "toggle-focus" -> obj.put("type", "toggle-focus")
             "toggle-task" -> {
                 val taskId = uri.getQueryParameter("id")?.trim().orEmpty()
-                if (taskId.isEmpty()) return
+                if (taskId.isEmpty()) return false
                 obj.put("type", "toggle-task")
                 obj.put("taskId", taskId)
             }
@@ -571,7 +575,7 @@ class MainActivity : AppCompatActivity() {
             }
             "retry" -> {
                 loadHeimdalOnline()
-                return
+                return true
             }
             else -> {
                 obj.put("type", "navigate")
@@ -579,6 +583,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         queueOrDispatchDeepLink(obj.toString())
+        return false
     }
 
     private fun queueOrDispatchDeepLink(jsonPayload: String) {

@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.8` (2026-12-27)
+- **Latest Version:** `v2.7.9` (2026-12-27)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,29 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.9 — 2026-12-27 — Fix Android APK Unexpected Logouts (Keystore Auth Vault & Refresh Races)
+- **Author:** AI Coding Agent
+- **User Request:** User reported the Android APK still kept logging them out unexpectedly.
+- **Root Causes Found:**
+  1. Android WebView only flushed cookies (`CookieManager.flush()`), not Supabase's `localStorage`/`IndexedDB` auth session, so renderer kills, storage cleaners, or WebView eviction could wipe the session.
+  2. `src/main.tsx` forced `window.location.reload()` on every service worker `controllerchange` inside the APK, which could abort an in-flight Supabase `/token?grant_type=refresh_token` rotation after the server invalidated the old token (causing `already used` logouts).
+  3. `AuthContext.tsx` redundantly called `startAutoRefresh()` / `stopAutoRefresh()` on `focus`/`pageshow`/`visibilitychange` alongside `@supabase/supabase-js`'s built-in visibility handler, triggering burst refresh ticks on Android WebView resume, and cleared sessions on permanent refresh errors without checking whether storage still held an unexpired access token.
+  4. `MainActivity.kt` cold-start `onCreate` called `loadHeimdalOnline()`/`restoreState()` immediately after `handleIncomingIntent()` queued an OAuth callback URL (`heimdal://auth-callback`), causing a double-load race; `onReceivedError` could also replace a live SPA with `offline.html` during brief radio switches.
+- **Changes Made:**
+  - Created `android/app/src/main/java/com/trippleaisystems/heimdal/AuthVaultStore.kt` (Android Keystore `AES/GCM/NoPadding` 256-bit encrypted `SharedPreferences` with synchronous `.commit()`, strict auth-key allowlist, and zero extra Gradle dependencies).
+  - Exposed `getAuthItem`, `setAuthItem`, and `removeAuthItem` in `HeimdalNativeBridge.kt`, added `-keep` rule in `android/app/proguard-rules.pro`, and typed them in `src/lib/androidBridge.ts`.
+  - Updated `MainActivity.kt` so `handleIncomingIntent`/`dispatchDeepLinkFromUri` return `Boolean` (preventing double-load on OAuth cold start) and `onReceivedError` only falls back to `offline.html` before the app has loaded (`!pageLoadedOnce`).
+  - Upgraded `src/lib/authStorage.ts` to quad-backed storage (`localStorage` + Android Keystore `AuthVault` + memory + `IndexedDB`) with automatic migration backfill, eviction recovery, stale `localStorage` healing (prefers higher `expires_at`), and full 4-layer deletion on explicit sign-out.
+  - Updated `src/main.tsx` to skip forced mid-session SW `controllerchange` reloads inside the Android APK WebView (new SW applies on next cold start).
+  - Updated `src/context/AuthContext.tsx` to remove redundant `startAutoRefresh`/`stopAutoRefresh` churn, deduplicate concurrent resume checks, and preserve unexpired stored sessions during refresh-error races.
+  - Added unit tests in `src/__tests__/authStorage.test.ts`.
+  - Synced `src/data/releaseNotes.ts` to `2.7.9`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.7.9` to `main` so **Deploy HEIMDAL to GitHub Pages** updates the live web bundle, AND run/install the rebuilt **Android APK** from **Build Heimdal Android APK** (`build-android-apk.yml`) to activate the native Keystore auth vault and `MainActivity` OAuth/offline fixes.
+- **Verification:** `npx vitest run src/__tests__/authStorage.test.ts src/__tests__/androidBridge.test.ts src/__tests__/persistence.unit.test.ts`, `compile_applet`, and `lint_applet` run post-edit.
+
+---
 
 ### v2.7.8 — 2026-12-27 — Multi-Key NVIDIA NIM Backup Pool & Rate-Limit Failover
 - **Author:** AI Coding Agent

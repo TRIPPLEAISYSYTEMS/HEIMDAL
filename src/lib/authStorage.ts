@@ -117,26 +117,118 @@ function safeLocalRemove(key: string): void {
   }
 }
 
+function getNativeAuthBridge(): {
+  getAuthItem?: (key: string) => string | null | undefined;
+  setAuthItem?: (key: string, value: string) => boolean;
+  removeAuthItem?: (key: string) => boolean;
+} | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (
+    window as {
+      HeimdalNative?: {
+        getAuthItem?: (key: string) => string | null | undefined;
+        setAuthItem?: (key: string, value: string) => boolean;
+        removeAuthItem?: (key: string) => boolean;
+      };
+    }
+  ).HeimdalNative;
+  return bridge ?? null;
+}
+
+function safeNativeAuthGet(key: string): string | null {
+  const bridge = getNativeAuthBridge();
+  if (!bridge?.getAuthItem) return null;
+  try {
+    const val = bridge.getAuthItem(key);
+    return typeof val === 'string' && val.length > 0 ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeNativeAuthSet(key: string, value: string): void {
+  const bridge = getNativeAuthBridge();
+  if (!bridge?.setAuthItem) return;
+  try {
+    bridge.setAuthItem(key, value);
+  } catch {
+    // Ignore native bridge errors
+  }
+}
+
+function safeNativeAuthRemove(key: string): void {
+  const bridge = getNativeAuthBridge();
+  if (!bridge?.removeAuthItem) return;
+  try {
+    bridge.removeAuthItem(key);
+  } catch {
+    // Ignore native bridge errors
+  }
+}
+
+function parseSessionExpiresAt(raw: string): number | null {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const rec = parsed as { expires_at?: unknown; refresh_token?: unknown };
+    if (typeof rec.refresh_token !== 'string' || typeof rec.expires_at !== 'number') {
+      return null;
+    }
+    return Number.isFinite(rec.expires_at) ? rec.expires_at : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Dual-backed Supabase auth storage adapter:
- * - Reads fast from localStorage / memory first, falling back seamlessly to IndexedDB
- *   if mobile Safari / Chrome evicted localStorage.
- * - Mirrors every write & deletion to localStorage + IndexedDB + memory.
+ * Quad-backed Supabase auth storage adapter:
+ * - Reads fast from localStorage + Android Keystore AuthVault (when running inside the APK),
+ *   falling back seamlessly to memory and IndexedDB if WebView evicted localStorage.
+ * - Mirrors every write & deletion across memory, localStorage, native AuthVault, and IndexedDB.
  */
 export const persistentAuthStorage: SupportedStorage = {
   isServer: typeof window === 'undefined',
   async getItem(key: string): Promise<string | null> {
     const localVal = safeLocalGet(key);
-    if (localVal !== null) {
+    const nativeVal = safeNativeAuthGet(key);
+
+    if (localVal !== null && nativeVal !== null) {
+      const localExp = parseSessionExpiresAt(localVal);
+      const nativeExp = parseSessionExpiresAt(nativeVal);
+      if (nativeExp !== null && localExp !== null && nativeExp > localExp) {
+        // Recover newer rotated token flushed synchronously to Android Keystore vault
+        memoryFallback.set(key, nativeVal);
+        safeLocalSet(key, nativeVal);
+        void idbSet(`${STORAGE_PREFIX}${key}`, nativeVal);
+        return nativeVal;
+      }
+      if (localVal !== nativeVal) {
+        safeNativeAuthSet(key, localVal);
+      }
       memoryFallback.set(key, localVal);
-      // Lazily backfill IndexedDB for users migrating from localStorage-only sessions
       void idbSet(`${STORAGE_PREFIX}${key}`, localVal);
       return localVal;
+    }
+
+    if (localVal !== null) {
+      memoryFallback.set(key, localVal);
+      // Backfill Android Keystore vault and IndexedDB for sessions created on older builds
+      safeNativeAuthSet(key, localVal);
+      void idbSet(`${STORAGE_PREFIX}${key}`, localVal);
+      return localVal;
+    }
+
+    if (nativeVal !== null) {
+      memoryFallback.set(key, nativeVal);
+      safeLocalSet(key, nativeVal);
+      void idbSet(`${STORAGE_PREFIX}${key}`, nativeVal);
+      return nativeVal;
     }
 
     const memVal = memoryFallback.get(key) ?? null;
     if (memVal !== null) {
       safeLocalSet(key, memVal);
+      safeNativeAuthSet(key, memVal);
       return memVal;
     }
 
@@ -144,6 +236,7 @@ export const persistentAuthStorage: SupportedStorage = {
     if (idbVal !== null) {
       memoryFallback.set(key, idbVal);
       safeLocalSet(key, idbVal);
+      safeNativeAuthSet(key, idbVal);
       return idbVal;
     }
 
@@ -153,12 +246,14 @@ export const persistentAuthStorage: SupportedStorage = {
   async setItem(key: string, value: string): Promise<void> {
     memoryFallback.set(key, value);
     safeLocalSet(key, value);
+    safeNativeAuthSet(key, value);
     await idbSet(`${STORAGE_PREFIX}${key}`, value);
   },
 
   async removeItem(key: string): Promise<void> {
     memoryFallback.delete(key);
     safeLocalRemove(key);
+    safeNativeAuthRemove(key);
     await idbRemove(`${STORAGE_PREFIX}${key}`);
   },
 };

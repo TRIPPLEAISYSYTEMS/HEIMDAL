@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { isHeimdalAndroidWebView } from './lib/supabase';
 import './index.css';
 
 const SW_RELOAD_GUARD_KEY = 'heimdal:sw-reloaded-at';
@@ -40,10 +41,13 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       .catch(() => {});
   } else {
     const hadController = Boolean(navigator.serviceWorker.controller);
+    const inAndroidWebView = isHeimdalAndroidWebView();
     let refreshing = false;
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || refreshing) return;
+      // Never force-reload mid-session inside the Android APK WebView: interrupting an in-flight
+      // Supabase refresh_token rotation causes "already used" logouts. New SW applies on next launch.
+      if (!hadController || refreshing || inAndroidWebView) return;
       refreshing = true;
       triggerSafeOneTimeReload();
     });
@@ -51,7 +55,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     const updateSW = registerSW({
       immediate: true,
       onNeedRefresh() {
-        void updateSW(true);
+        void updateSW(!inAndroidWebView);
       },
       onRegisteredSW(_swUrl, registration) {
         if (!registration) return;

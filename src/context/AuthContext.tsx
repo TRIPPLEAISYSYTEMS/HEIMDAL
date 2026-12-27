@@ -9,7 +9,6 @@ import {
   isSupabaseConfigured,
   MAIN_SUPABASE_STORAGE_KEY,
   supabase,
-  supabaseCalendar,
 } from '../lib/supabase';
 import {
   readStoredSupabaseSession,
@@ -305,14 +304,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const client = supabase;
     let active = true;
     let lastResumeSyncAt = 0;
+    let verifyInFlight = false;
 
     const commitSupabaseUser = (mapped: AppUser | null) => {
       setSupabaseUser((prev) => (areSameAppUser(prev, mapped) ? prev : mapped));
     };
 
-    const recoverFromStoredSession = async (): Promise<boolean> => {
+    const recoverFromStoredSession = async (requireUnexpired = false): Promise<boolean> => {
       const snapshot = await readStoredSupabaseSession(MAIN_SUPABASE_STORAGE_KEY);
       if (!active || !snapshot?.user) return false;
+      if (requireUnexpired) {
+        const expMs = typeof snapshot.expires_at === 'number' ? snapshot.expires_at * 1000 : 0;
+        if (expMs <= Date.now()) return false;
+      }
       const mapped = mapSupabaseUser(snapshot.user as SupabaseUser);
       if (!mapped) return false;
       commitSupabaseUser(mapped);
@@ -322,6 +326,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const verifyAndHydrateSession = async (isInitialBoot: boolean) => {
+      if (verifyInFlight && !isInitialBoot) return;
+      verifyInFlight = true;
       try {
         const { data, error } = await client.auth.getSession();
         if (!active) return;
@@ -339,7 +345,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (error) {
           if (isTransientAuthError(error)) {
-            const recovered = await recoverFromStoredSession();
+            const recovered = await recoverFromStoredSession(false);
             if (isInitialBoot) setAuthReady(true);
             if (!recovered && isInitialBoot) {
               setAuthError(formatSupabaseAuthError(error));
@@ -347,6 +353,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return;
           }
           if (isPermanentInvalidRefreshError(error)) {
+            // Do not clear a session if storage still holds an unexpired access token
+            // (e.g., proactive refresh race or concurrent rotation).
+            const preserved = await recoverFromStoredSession(true);
+            if (preserved) {
+              if (isInitialBoot) setAuthReady(true);
+              return;
+            }
             await client.auth.signOut({ scope: 'local' }).catch(() => {});
             commitSupabaseUser(null);
             setAuthNotice('Your previous session expired. Sign in again to resume cloud sync.');
@@ -365,9 +378,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (err) {
         if (!active) return;
         if (isTransientAuthError(err)) {
-          await recoverFromStoredSession();
+          await recoverFromStoredSession(false);
         }
         if (isInitialBoot) setAuthReady(true);
+      } finally {
+        verifyInFlight = false;
       }
     };
 
@@ -399,8 +414,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const syncOnAppResume = (force = false) => {
       if (!active) return;
-      void client.auth.startAutoRefresh();
-      void supabaseCalendar?.auth.startAutoRefresh();
       const now = Date.now();
       if (!force && now - lastResumeSyncAt < 12_000) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -411,9 +424,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         syncOnAppResume(false);
-      } else {
-        void client.auth.stopAutoRefresh();
-        void supabaseCalendar?.auth.stopAutoRefresh();
       }
     };
 
@@ -428,11 +438,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const handleFocus = () => {
       syncOnAppResume(false);
     };
-
-    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-      void client.auth.startAutoRefresh();
-      void supabaseCalendar?.auth.startAutoRefresh();
-    }
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pageshow', handlePageShow);

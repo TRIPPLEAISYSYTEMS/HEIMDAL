@@ -45,6 +45,9 @@ export interface HeimdalNativeInterface {
   injectRemoteInput?: (jsonPayload: string) => boolean;
   isRemoteAccessibilityEnabled?: () => boolean;
   openAccessibilitySettings?: () => void;
+  getAuthItem?: (key: string) => string | null | undefined;
+  setAuthItem?: (key: string, value: string) => boolean;
+  removeAuthItem?: (key: string) => boolean;
   getAppVersion?: () => string;
   getPlatform?: () => string;
 }

@@ -19,9 +19,32 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.8';
+export const APP_RELEASE_VERSION = '2.7.9';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.9',
+    date: '2026-12-27',
+    title: 'Android APK Persistent Sign-In & Keystore Auth Vault',
+    summary:
+      'Fixed unexpected sign-outs in the Android APK by adding a hardware-encrypted native Auth Vault, preventing mid-session service worker reloads during token refresh, removing duplicate resume refresh bursts, and eliminating OAuth cold-start double loads.',
+    noticeBanner:
+      'Update v2.7.9: Fixed unexpected Android APK logouts with encrypted native session backup.',
+    highlights: [
+      {
+        category: 'security',
+        title: 'Encrypted Native Auth Vault',
+        detail:
+          'Supabase sessions are now mirrored synchronously into an Android Keystore AES-256-GCM encrypted vault so WebView eviction or background kills no longer sign you out. Explicit sign-out clears all storage layers.',
+      },
+      {
+        category: 'improvement',
+        title: 'Stable Background Resume & Updates',
+        detail:
+          'Skipped forced mid-session reloads inside the APK WebView so background app updates never interrupt an active token refresh, and eliminated duplicate OAuth cold-start loads.',
+      },
+    ],
+  },
   {
     version: '2.7.8',
     date: '2026-12-27',

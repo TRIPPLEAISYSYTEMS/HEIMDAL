@@ -188,6 +188,27 @@ class HeimdalNativeBridge(
     }
 
     @JavascriptInterface
+    fun getAuthItem(key: String?): String? {
+        val safeKey = key?.trim().orEmpty()
+        if (safeKey.isEmpty()) return null
+        return AuthVaultStore.getItem(context, safeKey)
+    }
+
+    @JavascriptInterface
+    fun setAuthItem(key: String?, value: String?): Boolean {
+        val safeKey = key?.trim().orEmpty()
+        if (safeKey.isEmpty() || value == null) return false
+        return AuthVaultStore.setItem(context, safeKey, value)
+    }
+
+    @JavascriptInterface
+    fun removeAuthItem(key: String?): Boolean {
+        val safeKey = key?.trim().orEmpty()
+        if (safeKey.isEmpty()) return false
+        return AuthVaultStore.removeItem(context, safeKey)
+    }
+
+    @JavascriptInterface
     fun getAppVersion(): String = BuildConfig.VERSION_NAME
 
     @JavascriptInterface

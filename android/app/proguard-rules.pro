@@ -12,3 +12,4 @@
 -keep public class com.trippleaisystems.heimdal.HeimdalAlarmReceiver { *; }
 -keep public class com.trippleaisystems.heimdal.ScreenMirrorService { *; }
 -keep public class com.trippleaisystems.heimdal.HeimdalRemoteAccessibilityService { *; }
+-keep class com.trippleaisystems.heimdal.AuthVaultStore { *; }
