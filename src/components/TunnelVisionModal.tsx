@@ -110,8 +110,7 @@ export const TunnelVisionModal: React.FC = () => {
 
   const selectedEntry =
     rankedTasks.find((r) => r.task.id === state.selectedTaskId && !r.task.completed) ??
-    rankedTasks.find((r) => !r.task.completed) ??
-    rankedTasks[0];
+    rankedTasks.find((r) => !r.task.completed);
   const activeTask = selectedEntry?.task;
 
   const objectiveTitle =
@@ -379,71 +378,143 @@ export const TunnelVisionModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Preserved Active Checklists */}
-        {focusedVenture && focusedVenture.tasks.length > 0 && (
-          <div className="glass-panel rounded-lg p-3 flex flex-col gap-1.5">
-            <span className="font-label text-xs uppercase text-primary">Venture Tasks</span>
-            {focusedVenture.tasks.map((vt) => (
-              <label key={vt.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
-                <input type="checkbox" checked={vt.completed} onChange={() => toggleVentureTask(focusedVenture.id, vt.id)} className="accent-success" />
-                <span className={vt.completed ? 'line-through text-on-surface-variant' : ''}>{vt.title}</span>
-              </label>
-            ))}
-          </div>
-        )}
+        {/* Preserved Active Checklists — hide completed tasks immediately when ticked off */}
+        {(() => {
+          if (focusedVenture) {
+            const openTasks = focusedVenture.tasks.filter((vt) => !vt.completed);
+            if (focusedVenture.tasks.length === 0) return null;
+            return (
+              <div className="glass-panel rounded-lg p-3 flex flex-col gap-1.5">
+                <span className="font-label text-xs uppercase text-primary">Venture Tasks</span>
+                {openTasks.length === 0 ? (
+                  <p className="text-body-sm text-success inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>All venture tasks completed and cleared from Focus Mode.</span>
+                  </p>
+                ) : (
+                  openTasks.map((vt) => (
+                    <label key={vt.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
+                      <input type="checkbox" checked={false} onChange={() => toggleVentureTask(focusedVenture.id, vt.id)} className="accent-success" />
+                      <span>{vt.title}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+            );
+          }
 
-        {focusedUnit && focusedUnit.assignments.length > 0 && (
-          <div className="glass-panel rounded-lg p-3 flex flex-col gap-1.5">
-            <span className="font-label text-xs uppercase text-primary">Course Assignments</span>
-            {focusedUnit.assignments.map((a) => (
-              <label key={a.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
-                <input type="checkbox" checked={a.completed} onChange={() => toggleAssignment(focusedUnit.id, a.id)} className="accent-primary" />
-                <span className={a.completed ? 'line-through text-on-surface-variant' : ''}>{a.title}</span>
-              </label>
-            ))}
-          </div>
-        )}
+          if (focusedUnit) {
+            const openAssignments = focusedUnit.assignments.filter((a) => !a.completed);
+            if (focusedUnit.assignments.length === 0) return null;
+            return (
+              <div className="glass-panel rounded-lg p-3 flex flex-col gap-1.5">
+                <span className="font-label text-xs uppercase text-primary">Course Assignments</span>
+                {openAssignments.length === 0 ? (
+                  <p className="text-body-sm text-success inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>All course assignments completed and cleared from Focus Mode.</span>
+                  </p>
+                ) : (
+                  openAssignments.map((a) => (
+                    <label key={a.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
+                      <input type="checkbox" checked={false} onChange={() => toggleAssignment(focusedUnit.id, a.id)} className="accent-primary" />
+                      <span>{a.title}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+            );
+          }
 
-        {focusedDeliverable && (
-          <div className="glass-panel rounded-lg p-3">
-            <label className="flex items-center gap-2 text-body-sm cursor-pointer">
-              <input type="checkbox" checked={focusedDeliverable.completed} onChange={() => toggleAcademicDeliverable(focusedDeliverable.id)} className="accent-primary" />
-              <span className={focusedDeliverable.completed ? 'line-through text-on-surface-variant' : ''}>
-                [{focusedDeliverable.type.toUpperCase()}] {focusedDeliverable.title}
-              </span>
-            </label>
-          </div>
-        )}
+          if (focusedDeliverable) {
+            return (
+              <div className="glass-panel rounded-lg p-3">
+                {focusedDeliverable.completed ? (
+                  <p className="text-body-sm text-success inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>Deliverable completed and cleared from Focus Mode.</span>
+                  </p>
+                ) : (
+                  <label className="flex items-center gap-2 text-body-sm cursor-pointer">
+                    <input type="checkbox" checked={false} onChange={() => toggleAcademicDeliverable(focusedDeliverable.id)} className="accent-primary" />
+                    <span>
+                      [{focusedDeliverable.type.toUpperCase()}] {focusedDeliverable.title}
+                    </span>
+                  </label>
+                )}
+              </div>
+            );
+          }
 
-        {focusedClient && ((focusedClient.deliverables?.length ?? 0) > 0 || (focusedClient.tasks?.length ?? 0) > 0) && (
-          <div className="glass-panel rounded-lg p-3 flex flex-col gap-1.5">
-            <span className="font-label text-xs uppercase text-primary">Client Checklist</span>
-            {(focusedClient.deliverables ?? []).map((d) => (
-              <label key={d.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
-                <input type="checkbox" checked={d.completed} onChange={() => toggleClientDeliverable(focusedClient.id, d.id)} className="accent-primary" />
-                <span className={d.completed ? 'line-through text-on-surface-variant' : ''}>{d.title}</span>
-              </label>
-            ))}
-            {(focusedClient.tasks ?? []).map((t) => (
-              <label key={t.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
-                <input type="checkbox" checked={t.completed} onChange={() => toggleClientTask(focusedClient.id, t.id)} className="accent-success" />
-                <span className={t.completed ? 'line-through text-on-surface-variant' : ''}>{t.title}</span>
-              </label>
-            ))}
-          </div>
-        )}
+          if (focusedClient) {
+            const allDeliverables = focusedClient.deliverables ?? [];
+            const allTasks = focusedClient.tasks ?? [];
+            if (allDeliverables.length === 0 && allTasks.length === 0) return null;
+            const openDeliverables = allDeliverables.filter((d) => !d.completed);
+            const openTasks = allTasks.filter((t) => !t.completed);
+            return (
+              <div className="glass-panel rounded-lg p-3 flex flex-col gap-1.5">
+                <span className="font-label text-xs uppercase text-primary">Client Checklist</span>
+                {openDeliverables.length === 0 && openTasks.length === 0 ? (
+                  <p className="text-body-sm text-success inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>All client deliverables and tasks completed.</span>
+                  </p>
+                ) : (
+                  <>
+                    {openDeliverables.map((d) => (
+                      <label key={d.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
+                        <input type="checkbox" checked={false} onChange={() => toggleClientDeliverable(focusedClient.id, d.id)} className="accent-primary" />
+                        <span>{d.title}</span>
+                      </label>
+                    ))}
+                    {openTasks.map((t) => (
+                      <label key={t.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
+                        <input type="checkbox" checked={false} onChange={() => toggleClientTask(focusedClient.id, t.id)} className="accent-success" />
+                        <span>{t.title}</span>
+                      </label>
+                    ))}
+                  </>
+                )}
+              </div>
+            );
+          }
 
-        {!focusedVenture && !focusedUnit && !focusedDeliverable && !focusedClient && activeTask && activeTask.subtasks.length > 0 && (
-          <div className="glass-panel rounded-lg p-3 flex flex-col gap-1.5">
-            <span className="font-label text-xs uppercase text-on-surface-variant">Task Subtasks</span>
-            {activeTask.subtasks.map((s) => (
-              <label key={s.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
-                <input type="checkbox" checked={s.completed} onChange={() => toggleSubtask(activeTask.id, s.id)} className="accent-primary" />
-                <span className={s.completed ? 'line-through text-on-surface-variant' : ''}>{s.title}</span>
-              </label>
-            ))}
-          </div>
-        )}
+          if (activeTask && activeTask.subtasks.length > 0) {
+            const openSubtasks = activeTask.subtasks.filter((s) => !s.completed);
+            return (
+              <div className="glass-panel rounded-lg p-3 flex flex-col gap-1.5">
+                <span className="font-label text-xs uppercase text-on-surface-variant">Task Subtasks</span>
+                {openSubtasks.length === 0 ? (
+                  <p className="text-body-sm text-success inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>All subtasks completed.</span>
+                  </p>
+                ) : (
+                  openSubtasks.map((s) => (
+                    <label key={s.id} className="flex items-center gap-2 text-body-sm cursor-pointer">
+                      <input type="checkbox" checked={false} onChange={() => toggleSubtask(activeTask.id, s.id)} className="accent-primary" />
+                      <span>{s.title}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+            );
+          }
+
+          if (!activeTask && rankedTasks.length > 0) {
+            return (
+              <div className="glass-panel rounded-lg p-3">
+                <p className="text-body-sm text-success inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>All focus tasks completed and cleared from Focus Mode.</span>
+                </p>
+              </div>
+            );
+          }
+
+          return null;
+        })()}
 
         {/* Session Notes & Distraction Logger */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

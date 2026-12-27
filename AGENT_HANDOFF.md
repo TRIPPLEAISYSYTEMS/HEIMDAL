@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.9` (2026-12-27)
+- **Latest Version:** `v2.7.10` (2026-12-27)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,33 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.10 — 2026-12-27 — Focus Mode Task Clearing, Persistent API Keys & NVIDIA-Only Active Models
+- **Author:** AI Coding Agent
+- **User Request:**
+  1. Ticking off a task should make it disappear from Focus Mode.
+  2. API keys should stay saved instead of resetting to "No Key" or failing with `Invalid or expired session token. Please sign in again.`
+  3. Remove all AI models apart from NVIDIA from active pickers and place them in a Coming Soon section in Settings.
+- **Root Causes Found:**
+  1. `TunnelVisionModal.tsx` and `FocusLockHeroCard.tsx` rendered completed checklist items inline with strikethrough instead of filtering them out, and `TunnelVisionModal.tsx` fell back to `rankedTasks[0]` even when all priority tasks were completed.
+  2. `IntelligenceView.tsx` stored plugged-in BYOK keys only in `window.sessionStorage` (cleared on tab close / APK restart); `authorizedAgentFetch` in `src/lib/ai/aiApiClient.ts` did not attempt a Supabase session refresh and retry on HTTP `401`; and `server/ai/authMiddleware.ts` lacked a `SUPABASE_ANON_KEY` fallback and returned `invalid_token` even when backend Supabase verification env vars were missing.
+  3. Active UI pickers (`IntelligenceView.tsx`, `HubChatMenu.tsx`, `HubModelLibrary.tsx`, `SettingsModal.tsx`, `ProviderConnectionsPanel.tsx`) exposed every provider in `AGENT_PROVIDERS` equally, and `SettingsView.tsx` hid `ProviderConnectionsPanel` whenever the live server catalog was empty.
+- **Changes Made:**
+  - **Focus Mode (`src/components/TunnelVisionModal.tsx`, `src/components/command-center/FocusLockHeroCard.tsx`):** Filtered out completed Venture tasks, Course assignments/deliverables, focused Academic Deliverables, Client deliverables/tasks, and Priority Task subtasks so ticked items disappear immediately from Focus Mode checklists (with accurate completion progress bars preserved and clean completion states). Hidden completed Priority Tasks in `FocusLockHeroCard` when `focusLockActive` is enabled. Removed the `rankedTasks[0]` fallback in `TunnelVisionModal.tsx`.
+  - **API Key Persistence & Auth Refresh (`src/lib/ai/aiApiClient.ts`, `server/ai/authMiddleware.ts`, `src/views/IntelligenceView.tsx`, `src/components/intelligence/HubModelLibrary.tsx`):**
+    - Added deduplicated single-retry `supabase.auth.refreshSession()` on HTTP `401` inside `authorizedAgentFetch`.
+    - Added `process.env.SUPABASE_ANON_KEY` fallback and `isSupabaseAuthConfigured()` in `server/ai/authMiddleware.ts` returning HTTP `503` (`auth_not_configured`) when default backend verifier env vars are missing instead of a misleading `invalid_token`.
+    - Migrated client BYOK persistence in `IntelligenceView.tsx` from `sessionStorage` to `localStorage` (`heimdal_byok_keys_v1`, auto-migrating legacy `sessionStorage` entries and cleared automatically by `purgeAllHeimdalBrowserData` on account deletion/erasure). Saved keys stay usable on-device immediately even if cloud sync returns `401`/`503`, with clear save status feedback in `HubModelLibrary.tsx`.
+  - **NVIDIA-Only Active Models & Coming Soon (`src/lib/agentProviders.ts`, `src/views/IntelligenceView.tsx`, `src/components/intelligence/HubModelLibrary.tsx`, `src/components/SettingsModal.tsx`, `src/components/intelligence/ProviderConnectionsPanel.tsx`, `src/views/SettingsView.tsx`):**
+    - Exported `ACTIVE_PROVIDER_IDS` (`['nvidia']`), `isProviderActive`, `getActiveAgentProviders`, and `getComingSoonAgentProviders` without mutating `AGENT_PROVIDERS` or `DEFAULT_AGENT_SETTINGS` (preserving backend routing and tests).
+    - Restricted active selectors in Intelligence Hub, Chat model picker, Model Library, Settings Modal, and Settings AI & Providers tab to **NVIDIA NIM** only, coercing saved non-active providers to NVIDIA NIM in UI display.
+    - Added a dedicated read-only **Coming Soon** section listing all other providers in Settings → **AI & Providers** (always rendered even when offline/guest) and in `SettingsModal.tsx`.
+  - Synced `src/data/releaseNotes.ts` to `2.7.10`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.7.10` to `main` so GitHub Pages and AWS ECS update live. Setting `NVIDIA_API_KEY` (and optional `NVIDIA_API_KEY_2` / `NVIDIA_API_KEY_3`) in AWS Secrets Manager (`heimdal/prod/env`) keeps the backend key active for all signed-in sessions. No native Kotlin rebuild is required for these web/UI changes.
+- **Verification:** Relevant Vitest suites, `compile_applet`, and `lint_applet` executed after edits.
+
+---
 
 ### v2.7.9 — 2026-12-27 — Fix Android APK Unexpected Logouts (Keystore Auth Vault & Refresh Races)
 - **Author:** AI Coding Agent

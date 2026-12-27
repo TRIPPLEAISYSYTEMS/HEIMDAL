@@ -611,15 +611,21 @@ export const FocusLockHeroCard: React.FC = () => {
             </div>
 
             {/* Venture Tasks inside Focus */}
-            {focusedVenture && (
+            {focusedVenture && (() => {
+              const openVentureTasks = focusedVenture.tasks.filter((vt) => !vt.completed);
+              return (
               <>
                 <div className="flex flex-col gap-1.5">
                   {focusedVenture.tasks.length === 0 ? (
                     <span className="text-body-sm text-on-surface-variant">
                       No tasks added to {focusedVenture.name} yet. Add one below to start earning Trophy Points.
                     </span>
+                  ) : openVentureTasks.length === 0 ? (
+                    <span className="text-body-sm text-success">
+                      All tasks completed and cleared from Focus Mode.
+                    </span>
                   ) : (
-                    focusedVenture.tasks.map((vt) => (
+                    openVentureTasks.map((vt) => (
                       <label
                         key={vt.id}
                         className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
@@ -627,26 +633,16 @@ export const FocusLockHeroCard: React.FC = () => {
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <input
                             type="checkbox"
-                            checked={vt.completed}
+                            checked={false}
                             onChange={() => toggleVentureTask(focusedVenture.id, vt.id)}
                             className="w-4 h-4 rounded-sm accent-success cursor-pointer shrink-0"
                           />
-                          <span
-                            className={`text-body-sm truncate ${
-                              vt.completed
-                                ? 'line-through text-on-surface-variant'
-                                : 'text-on-surface'
-                            }`}
-                          >
+                          <span className="text-body-sm truncate text-on-surface">
                             {vt.title}
                           </span>
                         </div>
-                        <span
-                          className={`font-mono text-[11px] shrink-0 ${
-                            vt.completed ? 'text-success' : 'text-on-surface-variant'
-                          }`}
-                        >
-                          {vt.completed ? '+1 pt ✓' : '+1 pt'}
+                        <span className="font-mono text-[11px] shrink-0 text-on-surface-variant">
+                          +1 pt
                         </span>
                       </label>
                     ))
@@ -676,13 +672,18 @@ export const FocusLockHeroCard: React.FC = () => {
                   </button>
                 </form>
               </>
-            )}
+              );
+            })()}
 
             {/* School Unit Assignments + Matching Deliverables inside Focus */}
-            {focusedUnit && (
+            {focusedUnit && (() => {
+              const openAssignments = focusedUnit.assignments.filter((asgn) => !asgn.completed);
+              const openDeliverables = relatedUnitDeliverables.filter((deliv) => !deliv.completed);
+              const hasAnyItems = focusedUnit.assignments.length > 0 || relatedUnitDeliverables.length > 0;
+              return (
               <>
                 <div className="flex flex-col gap-1.5">
-                  {focusedUnit.assignments.map((asgn) => (
+                  {openAssignments.map((asgn) => (
                     <label
                       key={asgn.id}
                       className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
@@ -690,30 +691,20 @@ export const FocusLockHeroCard: React.FC = () => {
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <input
                           type="checkbox"
-                          checked={asgn.completed}
+                          checked={false}
                           onChange={() => toggleAssignment(focusedUnit.id, asgn.id)}
                           className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
                         />
-                        <span
-                          className={`text-body-sm truncate ${
-                            asgn.completed
-                              ? 'line-through text-on-surface-variant'
-                              : 'text-on-surface'
-                          }`}
-                        >
+                        <span className="text-body-sm truncate text-on-surface">
                           {asgn.title}
                         </span>
                       </div>
-                      <span
-                        className={`font-mono text-[11px] shrink-0 ${
-                          asgn.completed ? 'text-success' : 'text-on-surface-variant'
-                        }`}
-                      >
-                        {asgn.completed ? '+1 pt ✓' : '+1 pt'}
+                      <span className="font-mono text-[11px] shrink-0 text-on-surface-variant">
+                        +1 pt
                       </span>
                     </label>
                   ))}
-                  {relatedUnitDeliverables.map((deliv) => (
+                  {openDeliverables.map((deliv) => (
                     <label
                       key={deliv.id}
                       className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
@@ -721,32 +712,27 @@ export const FocusLockHeroCard: React.FC = () => {
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <input
                           type="checkbox"
-                          checked={deliv.completed}
+                          checked={false}
                           onChange={() => toggleAcademicDeliverable(deliv.id)}
                           className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
                         />
-                        <span
-                          className={`text-body-sm truncate ${
-                            deliv.completed
-                              ? 'line-through text-on-surface-variant'
-                              : 'text-on-surface'
-                          }`}
-                        >
+                        <span className="text-body-sm truncate text-on-surface">
                           [{deliv.type.toUpperCase()}] {deliv.title}
                         </span>
                       </div>
-                      <span
-                        className={`font-mono text-[11px] shrink-0 ${
-                          deliv.completed ? 'text-success' : 'text-on-surface-variant'
-                        }`}
-                      >
-                        {deliv.completed ? '+1 pt ✓' : '+1 pt'}
+                      <span className="font-mono text-[11px] shrink-0 text-on-surface-variant">
+                        +1 pt
                       </span>
                     </label>
                   ))}
-                  {focusedUnit.assignments.length === 0 && relatedUnitDeliverables.length === 0 && (
+                  {!hasAnyItems && (
                     <span className="text-body-sm text-on-surface-variant">
                       No coursework items yet for {focusedUnit.code}. Add one below.
+                    </span>
+                  )}
+                  {hasAnyItems && openAssignments.length === 0 && openDeliverables.length === 0 && (
+                    <span className="text-body-sm text-success">
+                      All coursework items completed and cleared from Focus Mode.
                     </span>
                   )}
                 </div>
@@ -774,43 +760,46 @@ export const FocusLockHeroCard: React.FC = () => {
                   </button>
                 </form>
               </>
-            )}
+              );
+            })()}
 
             {/* Single Focused Academic Deliverable */}
             {focusedDeliverable && (
               <div className="flex flex-col gap-1.5">
-                <label className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer">
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <input
-                      type="checkbox"
-                      checked={focusedDeliverable.completed}
-                      onChange={() => toggleAcademicDeliverable(focusedDeliverable.id)}
-                      className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
-                    />
-                    <span
-                      className={`text-body-sm truncate ${
-                        focusedDeliverable.completed
-                          ? 'line-through text-on-surface-variant'
-                          : 'text-on-surface'
-                      }`}
-                    >
-                      [{focusedDeliverable.type.toUpperCase()}] {focusedDeliverable.title}
-                      {focusedDeliverable.dueDate ? ` · Due ${focusedDeliverable.dueDate}` : ''}
-                    </span>
-                  </div>
-                  <span
-                    className={`font-mono text-[11px] shrink-0 ${
-                      focusedDeliverable.completed ? 'text-success' : 'text-on-surface-variant'
-                    }`}
-                  >
-                    {focusedDeliverable.completed ? '+1 pt ✓' : '+1 pt'}
+                {focusedDeliverable.completed ? (
+                  <span className="text-body-sm text-success">
+                    Deliverable completed and cleared from Focus Mode.
                   </span>
-                </label>
+                ) : (
+                  <label className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={false}
+                        onChange={() => toggleAcademicDeliverable(focusedDeliverable.id)}
+                        className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+                      />
+                      <span className="text-body-sm truncate text-on-surface">
+                        [{focusedDeliverable.type.toUpperCase()}] {focusedDeliverable.title}
+                        {focusedDeliverable.dueDate ? ` · Due ${focusedDeliverable.dueDate}` : ''}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[11px] shrink-0 text-on-surface-variant">
+                      +1 pt
+                    </span>
+                  </label>
+                )}
               </div>
             )}
 
             {/* Focused Client Project Deliverables & Tasks inside Focus */}
-            {focusedClient && (
+            {focusedClient && (() => {
+              const allDeliverables = focusedClient.deliverables ?? [];
+              const allTasks = focusedClient.tasks ?? [];
+              const openDeliverables = allDeliverables.filter((deliv) => !deliv.completed);
+              const openTasks = allTasks.filter((ct) => !ct.completed);
+              const hasAnyItems = allDeliverables.length > 0 || allTasks.length > 0;
+              return (
               <>
                 {focusedClient.description && (
                   <p className="text-body-sm text-on-surface-variant">
@@ -818,7 +807,7 @@ export const FocusLockHeroCard: React.FC = () => {
                   </p>
                 )}
                 <div className="flex flex-col gap-1.5">
-                  {(focusedClient.deliverables ?? []).map((deliv) => (
+                  {openDeliverables.map((deliv) => (
                     <label
                       key={deliv.id}
                       className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-primary/25 hover:border-primary/50 cursor-pointer"
@@ -826,31 +815,21 @@ export const FocusLockHeroCard: React.FC = () => {
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <input
                           type="checkbox"
-                          checked={deliv.completed}
+                          checked={false}
                           onChange={() => toggleClientDeliverable(focusedClient.id, deliv.id)}
                           className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
                         />
-                        <span
-                          className={`text-body-sm truncate ${
-                            deliv.completed
-                              ? 'line-through text-on-surface-variant'
-                              : 'text-on-surface'
-                          }`}
-                        >
+                        <span className="text-body-sm truncate text-on-surface">
                           [Deliverable] {deliv.title}
                           {deliv.dueDate ? ` · Due ${deliv.dueDate}` : ''}
                         </span>
                       </div>
-                      <span
-                        className={`font-mono text-[11px] shrink-0 ${
-                          deliv.completed ? 'text-success' : 'text-on-surface-variant'
-                        }`}
-                      >
-                        {deliv.completed ? '+1 pt ✓' : '+1 pt'}
+                      <span className="font-mono text-[11px] shrink-0 text-on-surface-variant">
+                        +1 pt
                       </span>
                     </label>
                   ))}
-                  {(focusedClient.tasks ?? []).map((ct) => (
+                  {openTasks.map((ct) => (
                     <label
                       key={ct.id}
                       className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
@@ -858,35 +837,29 @@ export const FocusLockHeroCard: React.FC = () => {
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <input
                           type="checkbox"
-                          checked={ct.completed}
+                          checked={false}
                           onChange={() => toggleClientTask(focusedClient.id, ct.id)}
                           className="w-4 h-4 rounded-sm accent-success cursor-pointer shrink-0"
                         />
-                        <span
-                          className={`text-body-sm truncate ${
-                            ct.completed
-                              ? 'line-through text-on-surface-variant'
-                              : 'text-on-surface'
-                          }`}
-                        >
+                        <span className="text-body-sm truncate text-on-surface">
                           {ct.title}
                         </span>
                       </div>
-                      <span
-                        className={`font-mono text-[11px] shrink-0 ${
-                          ct.completed ? 'text-success' : 'text-on-surface-variant'
-                        }`}
-                      >
-                        {ct.completed ? '+1 pt ✓' : '+1 pt'}
+                      <span className="font-mono text-[11px] shrink-0 text-on-surface-variant">
+                        +1 pt
                       </span>
                     </label>
                   ))}
-                  {(focusedClient.deliverables ?? []).length === 0 &&
-                    (focusedClient.tasks ?? []).length === 0 && (
-                      <span className="text-body-sm text-on-surface-variant">
-                        No deliverables or tasks yet for {focusedClient.title}. Add a task below.
-                      </span>
-                    )}
+                  {!hasAnyItems && (
+                    <span className="text-body-sm text-on-surface-variant">
+                      No deliverables or tasks yet for {focusedClient.title}. Add a task below.
+                    </span>
+                  )}
+                  {hasAnyItems && openDeliverables.length === 0 && openTasks.length === 0 && (
+                    <span className="text-body-sm text-success">
+                      All deliverables and tasks completed and cleared from Focus Mode.
+                    </span>
+                  )}
                 </div>
                 <form
                   onSubmit={(e) => {
@@ -912,39 +885,34 @@ export const FocusLockHeroCard: React.FC = () => {
                   </button>
                 </form>
               </>
-            )}
+              );
+            })()}
 
             {/* Focused Priority Task / Promoted Idea Checklist */}
-            {focusedPriorityTask && (
+            {focusedPriorityTask && (() => {
+              const openSubtasks = focusedPriorityTask.subtasks.filter((sub) => !sub.completed);
+              return (
               <>
                 <div className="flex flex-col gap-1.5">
-                  <label className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-primary/30 hover:border-primary/60 cursor-pointer">
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <input
-                        type="checkbox"
-                        checked={focusedPriorityTask.completed}
-                        onChange={() => togglePriorityTask(focusedPriorityTask.id)}
-                        className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
-                      />
-                      <span
-                        className={`text-body-sm font-title truncate ${
-                          focusedPriorityTask.completed
-                            ? 'line-through text-on-surface-variant'
-                            : 'text-on-surface'
-                        }`}
-                      >
-                        Complete: {focusedPriorityTask.title}
+                  {!focusedPriorityTask.completed && (
+                    <label className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-surface-container border border-primary/30 hover:border-primary/60 cursor-pointer">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={false}
+                          onChange={() => togglePriorityTask(focusedPriorityTask.id)}
+                          className="w-4 h-4 rounded-sm accent-primary cursor-pointer shrink-0"
+                        />
+                        <span className="text-body-sm font-title truncate text-on-surface">
+                          Complete: {focusedPriorityTask.title}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] shrink-0 text-on-surface-variant">
+                        +1 pt
                       </span>
-                    </div>
-                    <span
-                      className={`font-mono text-[11px] shrink-0 ${
-                        focusedPriorityTask.completed ? 'text-success' : 'text-on-surface-variant'
-                      }`}
-                    >
-                      {focusedPriorityTask.completed ? '+1 pt ✓' : '+1 pt'}
-                    </span>
-                  </label>
-                  {focusedPriorityTask.subtasks.map((sub) => (
+                    </label>
+                  )}
+                  {openSubtasks.map((sub) => (
                     <label
                       key={sub.id}
                       className="flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded bg-surface-container border border-outline-variant hover:border-primary/40 cursor-pointer"
@@ -952,29 +920,24 @@ export const FocusLockHeroCard: React.FC = () => {
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <input
                           type="checkbox"
-                          checked={sub.completed}
+                          checked={false}
                           onChange={() => toggleSubtask(focusedPriorityTask.id, sub.id)}
                           className="w-4 h-4 rounded-sm accent-success cursor-pointer shrink-0"
                         />
-                        <span
-                          className={`text-body-sm truncate ${
-                            sub.completed
-                              ? 'line-through text-on-surface-variant'
-                              : 'text-on-surface'
-                          }`}
-                        >
+                        <span className="text-body-sm truncate text-on-surface">
                           {sub.title}
                         </span>
                       </div>
-                      <span
-                        className={`font-mono text-[11px] shrink-0 ${
-                          sub.completed ? 'text-success' : 'text-on-surface-variant'
-                        }`}
-                      >
-                        {sub.completed ? '+1 pt ✓' : '+1 pt'}
+                      <span className="font-mono text-[11px] shrink-0 text-on-surface-variant">
+                        +1 pt
                       </span>
                     </label>
                   ))}
+                  {focusedPriorityTask.completed && openSubtasks.length === 0 && (
+                    <span className="text-body-sm text-success">
+                      All steps completed and cleared from Focus Mode.
+                    </span>
+                  )}
                 </div>
                 <form
                   onSubmit={(e) => {
@@ -1000,7 +963,8 @@ export const FocusLockHeroCard: React.FC = () => {
                   </button>
                 </form>
               </>
-            )}
+              );
+            })()}
           </div>
         )}
 
@@ -1080,22 +1044,40 @@ export const FocusLockHeroCard: React.FC = () => {
           </form>
 
           <div className="grid grid-cols-1 gap-2">
-            {state.priorityTasks.length === 0 ? (
-              <div className="glass-tint-slate rounded p-4 text-center flex flex-col items-center gap-2">
-                <span className="text-body-sm text-on-surface-variant">
-                  No priority tasks added yet. Add your top focus items for today.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowAddTask(true)}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded glass-btn-cyan font-label text-label-sm cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add First Priority</span>
-                </button>
-              </div>
-            ) : (
-              state.priorityTasks.map((task) => {
+            {(() => {
+              const visiblePriorityTasks = state.focusLockActive
+                ? state.priorityTasks.filter((t) => !t.completed)
+                : state.priorityTasks;
+              if (state.priorityTasks.length === 0) {
+                return (
+                  <div className="glass-tint-slate rounded p-4 text-center flex flex-col items-center gap-2">
+                    <span className="text-body-sm text-on-surface-variant">
+                      No priority tasks added yet. Add your top focus items for today.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddTask(true)}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded glass-btn-cyan font-label text-label-sm cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add First Priority</span>
+                    </button>
+                  </div>
+                );
+              }
+              if (visiblePriorityTasks.length === 0) {
+                return (
+                  <div className="glass-tint-emerald rounded p-4 text-center flex flex-col items-center gap-1">
+                    <span className="text-body-sm text-success">
+                      All {state.priorityTasks.length} focus tasks completed and cleared from Focus Mode.
+                    </span>
+                    <span className="text-[11px] font-mono text-on-surface-variant">
+                      Pause Focus Lock to review completed items.
+                    </span>
+                  </div>
+                );
+              }
+              return visiblePriorityTasks.map((task) => {
                 const isSelected = state.selectedTaskId === task.id;
                 const isEditing = editingTaskId === task.id;
 
@@ -1238,8 +1220,8 @@ export const FocusLockHeroCard: React.FC = () => {
                     </div>
                   </div>
                 );
-              })
-            )}
+              });
+            })()}
           </div>
         </div>
       </article>

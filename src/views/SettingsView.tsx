@@ -764,49 +764,47 @@ export const SettingsView: React.FC = () => {
             </p>
           </section>
 
-          {catalogProviders.length > 0 && (
-            <ProviderConnectionsPanel
-              providers={catalogProviders}
-              testingProviderId={testingProviderId}
-              refreshingProviderId={refreshingProviderId}
-              onTestProvider={async (pid, mid) => {
-                setTestingProviderId(pid);
-                try {
-                  const res = await testAiProvider(pid, mid, apiBaseUrl);
-                  pushToast(res.message, res.ok ? 'success' : 'warning');
-                  await loadAiCatalog();
-                } catch (err) {
-                  pushToast(
-                    err instanceof Error ? err.message : 'Unable to test provider.',
-                    'warning'
-                  );
-                } finally {
-                  setTestingProviderId(null);
-                }
-              }}
-              onToggleProvider={async (pid, enabled) => {
-                const res = await toggleAiProvider(pid, enabled, apiBaseUrl);
-                setCatalogProviders(res.catalog.providers);
-              }}
-              onRefreshCatalog={async (pid) => {
-                setRefreshingProviderId(pid ?? 'all');
-                try {
-                  const res = await refreshAiCatalog(pid, apiBaseUrl);
-                  setCatalogProviders(res.catalog.providers);
-                } finally {
-                  setRefreshingProviderId(null);
-                }
-              }}
-              onConfigureOllama={async (baseUrl) => {
-                const res = await configureOllamaEndpoint(baseUrl, apiBaseUrl);
-                setCatalogProviders(res.catalog.providers);
+          <ProviderConnectionsPanel
+            providers={catalogProviders}
+            testingProviderId={testingProviderId}
+            refreshingProviderId={refreshingProviderId}
+            onTestProvider={async (pid, mid) => {
+              setTestingProviderId(pid);
+              try {
+                const res = await testAiProvider(pid, mid, apiBaseUrl);
+                pushToast(res.message, res.ok ? 'success' : 'warning');
+                await loadAiCatalog();
+              } catch (err) {
                 pushToast(
-                  res.testResult?.message || 'Updated Ollama endpoint.',
-                  res.testResult?.ok ? 'success' : 'warning'
+                  err instanceof Error ? err.message : 'Unable to test provider.',
+                  'warning'
                 );
-              }}
-            />
-          )}
+              } finally {
+                setTestingProviderId(null);
+              }
+            }}
+            onToggleProvider={async (pid, enabled) => {
+              const res = await toggleAiProvider(pid, enabled, apiBaseUrl);
+              setCatalogProviders(res.catalog.providers);
+            }}
+            onRefreshCatalog={async (pid) => {
+              setRefreshingProviderId(pid ?? 'all');
+              try {
+                const res = await refreshAiCatalog(pid, apiBaseUrl);
+                setCatalogProviders(res.catalog.providers);
+              } finally {
+                setRefreshingProviderId(null);
+              }
+            }}
+            onConfigureOllama={async (baseUrl) => {
+              const res = await configureOllamaEndpoint(baseUrl, apiBaseUrl);
+              setCatalogProviders(res.catalog.providers);
+              pushToast(
+                res.testResult?.message || 'Updated Ollama endpoint.',
+                res.testResult?.ok ? 'success' : 'warning'
+              );
+            }}
+          />
         </div>
       )}
 

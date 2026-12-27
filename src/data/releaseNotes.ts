@@ -19,9 +19,38 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.9';
+export const APP_RELEASE_VERSION = '2.7.10';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.10',
+    date: '2026-12-27',
+    title: 'Focus Mode Auto-Clear, Persistent API Keys & NVIDIA NIM Focus',
+    summary:
+      'Completed tasks now disappear immediately from Focus Mode, plugged-in API keys stay saved across restarts with automatic session refresh, and NVIDIA NIM is now the sole active AI provider while other models sit under Coming Soon in Settings.',
+    noticeBanner:
+      'Update v2.7.10: Tasks clear immediately from Focus Mode, API keys stay saved, and non-NVIDIA models moved to Coming Soon.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Ticked Tasks Clear From Focus Mode',
+        detail:
+          'Venture tasks, course assignments, deliverables, client items, subtasks, and priority tasks now disappear immediately from Focus Mode when ticked off while keeping progress bars accurate.',
+      },
+      {
+        category: 'security',
+        title: 'Persistent API Keys & Auto Token Refresh',
+        detail:
+          'Plugged-in API keys now persist across reloads and APK restarts instead of resetting to No Key, with automatic session-token refresh and clear feedback when cloud sync is unavailable.',
+      },
+      {
+        category: 'feature',
+        title: 'NVIDIA NIM Active · Others in Coming Soon',
+        detail:
+          'Heimdal now surfaces NVIDIA NIM exclusively in active chat and model pickers. All other AI providers are neatly listed in a Coming Soon section under Settings → AI & Providers.',
+      },
+    ],
+  },
   {
     version: '2.7.9',
     date: '2026-12-27',

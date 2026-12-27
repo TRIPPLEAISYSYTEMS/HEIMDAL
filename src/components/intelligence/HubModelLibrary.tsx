@@ -31,7 +31,7 @@ interface HubModelLibraryProps {
   onSaveProviderKey: (
     providerId: AgentProviderId,
     input: { apiKey?: string; secondaryKey?: string; baseUrl?: string }
-  ) => Promise<void>;
+  ) => Promise<{ syncedToCloud?: boolean; notice?: string } | void>;
   onClearProviderKey: (providerId: AgentProviderId) => Promise<void>;
   onTestProviderKey: (providerId: AgentProviderId, modelId?: string) => Promise<void>;
   onRefreshCatalog: () => Promise<void>;
@@ -70,6 +70,7 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
   const [baseUrlDraft, setBaseUrlDraft] = useState('');
   const [showSecret, setShowSecret] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState(false);
   const [providerFilterKeys, setProviderFilterKeys] = useState<'all' | 'configured'>('all');
 
@@ -90,6 +91,7 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
     setBaseUrlDraft(provider.baseUrl || (provider.id === 'ollama' ? 'http://127.0.0.1:11434' : ''));
     setShowSecret(false);
     setFormError(null);
+    setFormSuccess(null);
     onClearInitialConfigure?.();
   };
 
@@ -99,6 +101,7 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
     setSecondaryKeyDraft('');
     setBaseUrlDraft('');
     setFormError(null);
+    setFormSuccess(null);
     onClearInitialConfigure?.();
   };
 
@@ -116,11 +119,21 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
       return;
     }
     setFormError(null);
+    setFormSuccess(null);
     setSavingKey(true);
     try {
-      await onSaveProviderKey(effectiveEditingProvider.id, payload);
+      const outcome = await onSaveProviderKey(effectiveEditingProvider.id, payload);
       setApiKeyDraft('');
       setSecondaryKeyDraft('');
+      if (outcome && outcome.notice) {
+        setFormSuccess(outcome.notice);
+      } else {
+        setFormSuccess(
+          outcome?.syncedToCloud
+            ? 'Key saved on this device and synced to your account.'
+            : 'Key saved on this device and ready to use.'
+        );
+      }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to save provider credentials.');
     } finally {
@@ -161,7 +174,7 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
               Provider API Keys ({configuredCount} of {providers.length} connected)
             </h2>
             <p className="text-xs text-on-surface-variant mt-0.5">
-              Plug in your own API key for any supported provider to test connections and unlock models directly in AI Chat.
+              NVIDIA NIM is currently active. Other AI providers are listed in Settings → AI &amp; Providers under Coming Soon.
             </p>
           </div>
 
@@ -311,22 +324,26 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
             {formError && (
               <p className="text-xs text-danger font-medium">{formError}</p>
             )}
+            {formSuccess && !formError && (
+              <p className="text-xs text-success font-medium">{formSuccess}</p>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <span className="text-[11px] text-on-surface-variant">
-                Keys stay scoped to your active session and are masked immediately after saving.
+                Keys stay saved on this device (and sync to your account when signed in) and are masked immediately after saving.
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 {effectiveEditingProvider.hasClientKey || effectiveEditingProvider.hasServerKey ? (
                   <button
                     type="button"
                     disabled={testingProviderId === effectiveEditingProvider.id}
-                    onClick={() =>
+                    onClick={() => {
+                      setFormError(null);
                       void onTestProviderKey(
                         effectiveEditingProvider.id,
                         effectiveEditingProvider.models[0]?.modelId
-                      )
-                    }
+                      );
+                    }}
                     className="px-3 py-1.5 rounded-lg glass-btn text-xs font-label inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Wifi className="w-3.5 h-3.5 text-primary" />
@@ -491,19 +508,21 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
             />
           </div>
 
-          <select
-            aria-label="Filter models by provider"
-            value={providerFilter}
-            onChange={(e) => setProviderFilter(e.target.value)}
-            className="glass-input rounded-lg px-2.5 py-1.5 text-xs text-on-surface"
-          >
-            <option value="all">All Providers</option>
-            {providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          {providers.length > 1 && (
+            <select
+              aria-label="Filter models by provider"
+              value={providerFilter}
+              onChange={(e) => setProviderFilter(e.target.value)}
+              className="glass-input rounded-lg px-2.5 py-1.5 text-xs text-on-surface"
+            >
+              <option value="all">All Providers</option>
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           <select
             aria-label="Filter models by pricing tier"

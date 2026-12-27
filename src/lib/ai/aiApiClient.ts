@@ -52,6 +52,25 @@ export async function getAgentAuthHeaders(extraHeaders?: Record<string, string>)
   return headers;
 }
 
+let refreshSessionInFlight: Promise<string | null> | null = null;
+
+async function refreshSupabaseAccessToken(): Promise<string | null> {
+  if (!supabase) return null;
+  if (!refreshSessionInFlight) {
+    refreshSessionInFlight = supabase.auth
+      .refreshSession()
+      .then(({ data, error }) => {
+        if (error || !data?.session?.access_token) return null;
+        return data.session.access_token;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshSessionInFlight = null;
+      });
+  }
+  return refreshSessionInFlight;
+}
+
 export async function authorizedAgentFetch(
   path: string,
   init: RequestInit = {},
@@ -63,10 +82,26 @@ export async function authorizedAgentFetch(
     const incoming = new Headers(init.headers);
     incoming.forEach((val, key) => mergedHeaders.set(key, val));
   }
-  return fetch(resolveAgentApiUrl(path, apiBaseUrl), {
+  const url = resolveAgentApiUrl(path, apiBaseUrl);
+  const res = await fetch(url, {
     ...init,
     headers: mergedHeaders,
   });
+
+  if (res.status === 401 && mergedHeaders.has('Authorization') && supabase) {
+    const freshToken = await refreshSupabaseAccessToken();
+    if (freshToken && `Bearer ${freshToken}` !== mergedHeaders.get('Authorization')) {
+      const retryHeaders = new Headers(mergedHeaders);
+      retryHeaders.set('Authorization', `Bearer ${freshToken}`);
+      retryHeaders.delete('X-Heimdal-Guest');
+      return fetch(url, {
+        ...init,
+        headers: retryHeaders,
+      });
+    }
+  }
+
+  return res;
 }
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {

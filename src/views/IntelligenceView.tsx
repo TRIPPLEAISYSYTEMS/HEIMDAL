@@ -16,7 +16,12 @@ import { useAuth } from '../context/AuthContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { usePilot } from '../context/PilotContext';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { DEFAULT_AGENT_SETTINGS, type AgentProviderId } from '../lib/agentProviders';
+import {
+  DEFAULT_AGENT_SETTINGS,
+  getProviderDefinition,
+  isProviderActive,
+  type AgentProviderId,
+} from '../lib/agentProviders';
 import {
   deleteUserProviderKey,
   fetchAiCatalog,
@@ -61,21 +66,40 @@ interface IntelligenceViewProps {
   tabRequestNonce?: number;
 }
 
-const SESSION_KEYS_STORAGE = 'heimdal_byok_keys_v1';
+const PERSISTED_KEYS_STORAGE = 'heimdal_byok_keys_v1';
 const CREDIT_BUDGET_STORAGE = 'heimdal_ai_credit_budget_usd';
 
-function loadSessionPluggedKeys(): Partial<Record<AgentProviderId, ProviderKeyConfig>> {
+function loadPersistedPluggedKeys(): Partial<Record<AgentProviderId, ProviderKeyConfig>> {
   try {
-    const raw = window.sessionStorage.getItem(SESSION_KEYS_STORAGE);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Partial<Record<AgentProviderId, ProviderKeyConfig>>;
+    const rawLocal = window.localStorage.getItem(PERSISTED_KEYS_STORAGE);
+    if (rawLocal) {
+      const parsed = JSON.parse(rawLocal);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Partial<Record<AgentProviderId, ProviderKeyConfig>>;
+      }
+    }
+    // Migrate legacy sessionStorage entries so existing plugged keys stay saved across restarts
+    const rawSession = window.sessionStorage.getItem(PERSISTED_KEYS_STORAGE);
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        window.localStorage.setItem(PERSISTED_KEYS_STORAGE, rawSession);
+        window.sessionStorage.removeItem(PERSISTED_KEYS_STORAGE);
+        return parsed as Partial<Record<AgentProviderId, ProviderKeyConfig>>;
+      }
     }
   } catch {
     // Ignore storage read errors
   }
   return {};
+}
+
+function savePersistedPluggedKeys(keys: Partial<Record<AgentProviderId, ProviderKeyConfig>>): void {
+  try {
+    window.localStorage.setItem(PERSISTED_KEYS_STORAGE, JSON.stringify(keys));
+  } catch {
+    // Ignore storage quota issues
+  }
 }
 
 function loadCreditBudgetUsd(): number {
@@ -118,7 +142,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
   const [serverProviders, setServerProviders] = useState<ProviderCatalogEntry[]>([]);
   const [pluggedKeys, setPluggedKeys] = useState<Partial<Record<AgentProviderId, ProviderKeyConfig>>>(
-    () => loadSessionPluggedKeys()
+    () => loadPersistedPluggedKeys()
   );
   const [testingProviderId, setTestingProviderId] = useState<AgentProviderId | null>(null);
   const [refreshingCatalog, setRefreshingCatalog] = useState(false);
@@ -136,13 +160,9 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const [loadingUsage, setLoadingUsage] = useState(false);
   const [monthlyBudgetUsd, setMonthlyBudgetUsd] = useState<number>(() => loadCreditBudgetUsd());
 
-  // Persist plugged-in BYOK keys in browser sessionStorage so reloads keep active session setup
+  // Persist plugged-in BYOK keys in localStorage so reloads and APK restarts keep saved keys
   useEffect(() => {
-    try {
-      window.sessionStorage.setItem(SESSION_KEYS_STORAGE, JSON.stringify(pluggedKeys));
-    } catch {
-      // Ignore storage quota issues
-    }
+    savePersistedPluggedKeys(pluggedKeys);
   }, [pluggedKeys]);
 
   const handleUpdateMonthlyBudgetUsd = useCallback((nextBudget: number) => {
@@ -187,7 +207,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     }
   }, [activeTab, isAuthenticated, loadAuthenticatedUsage]);
 
-  const providers = useMemo(
+  const allProviders = useMemo(
     () =>
       buildModelLibraryCatalog({
         serverProviders,
@@ -196,13 +216,31 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     [serverProviders, pluggedKeys]
   );
 
-  const activeProviderId = agentConfig.provider;
-  const activeModelId = agentConfig.model;
+  // Only expose active providers (NVIDIA NIM); all others appear under Settings -> Coming Soon
+  const providers = useMemo(
+    () => allProviders.filter((p) => isProviderActive(p.id)),
+    [allProviders]
+  );
+
+  const activeProviderId: AgentProviderId = isProviderActive(agentConfig.provider)
+    ? agentConfig.provider
+    : providers[0]?.id ?? 'nvidia';
 
   const activeProviderEntry = useMemo(
     () => providers.find((p) => p.id === activeProviderId) ?? providers[0],
     [providers, activeProviderId]
   );
+
+  const activeModelId = useMemo(() => {
+    if (isProviderActive(agentConfig.provider) && agentConfig.model) {
+      return agentConfig.model;
+    }
+    return (
+      activeProviderEntry?.models[0]?.modelId ??
+      getProviderDefinition(activeProviderId).models[0]?.id ??
+      'meta/llama-3.3-70b-instruct'
+    );
+  }, [agentConfig.provider, agentConfig.model, activeProviderEntry, activeProviderId]);
 
   const activeConversation = useMemo(() => {
     if (data.conversations.length === 0) return null;
@@ -243,32 +281,67 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     async (
       providerId: AgentProviderId,
       input: { apiKey?: string; secondaryKey?: string; baseUrl?: string }
-    ) => {
+    ): Promise<{ syncedToCloud: boolean; notice?: string }> => {
       const nowIso = new Date().toISOString();
-      setPluggedKeys((prev) => ({
-        ...prev,
-        [providerId]: {
-          apiKey: input.apiKey || undefined,
-          secondaryKey: input.secondaryKey || undefined,
-          baseUrl: input.baseUrl || undefined,
-          updatedAt: nowIso,
-          lastTestOk: undefined,
-          lastTestMessage: 'Saved for this session. Click Test to verify connectivity.',
-        },
-      }));
+      const baseEntry: ProviderKeyConfig = {
+        apiKey: input.apiKey || undefined,
+        secondaryKey: input.secondaryKey || undefined,
+        baseUrl: input.baseUrl || undefined,
+        updatedAt: nowIso,
+        lastTestOk: undefined,
+        lastTestMessage: 'Saved on this device. Click Test to verify connectivity.',
+      };
+
+      setPluggedKeys((prev) => {
+        const next = { ...prev, [providerId]: baseEntry };
+        savePersistedPluggedKeys(next);
+        return next;
+      });
 
       if (isAuthenticated) {
-        const res = await saveUserProviderKey(
-          {
-            provider: providerId,
-            apiKey: input.apiKey,
-            secondaryKey: input.secondaryKey,
-            baseUrl: input.baseUrl,
-          },
-          agentConfig.apiBaseUrl
-        );
-        setServerProviders(res.catalog.providers);
+        try {
+          const res = await saveUserProviderKey(
+            {
+              provider: providerId,
+              apiKey: input.apiKey,
+              secondaryKey: input.secondaryKey,
+              baseUrl: input.baseUrl,
+            },
+            agentConfig.apiBaseUrl
+          );
+          setServerProviders(res.catalog.providers);
+          setPluggedKeys((prev) => {
+            const existing = prev[providerId] ?? baseEntry;
+            const next = {
+              ...prev,
+              [providerId]: {
+                ...existing,
+                lastTestMessage: 'Saved on this device and synced to your account. Click Test to verify connectivity.',
+              },
+            };
+            savePersistedPluggedKeys(next);
+            return next;
+          });
+          return { syncedToCloud: true };
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : 'Unable to sync to server.';
+          const notice = `Key saved on this device and ready to use. Cloud sync skipped: ${reason}`;
+          setPluggedKeys((prev) => {
+            const existing = prev[providerId] ?? baseEntry;
+            const next = {
+              ...prev,
+              [providerId]: {
+                ...existing,
+                lastTestMessage: notice,
+              },
+            };
+            savePersistedPluggedKeys(next);
+            return next;
+          });
+          return { syncedToCloud: false, notice };
+        }
       }
+      return { syncedToCloud: false };
     },
     [isAuthenticated, agentConfig.apiBaseUrl]
   );

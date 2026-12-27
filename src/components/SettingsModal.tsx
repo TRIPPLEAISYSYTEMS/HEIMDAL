@@ -8,10 +8,12 @@ import { parseFullHeimdalBackupJson } from '../lib/v2CloudSync';
 import { PrimaryFocusCategory } from '../types/neuralTrack';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
-  AGENT_PROVIDERS,
   AGENT_VOICE_OPTIONS,
   DEFAULT_AGENT_SETTINGS,
+  getActiveAgentProviders,
+  getComingSoonAgentProviders,
   getProviderDefinition,
+  isProviderActive,
   type AgentProviderId,
   type AgentProviderStatus,
   type AgentReasoningDepth,
@@ -100,8 +102,12 @@ export const SettingsModal: React.FC = () => {
     setGymRunStreakDays(state.gymRunStreakDays);
     setAcademicsStreakDays(state.academicsStreakDays);
     const ag = state.settings.agent ?? DEFAULT_AGENT_SETTINGS;
-    setAgentProvider(ag.provider);
-    setAgentModel(ag.model);
+    const resolvedProvider: AgentProviderId = isProviderActive(ag.provider) ? ag.provider : 'nvidia';
+    const resolvedDef = getProviderDefinition(resolvedProvider);
+    setAgentProvider(resolvedProvider);
+    setAgentModel(
+      isProviderActive(ag.provider) && ag.model ? ag.model : resolvedDef.models[0]?.id ?? ''
+    );
     setAgentName(ag.agentName);
     setAgentVoice(ag.voiceName);
     setAgentDepth(ag.reasoningDepth);
@@ -134,8 +140,12 @@ export const SettingsModal: React.FC = () => {
 
   if (!state.settingsOpen) return null;
 
-  const selectedProviderDef = getProviderDefinition(agentProvider);
-  const selectedProviderStatus = providerStatuses.find((p) => p.id === agentProvider);
+  const activeProviders = getActiveAgentProviders();
+  const comingSoonProviders = getComingSoonAgentProviders();
+  const selectedProviderDef = getProviderDefinition(
+    isProviderActive(agentProvider) ? agentProvider : activeProviders[0]?.id ?? 'nvidia'
+  );
+  const selectedProviderStatus = providerStatuses.find((p) => p.id === selectedProviderDef.id);
 
   const handleProviderChange = (nextProvider: AgentProviderId) => {
     setAgentProvider(nextProvider);
@@ -368,7 +378,7 @@ export const SettingsModal: React.FC = () => {
                 </h3>
               </div>
               <span className="font-mono text-mono-sm text-on-surface-variant">
-                {AGENT_PROVIDERS.length} providers supported · live discovery in Intelligence
+                NVIDIA NIM active · {comingSoonProviders.length} more coming soon
               </span>
             </div>
 
@@ -376,11 +386,11 @@ export const SettingsModal: React.FC = () => {
               <label className="flex flex-col gap-1 min-w-0">
                 <span className="text-body-sm text-on-surface-variant">Active AI Provider</span>
                 <select
-                  value={agentProvider}
+                  value={selectedProviderDef.id}
                   onChange={(e) => handleProviderChange(e.target.value as AgentProviderId)}
                   className="w-full min-w-0 glass-input rounded px-3 py-1.5 text-body-sm text-on-surface focus:border-primary focus:outline-none"
                 >
-                  {AGENT_PROVIDERS.map((p) => {
+                  {activeProviders.map((p) => {
                     const st = providerStatuses.find((s) => s.id === p.id);
                     const tag = st ? (st.configured ? ' [Key Ready]' : ' [Missing Secret]') : '';
                     return (
@@ -466,9 +476,9 @@ export const SettingsModal: React.FC = () => {
                 <code className="font-mono">.env</code>). Keys stay server-side and are never stored in the browser.
               </p>
               <div className="flex flex-wrap gap-1.5 pt-1">
-                {AGENT_PROVIDERS.map((p) => {
+                {activeProviders.map((p) => {
                   const st = providerStatuses.find((s) => s.id === p.id);
-                  const active = p.id === agentProvider;
+                  const active = p.id === selectedProviderDef.id;
                   return (
                     <button
                       key={p.id}
@@ -482,10 +492,25 @@ export const SettingsModal: React.FC = () => {
                           : 'glass-btn text-on-surface-variant hover:text-on-surface'
                       }`}
                     >
-                      {p.name.split(' ')[0]}
+                      {p.name}
                     </button>
                   );
                 })}
+              </div>
+              <div className="pt-2 border-t border-outline-variant/60 flex flex-col gap-1.5">
+                <span className="font-label text-[11px] uppercase tracking-wider text-on-surface-variant">
+                  Coming Soon ({comingSoonProviders.length})
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {comingSoonProviders.map((p) => (
+                    <span
+                      key={p.id}
+                      className="px-2 py-0.5 rounded-md bg-surface-container border border-outline-variant/60 font-mono text-[11px] text-on-surface-variant/80 whitespace-nowrap"
+                    >
+                      {p.name} · Soon
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
 

@@ -711,6 +711,20 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   apiBaseUrl: '',
 };
 
+export const ACTIVE_PROVIDER_IDS: readonly AgentProviderId[] = ['nvidia'] as const;
+
+export function isProviderActive(id: AgentProviderId | string): boolean {
+  return (ACTIVE_PROVIDER_IDS as readonly string[]).includes(id);
+}
+
+export function getActiveAgentProviders(): AgentProviderDefinition[] {
+  return AGENT_PROVIDERS.filter((p) => isProviderActive(p.id));
+}
+
+export function getComingSoonAgentProviders(): AgentProviderDefinition[] {
+  return AGENT_PROVIDERS.filter((p) => !isProviderActive(p.id));
+}
+
 export function getProviderDefinition(id: AgentProviderId | string): AgentProviderDefinition {
   return AGENT_PROVIDERS.find((p) => p.id === id) ?? AGENT_PROVIDERS[0];
 }

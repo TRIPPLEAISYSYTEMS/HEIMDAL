@@ -1,17 +1,22 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   CheckCircle2,
+  Clock,
   ExternalLink,
   Globe,
   HardDrive,
   KeyRound,
   Power,
   RefreshCw,
-  Server,
   ShieldAlert,
   Wifi,
 } from 'lucide-react';
-import type { AgentProviderId } from '../../lib/agentProviders';
+import {
+  getActiveAgentProviders,
+  getComingSoonAgentProviders,
+  isProviderActive,
+  type AgentProviderId,
+} from '../../lib/agentProviders';
 import type {
   CredentialStatus,
   FreeTierStatus,
@@ -29,16 +34,6 @@ interface ProviderConnectionsPanelProps {
   testingProviderId: AgentProviderId | null;
   refreshingProviderId: AgentProviderId | 'all' | null;
 }
-
-const PRIORITY_PROVIDER_IDS = new Set<AgentProviderId>([
-  'gemini',
-  'openrouter',
-  'groq',
-  'cloudflare',
-  'cerebras',
-  'huggingface',
-  'ollama',
-]);
 
 const STATUS_META: Record<CredentialStatus, { label: string; cls: string }> = {
   test_passed: { label: 'Verified Ready', cls: 'text-success' },
@@ -63,31 +58,12 @@ export const ProviderConnectionsPanel: React.FC<ProviderConnectionsPanelProps> =
   onTestProvider,
   onToggleProvider,
   onRefreshCatalog,
-  onConfigureOllama,
   testingProviderId,
   refreshingProviderId,
 }) => {
-  const [filter, setFilter] = useState<'priority' | 'configured' | 'all'>('priority');
-  const [ollamaUrlInput, setOllamaUrlInput] = useState(
-    providers.find((p) => p.id === 'ollama')?.endpointDisplay || 'http://127.0.0.1:11434'
-  );
-  const [savingOllama, setSavingOllama] = useState(false);
-
-  const visibleProviders = providers.filter((p) => {
-    if (filter === 'configured') return p.configured;
-    if (filter === 'priority') return PRIORITY_PROVIDER_IDS.has(p.id) || p.configured;
-    return true;
-  });
-
-  const handleOllamaSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingOllama(true);
-    try {
-      await onConfigureOllama(ollamaUrlInput.trim());
-    } finally {
-      setSavingOllama(false);
-    }
-  };
+  const activeProviders = providers.filter((p) => isProviderActive(p.id));
+  const activeFallbackDefs = activeProviders.length === 0 ? getActiveAgentProviders() : [];
+  const comingSoonProviders = getComingSoonAgentProviders();
 
   return (
     <div className="flex flex-col gap-4">
@@ -95,35 +71,14 @@ export const ProviderConnectionsPanel: React.FC<ProviderConnectionsPanelProps> =
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-3">
           <div>
             <h2 className="font-title text-title-sm text-on-surface">
-              Server-Managed AI Provider Connections
+              Active AI Provider · NVIDIA NIM
             </h2>
             <p className="text-xs text-on-surface-variant mt-0.5">
-              API secrets are read strictly on the backend from environment variables or host secrets and are never stored in browser storage.
+              NVIDIA NIM is currently enabled for chat, routing, and live model discovery. Server secrets are read strictly from environment variables or host secrets.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg bg-surface-container p-0.5 border border-outline-variant">
-              {(
-                [
-                  { id: 'priority', label: 'Priority & Ready' },
-                  { id: 'configured', label: 'Configured' },
-                  { id: 'all', label: `All (${providers.length})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setFilter(tab.id)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-label cursor-pointer whitespace-nowrap shrink-0 ${
-                    filter === tab.id ? 'glass-btn-cyan text-primary' : 'text-on-surface-variant'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
+          {activeProviders.length > 0 && (
             <button
               type="button"
               disabled={Boolean(refreshingProviderId) || loading}
@@ -133,13 +88,13 @@ export const ProviderConnectionsPanel: React.FC<ProviderConnectionsPanelProps> =
               <RefreshCw
                 className={`w-3.5 h-3.5 ${refreshingProviderId === 'all' ? 'animate-spin' : ''}`}
               />
-              <span>Refresh Catalogues</span>
+              <span>Refresh Catalogue</span>
             </button>
-          </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-          {visibleProviders.map((provider) => {
+        <div className="grid grid-cols-1 gap-3">
+          {activeProviders.map((provider) => {
             const statusInfo = STATUS_META[provider.credentialStatus] ?? STATUS_META.not_configured;
             const freeInfo = FREE_META[provider.freeTierSummary];
             const isTesting = testingProviderId === provider.id;
@@ -152,18 +107,13 @@ export const ProviderConnectionsPanel: React.FC<ProviderConnectionsPanelProps> =
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    {provider.isLocal ? (
-                      <HardDrive className="w-4 h-4 text-success shrink-0" />
-                    ) : (
-                      <Globe className="w-4 h-4 text-primary shrink-0" />
-                    )}
+                    <Globe className="w-4 h-4 text-primary shrink-0" />
                     <div className="min-w-0">
                       <h3 className="font-title text-title-sm text-on-surface truncate">
                         {provider.name}
                       </h3>
                       <p className="font-mono text-[11px] text-on-surface-variant">
-                        {provider.isLocal ? 'Local Endpoint' : 'Cloud API'} ·{' '}
-                        <span className={freeInfo.cls}>{freeInfo.label}</span>
+                        Cloud API · <span className={freeInfo.cls}>{freeInfo.label}</span>
                       </p>
                     </div>
                   </div>
@@ -195,12 +145,6 @@ export const ProviderConnectionsPanel: React.FC<ProviderConnectionsPanelProps> =
                     <KeyRound className="w-3.5 h-3.5 text-primary shrink-0" />
                     <span>
                       Env: <code className="text-primary">{provider.envVar}</code>
-                      {provider.secondaryEnvVar && (
-                        <>
-                          {' '}
-                          + <code className="text-primary">{provider.secondaryEnvVar}</code>
-                        </>
-                      )}
                     </span>
                   </span>
 
@@ -209,39 +153,6 @@ export const ProviderConnectionsPanel: React.FC<ProviderConnectionsPanelProps> =
                     {typeof provider.lastLatencyMs === 'number' && ` · ${provider.lastLatencyMs}ms`}
                   </span>
                 </div>
-
-                {provider.id === 'ollama' && (
-                  <form
-                    onSubmit={handleOllamaSubmit}
-                    className="rounded-lg glass-panel p-2.5 flex flex-col gap-2 border border-outline-variant/60"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="font-label text-on-surface inline-flex items-center gap-1">
-                        <Server className="w-3.5 h-3.5 text-success" />
-                        Ollama Endpoint URL (Local or Private HTTPS Tunnel)
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="url"
-                        value={ollamaUrlInput}
-                        onChange={(e) => setOllamaUrlInput(e.target.value)}
-                        placeholder="http://127.0.0.1:11434 or https://ollama-host.ts.net"
-                        className="flex-1 min-w-0 glass-input rounded-lg px-2.5 py-1 font-mono text-xs text-on-surface"
-                      />
-                      <button
-                        type="submit"
-                        disabled={savingOllama}
-                        className="px-2.5 py-1 rounded-lg glass-btn-cyan text-xs font-label cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        {savingOllama ? 'Saving...' : 'Apply & Discover'}
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-on-surface-variant">
-                      <code>127.0.0.1</code> only connects when the Node server runs on your machine. On hosted cloud servers, connect via an HTTPS tunnel (e.g. Tailscale Funnel or Cloudflare Tunnel) and set <code>ALLOW_LOCAL_AI=true</code>.
-                    </p>
-                  </form>
-                )}
 
                 {provider.lastError && (
                   <div className="rounded-lg glass-tint-amber px-2.5 py-1.5 text-[11px] text-warning flex items-start gap-1.5">
@@ -312,6 +223,100 @@ export const ProviderConnectionsPanel: React.FC<ProviderConnectionsPanelProps> =
                     </button>
                   </div>
                 </div>
+              </article>
+            );
+          })}
+
+          {activeFallbackDefs.map((def) => {
+            const freeInfo = FREE_META[def.freeTierSummary];
+            return (
+              <article
+                key={def.id}
+                className="glass-tint-slate rounded-xl p-3.5 border border-outline-variant flex flex-col gap-2.5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Globe className="w-4 h-4 text-primary shrink-0" />
+                    <div className="min-w-0">
+                      <h3 className="font-title text-title-sm text-on-surface truncate">
+                        {def.name}
+                      </h3>
+                      <p className="font-mono text-[11px] text-on-surface-variant">
+                        Cloud API · <span className={freeInfo.cls}>{freeInfo.label}</span>
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-mono text-xs text-primary">Active Provider</span>
+                </div>
+                <p className="text-xs text-on-surface-variant leading-relaxed">
+                  {def.description}
+                </p>
+                <div className="rounded-lg bg-surface-container/70 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                  <span className="inline-flex items-center gap-1.5 text-on-surface">
+                    <KeyRound className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <span>
+                      Env: <code className="text-primary">{def.envVar}</code>
+                    </span>
+                  </span>
+                  <span className="text-on-surface-variant">
+                    Configure in Intelligence → Models &amp; Keys or server environment
+                  </span>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Coming Soon AI Providers Section */}
+      <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-3">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-primary shrink-0" />
+            <div>
+              <h2 className="font-title text-title-sm text-on-surface">
+                Coming Soon AI Providers ({comingSoonProviders.length})
+              </h2>
+              <p className="text-xs text-on-surface-variant mt-0.5">
+                These models are paused while Heimdal runs exclusively on NVIDIA NIM. They will return in a future release.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          {comingSoonProviders.map((provider) => {
+            const freeInfo = FREE_META[provider.freeTierSummary];
+            return (
+              <article
+                key={provider.id}
+                className="rounded-xl p-3.5 border border-outline-variant/60 bg-surface-container/40 flex flex-col gap-2 opacity-80"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {provider.isLocal ? (
+                      <HardDrive className="w-4 h-4 text-on-surface-variant shrink-0" />
+                    ) : (
+                      <Globe className="w-4 h-4 text-on-surface-variant shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <h3 className="font-title text-sm font-medium text-on-surface truncate">
+                        {provider.name}
+                      </h3>
+                      <p className="font-mono text-[11px] text-on-surface-variant">
+                        <span className={freeInfo.cls}>{freeInfo.label}</span> · {provider.models.length}{' '}
+                        {provider.models.length === 1 ? 'model' : 'models'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-mono text-[11px] text-warning whitespace-nowrap shrink-0">
+                    Coming Soon
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-on-surface-variant leading-relaxed line-clamp-2">
+                  {provider.description}
+                </p>
               </article>
             );
           })}

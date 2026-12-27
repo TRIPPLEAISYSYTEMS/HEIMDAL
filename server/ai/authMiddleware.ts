@@ -34,12 +34,17 @@ let cachedSupabaseAdminClient: SupabaseClient | null | undefined;
 function getSupabaseServerConfig(): { url: string; verificationKey: string; serviceRoleKey: string } {
   const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
   const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
   return {
     url,
     verificationKey: serviceRoleKey || anonKey,
     serviceRoleKey,
   };
+}
+
+export function isSupabaseAuthConfigured(): boolean {
+  const { url, verificationKey } = getSupabaseServerConfig();
+  return Boolean(url && verificationKey);
 }
 
 export function getSupabaseAdminClient(): SupabaseClient | null {
@@ -168,6 +173,16 @@ export function createRequireAuthMiddleware(options: AuthMiddlewareOptions = {})
       res.status(401).json({
         error: 'Authentication required. Provide a valid session bearer token.',
         code: 'auth_required',
+      });
+      return;
+    }
+
+    const usingDefaultVerifier = !options.verifyToken;
+    if (usingDefaultVerifier && !isSupabaseAuthConfigured()) {
+      res.status(503).json({
+        error:
+          'Server session verification is not configured (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY). Your key can still stay saved locally on this device.',
+        code: 'auth_not_configured',
       });
       return;
     }
