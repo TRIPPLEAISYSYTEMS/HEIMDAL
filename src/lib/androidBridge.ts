@@ -4,9 +4,9 @@ import type { AchievementPointEntry } from '../types/heimdalV2';
 export const HEIMDAL_GITHUB_PAGES_URL = 'https://trippleaisysytems.github.io/HEIMDAL/';
 export const HEIMDAL_ANDROID_PACKAGE_ID = 'com.trippleaisystems.heimdal';
 export const HEIMDAL_APK_VERSION = '1.0.0';
-export const HEIMDAL_RELEASES_URL = 'https://github.com/trippleaisysytems/HEIMDAL/releases';
+export const HEIMDAL_RELEASES_URL = 'https://github.com/TRIPPLEAISYSYTEMS/HEIMDAL/releases';
 export const HEIMDAL_ACTIONS_APK_URL =
-  'https://github.com/trippleaisysytems/HEIMDAL/actions/workflows/build-android-apk.yml';
+  'https://github.com/TRIPPLEAISYSYTEMS/HEIMDAL/actions/workflows/build-android-apk.yml';
 
 export interface HeimdalWidgetTask {
   id: string;

@@ -19,9 +19,32 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.1';
+export const APP_RELEASE_VERSION = '2.7.2';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.2',
+    date: '2026-12-27',
+    title: 'Align Exact GitHub Org Casing & Add OIDC Claim Diagnostics',
+    summary:
+      'Aligned all GitHub repository URLs and AWS OIDC trust defaults to TRIPPLEAISYSYTEMS/HEIMDAL (verified directly from the live GitHub URL) while keeping the lowercase GitHub Pages hostname, and added non-secret OIDC claim logging to deploy-aws-backend.yml.',
+    noticeBanner:
+      'Update v2.7.2: Aligned GitHub org URLs/OIDC default to TRIPPLEAISYSYTEMS/HEIMDAL and added OIDC claim diagnostics.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Exact GitHub Repo Casing Aligned',
+        detail:
+          'Updated infra/aws/github-oidc-role.yaml, androidBridge.ts, android/README.md, SettingsModal, SettingsView, and docs/security/01-security-rules.md to TRIPPLEAISYSYTEMS/HEIMDAL.',
+      },
+      {
+        category: 'improvement',
+        title: 'Non-Secret OIDC Claim Diagnostics',
+        detail:
+          'deploy-aws-backend.yml now prints iss, aud, sub, repository, and ref before STS AssumeRoleWithWebIdentity so trust-policy vs. managed RCP blocks are immediately visible.',
+      },
+    ],
+  },
   {
     version: '2.7.1',
     date: '2026-12-27',

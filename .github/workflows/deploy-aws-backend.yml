@@ -41,6 +41,21 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.check.outputs.configured == 'true'
 
+      - name: Inspect GitHub OIDC claim metadata (non-secret)
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          node -e '
+            (async () => {
+              const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+              const tok = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+              if (!url || !tok) { console.log("No OIDC request env present"); return; }
+              const res = await fetch(url + "&audience=sts.amazonaws.com", { headers: { Authorization: "Bearer " + tok } });
+              const data = await res.json();
+              const payload = JSON.parse(Buffer.from(data.value.split(".")[1], "base64url").toString());
+              console.log(JSON.stringify({ iss: payload.iss, aud: payload.aud, sub: payload.sub, repository: payload.repository, ref: payload.ref }, null, 2));
+            })();
+          '
+
       - name: Configure AWS credentials via OIDC
         if: steps.check.outputs.configured == 'true'
         uses: aws-actions/configure-aws-credentials@v4

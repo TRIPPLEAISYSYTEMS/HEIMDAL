@@ -1,12 +1,12 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
-  GitHub Actions OIDC Provider + Deploy Role for trippleaisysytems/HEIMDAL
+  GitHub Actions OIDC Provider + Deploy Role for TRIPPLEAISYSYTEMS/HEIMDAL
   (allows zero-secret deploys to AWS eu-north-1 without long-lived access keys).
 
 Parameters:
   GitHubOrg:
     Type: String
-    Default: trippleaisysytems
+    Default: TRIPPLEAISYSYTEMS
     Description: Exact GitHub org/username (case-sensitive for OIDC sub matching).
   GitHubRepo:
     Type: String

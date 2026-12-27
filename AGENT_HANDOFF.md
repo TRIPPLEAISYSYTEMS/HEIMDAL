@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.1` (2026-12-27)
+- **Latest Version:** `v2.7.2` (2026-12-27)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,23 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.2 — 2026-12-27 — Align Exact `TRIPPLEAISYSYTEMS/HEIMDAL` Casing & Diagnose AWS OIDC Block
+- **Author:** AI Coding Agent
+- **User Request:** GitHub Actions OIDC deploy still failed with `Not authorized to perform sts:AssumeRoleWithWebIdentity` after updating `GitHubOrg` to lowercase `trippleaisysytems`; screenshot revealed the live GitHub URL is uppercase `https://github.com/TRIPPLEAISYSYTEMS/HEIMDAL/`.
+- **Root-Cause Findings:**
+  - Verified live GitHub org casing is **`TRIPPLEAISYSYTEMS`** (uppercase), while GitHub Pages DNS origin remains lowercase `https://trippleaisysytems.github.io`.
+  - Because **both** uppercase and lowercase `GitHubOrg` failed `sts:AssumeRoleWithWebIdentity`, the likely blocker is either (a) the new AWS experience's managed **Resource Control Policy (`ManagedAccountResourceControlPolicy` / `DenyAnyoneOutsideMyOrgAndAWS`)** denying external `sts:AssumeRoleWithWebIdentity`, (b) a mismatched `AWS_DEPLOY_ROLE_ARN` secret or branch/environment `sub` claim, or (c) OIDC provider audience config.
+- **Changes Made:**
+  - Reverted/aligned GitHub org casing to **`TRIPPLEAISYSYTEMS/HEIMDAL`** across `infra/aws/github-oidc-role.yaml`, `src/components/SettingsModal.tsx`, `src/views/SettingsView.tsx`, `src/lib/androidBridge.ts` (`HEIMDAL_RELEASES_URL`, `HEIMDAL_ACTIONS_APK_URL`), `android/README.md`, and `docs/security/01-security-rules.md`.
+  - Kept `https://trippleaisysytems.github.io` lowercase for DNS/Pages/CORS and `com.trippleaisystems.heimdal` unchanged for Android.
+  - Added a non-secret OIDC claim inspection step (`iss`, `aud`, `sub`, `repository`, `ref`) in `.github/workflows/deploy-aws-backend.yml` before `aws-actions/configure-aws-credentials@v4`.
+  - Synced `src/data/releaseNotes.ts` to `2.7.2`.
+- **Manual Follow-Ups Required:**
+  - Check the exact denial message in AWS **CloudShell** (`aws iam get-role` + `aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity`). If `ManagedAccountResourceControlPolicy` (`DenyAnyoneOutsideMyOrgAndAWS`) is blocking external OIDC, use local CLI / CloudShell deploy (`infra/aws/deploy-eu-north-1.sh`) instead.
+- **Verification:** `compile_applet` and `lint_applet` run post-edit.
+
+---
 
 ### v2.7.1 — 2026-12-27 — Standardize GitHub Org Capitalization (`trippleaisysytems/HEIMDAL`)
 - **Author:** AI Coding Agent

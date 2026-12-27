@@ -707,7 +707,7 @@ export const SettingsModal: React.FC = () => {
             </span>
             <div className="flex flex-wrap gap-2.5">
               <a
-                href="https://github.com/trippleaisysytems/HEIMDAL"
+                href="https://github.com/TRIPPLEAISYSYTEMS/HEIMDAL"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-3.5 py-2 rounded-lg glass-btn-cyan font-label text-label-sm inline-flex items-center gap-2 text-primary"

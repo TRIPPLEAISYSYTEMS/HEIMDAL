@@ -20,7 +20,7 @@ Because the web app loads online from GitHub Pages, every UI/feature deployment 
 ## Building the APK
 
 ### Option 1: GitHub Actions (Recommended)
-1. Push this repository to GitHub (`trippleaisysytems/HEIMDAL`).
+1. Push this repository to GitHub (`TRIPPLEAISYSYTEMS/HEIMDAL`).
 2. Go to **Actions → Build Heimdal Android APK → Run workflow** (or push a tag like `v1.0.0` to also create a GitHub Release).
 3. Download **`Heimdal-v1.0.0-apk`** from the workflow run artifacts (or from the Releases page on tag pushes) and install it on your Android device (Android 8.0 / API 26+).
 
