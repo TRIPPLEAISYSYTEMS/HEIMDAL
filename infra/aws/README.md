@@ -23,9 +23,18 @@ chmod +x infra/aws/setup-agent-toolkit.sh infra/aws/deploy-eu-north-1.sh
 After setup, add `"env": { "AWS_MCP_PROXY_PROFILES": "heimdal" }` to the `aws-mcp` entry in each AI tool MCP config file.
 
 ## 2. Deploy the Backend to `eu-north-1`
+
+**Option A — From your computer:**
 ```bash
 ALLOWED_ORIGIN="https://trippleaisysytems.github.io" ./infra/aws/deploy-eu-north-1.sh
 ```
+
+**Option B — From GitHub Actions (zero long-lived keys):**
+1. In the **AWS Management Console** (`eu-north-1`) → **CloudFormation** → **Create stack**, upload `infra/aws/github-oidc-role.yaml` and create the stack (check `CAPABILITY_NAMED_IAM`).
+2. Copy the `GitHubDeployRoleArn` output into GitHub repo **Settings → Secrets and variables → Actions → New repository secret** named **`AWS_DEPLOY_ROLE_ARN`**.
+3. Open **GitHub Actions → Deploy Heimdal Backend (AWS eu-north-1) → Run workflow**.
+
+> Note: Deployed services show up inside the **AWS Management Console** (CloudFormation, ECS, ECR, Secrets Manager in `eu-north-1`), not on the `settings.aws.com/projects` overview page.
 
 Note the `ApiBaseUrl` and `SecretArn` printed at the end.
 
