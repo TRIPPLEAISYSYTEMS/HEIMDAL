@@ -796,6 +796,34 @@ export async function streamAgentTurn(
   let finalResult: StreamTurnResult | null = null;
   let streamError: string | null = null;
 
+  const processFrame = (frame: string) => {
+    const lines = frame.split(/\r?\n/);
+    let eventType = 'message';
+    let dataLine = '';
+    for (const line of lines) {
+      if (line.startsWith(':')) continue;
+      if (line.startsWith('event:')) eventType = line.slice(6).trim();
+      if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+    }
+    if (!dataLine) return;
+    try {
+      const parsed = JSON.parse(dataLine);
+      if (eventType === 'delta' && typeof parsed.text === 'string') {
+        onDelta(parsed.text);
+      } else if (eventType === 'step') {
+        onStep(parsed);
+      } else if (eventType === 'route') {
+        options?.onRoute?.(parsed as RouteSelectionExplanation);
+      } else if (eventType === 'result') {
+        finalResult = parsed as StreamTurnResult;
+      } else if (eventType === 'error' && typeof parsed.error === 'string') {
+        streamError = parsed.error;
+      }
+    } catch {
+      // Ignore malformed SSE chunk
+    }
+  };
+
   try {
     while (true) {
       if (options?.abortSignal?.aborted) {
@@ -807,33 +835,12 @@ export async function streamAgentTurn(
       buffer += decoder.decode(value, { stream: true });
       const frames = buffer.split(/\r?\n\r?\n/);
       buffer = frames.pop() ?? '';
-
       for (const frame of frames) {
-        const lines = frame.split(/\r?\n/);
-        let eventType = 'message';
-        let dataLine = '';
-        for (const line of lines) {
-          if (line.startsWith('event:')) eventType = line.slice(6).trim();
-          if (line.startsWith('data:')) dataLine += line.slice(5).trim();
-        }
-        if (!dataLine) continue;
-        try {
-          const parsed = JSON.parse(dataLine);
-          if (eventType === 'delta' && typeof parsed.text === 'string') {
-            onDelta(parsed.text);
-          } else if (eventType === 'step') {
-            onStep(parsed);
-          } else if (eventType === 'route') {
-            options?.onRoute?.(parsed as RouteSelectionExplanation);
-          } else if (eventType === 'result') {
-            finalResult = parsed as StreamTurnResult;
-          } else if (eventType === 'error' && typeof parsed.error === 'string') {
-            streamError = parsed.error;
-          }
-        } catch {
-          // Ignore malformed SSE chunk
-        }
+        processFrame(frame);
       }
+    }
+    if (buffer.trim()) {
+      processFrame(buffer);
     }
   } finally {
     try {

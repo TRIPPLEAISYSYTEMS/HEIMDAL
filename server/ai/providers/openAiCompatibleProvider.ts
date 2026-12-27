@@ -296,13 +296,17 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
           choices?: {
             message?: {
               content?: string | null;
+              reasoning_content?: string | null;
               tool_calls?: { id?: string; function?: { name?: string; arguments?: unknown } }[];
             };
           }[];
         };
 
         const msg = json.choices?.[0]?.message;
-        const replyText = typeof msg?.content === 'string' ? msg.content : '';
+        const primaryText = typeof msg?.content === 'string' ? msg.content : '';
+        const reasoningFallback =
+          typeof msg?.reasoning_content === 'string' ? msg.reasoning_content : '';
+        const replyText = primaryText.trim() ? primaryText : reasoningFallback.trim();
         const toolCalls = safeParseToolCalls(msg?.tool_calls ?? []);
         const inputTokens = json.usage?.prompt_tokens ?? Math.ceil(ctx.systemInstruction.length / 4);
         const outputTokens = json.usage?.completion_tokens ?? Math.ceil(replyText.length / 4);
@@ -438,6 +442,7 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
         }
 
         let replyText = '';
+        let reasoningText = '';
         let inputTokens = Math.ceil(ctx.systemInstruction.length / 4);
         let outputTokens = 0;
         const toolAccum = new Map<
@@ -456,6 +461,7 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
                 choices?: {
                   delta?: {
                     content?: string | null;
+                    reasoning_content?: string | null;
                     tool_calls?: {
                       index?: number;
                       id?: string;
@@ -483,6 +489,9 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
               }
 
               const delta = parsed.choices?.[0]?.delta;
+              if (typeof delta?.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
+                reasoningText += delta.reasoning_content;
+              }
               if (typeof delta?.content === 'string' && delta.content.length > 0) {
                 emittedAnyDelta = true;
                 replyText += delta.content;
@@ -511,8 +520,14 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
           signal
         );
 
+        const finalReplyText = replyText.trim() ? replyText : reasoningText.trim();
+        if (!replyText.trim() && finalReplyText) {
+          emittedAnyDelta = true;
+          onDelta(finalReplyText);
+        }
+
         if (outputTokens === 0) {
-          outputTokens = Math.ceil(replyText.length / 4);
+          outputTokens = Math.ceil(finalReplyText.length / 4);
         }
 
         const toolCalls: AgentToolCall[] = [];
@@ -533,8 +548,18 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
           toolCalls.push({ id: item.id, name: item.name, args });
         }
 
+        if (!finalReplyText && toolCalls.length === 0) {
+          throw new ProviderCallError({
+            providerId: ctx.providerId,
+            modelId: ctx.modelId,
+            code: 'unknown',
+            retryable: true,
+            message: `${ctx.modelId} returned an empty response. Try retrying or choosing another NVIDIA NIM model.`,
+          });
+        }
+
         return {
-          replyText,
+          replyText: finalReplyText,
           toolCalls,
           inputTokens,
           outputTokens,

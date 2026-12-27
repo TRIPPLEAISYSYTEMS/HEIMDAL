@@ -281,7 +281,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     async (
       providerId: AgentProviderId,
       input: { apiKey?: string; secondaryKey?: string; baseUrl?: string }
-    ): Promise<{ syncedToCloud: boolean; notice?: string }> => {
+    ): Promise<{ syncedToCloud: boolean; notice?: string; syncWarning?: string }> => {
       const nowIso = new Date().toISOString();
       const baseEntry: ProviderKeyConfig = {
         apiKey: input.apiKey || undefined,
@@ -325,7 +325,8 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           return { syncedToCloud: true };
         } catch (err) {
           const reason = err instanceof Error ? err.message : 'Unable to sync to server.';
-          const notice = `Key saved on this device and ready to use. Cloud sync skipped: ${reason}`;
+          const syncWarning = `Cloud sync skipped: ${reason}`;
+          const notice = `Key saved on this device and ready to use. ${syncWarning}`;
           setPluggedKeys((prev) => {
             const existing = prev[providerId] ?? baseEntry;
             const next = {
@@ -338,7 +339,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             savePersistedPluggedKeys(next);
             return next;
           });
-          return { syncedToCloud: false, notice };
+          return { syncedToCloud: false, notice: 'Key saved on this device and ready to use.', syncWarning };
         }
       }
       return { syncedToCloud: false };
@@ -351,6 +352,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       setPluggedKeys((prev) => {
         const next = { ...prev };
         delete next[providerId];
+        savePersistedPluggedKeys(next);
         return next;
       });
       if (isAuthenticated) {
@@ -386,7 +388,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
         setPluggedKeys((prev) => {
           const existing = prev[providerId];
-          return {
+          const next = {
             ...prev,
             [providerId]: {
               ...(existing ?? {}),
@@ -396,18 +398,24 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               lastTestMessage: result.message,
             },
           };
+          savePersistedPluggedKeys(next);
+          return next;
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Connection test failed.';
-        setPluggedKeys((prev) => ({
-          ...prev,
-          [providerId]: {
-            ...(prev[providerId] ?? {}),
-            updatedAt: new Date().toISOString(),
-            lastTestOk: false,
-            lastTestMessage: message,
-          },
-        }));
+        setPluggedKeys((prev) => {
+          const next = {
+            ...prev,
+            [providerId]: {
+              ...(prev[providerId] ?? {}),
+              updatedAt: new Date().toISOString(),
+              lastTestOk: false,
+              lastTestMessage: message,
+            },
+          };
+          savePersistedPluggedKeys(next);
+          return next;
+        });
       } finally {
         setTestingProviderId(null);
       }
@@ -532,6 +540,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               apiKey: clientCred?.apiKey,
               secondaryKey: clientCred?.secondaryKey,
               baseUrl: clientCred?.baseUrl,
+              apiBaseUrl: agentConfig.apiBaseUrl,
               agentConfig: effectiveConfig,
               workspaceContext: workspaceSnapshot,
               messages: historyMessages,

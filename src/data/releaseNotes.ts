@@ -19,9 +19,67 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.10';
+export const APP_RELEASE_VERSION = '2.7.12';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.12',
+    date: '2026-12-27',
+    title: 'AI Streaming Fix, Clear Key Sync Status & Luminous Aurora Themes',
+    summary:
+      'Fixed the "Stream ended without a final response" bug on AI chat streams, improved reasoning-model handling and API key persistence/feedback, and infused both Dark and Light themes with richer color and drifting aurora aura.',
+    noticeBanner:
+      'Update v2.7.12: Fixed AI chat streaming and refreshed Dark & Light themes with vivid aurora aura.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Fixed AI Chat Streaming & DeepSeek R1 Handling',
+        detail:
+          'Resolved premature server stream disconnects that ended chat turns empty, added keepalive pings for long reasoning turns, forwarded your configured backend URL, and added safe reasoning-content fallback.',
+      },
+      {
+        category: 'improvement',
+        title: 'Clearer Local vs. Cloud API Key Feedback',
+        detail:
+          'Key removals and connection-test results now persist cleanly on-device, and expired-session cloud sync warnings appear separately in amber from the green local-save confirmation.',
+      },
+      {
+        category: 'feature',
+        title: 'Richer Color & Aura in Dark and Light Themes',
+        detail:
+          'Added soft drifting multi-hue aurora glows, translucent frosted glass cards, hue-matched rim highlights, and subtle glowing primary buttons across both Light and Dark themes while keeping text sharp and accessible.',
+      },
+    ],
+  },
+  {
+    version: '2.7.11',
+    date: '2026-12-27',
+    title: 'Reliable Pilot Sync & WebSocket Reconnect Fix',
+    summary:
+      'Stopped the repeating Reconnecting loop in Heimdal AI, routed Pilot WebSockets through your configured backend URL, separated WebSocket ticket rate limits from API key tests, and surfaced clear sync error messages.',
+    noticeBanner:
+      'Update v2.7.11: Fixed the Pilot sync error and repeating Reconnecting loop.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'No More Repeating Reconnect Loops',
+        detail:
+          'Routine workspace updates and toasts no longer tear down and restart the live Pilot connection, and concurrent sync requests are deduplicated with smart backoff.',
+      },
+      {
+        category: 'improvement',
+        title: 'Correct Cross-Origin WebSocket Routing',
+        detail:
+          'Live Pilot connections now follow your configured backend API base URL instead of assuming the page host, fixing sync failures on hosted web builds.',
+      },
+      {
+        category: 'security',
+        title: 'Clear Sync Diagnostics & Dedicated Ticket Limit',
+        detail:
+          'WebSocket tickets now use their own rate limit separate from provider key tests, and sync banners now explain the exact reason when authentication, limits, or backend availability block syncing.',
+      },
+    ],
+  },
   {
     version: '2.7.10',
     date: '2026-12-27',

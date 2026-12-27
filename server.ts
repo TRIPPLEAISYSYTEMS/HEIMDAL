@@ -225,6 +225,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
   const wsTicketStore = new WsTicketStore(45_000);
   const chatLimiter = createDualRateLimiter(45, 90, 60_000);
   const testLimiter = createDualRateLimiter(20, 40, 60_000);
+  const wsTicketLimiter = createDualRateLimiter(60, 120, 60_000);
 
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -613,15 +614,25 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    res.write(': connected\n\n');
 
     const abortController = new AbortController();
     let clientClosed = false;
-    req.on('close', () => {
+    res.on('close', () => {
       if (!res.writableEnded) {
         clientClosed = true;
         abortController.abort(new DOMException('Client disconnected', 'AbortError'));
       }
     });
+
+    const keepaliveTimer = setInterval(() => {
+      if (!clientClosed && !res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 15_000);
+    keepaliveTimer.unref?.();
 
     const sendEvent = (event: string, data: unknown) => {
       if (clientClosed || res.writableEnded) return;
@@ -645,6 +656,8 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
       const message = err instanceof Error ? err.message : 'AI request failed.';
       sendEvent('error', { error: message, code });
       if (!res.writableEnded) res.end();
+    } finally {
+      clearInterval(keepaliveTimer);
     }
   });
 
@@ -737,15 +750,25 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    res.write(': connected\n\n');
 
     const abortController = new AbortController();
     let clientClosed = false;
-    req.on('close', () => {
+    res.on('close', () => {
       if (!res.writableEnded) {
         clientClosed = true;
         abortController.abort(new DOMException('Client disconnected', 'AbortError'));
       }
     });
+
+    const keepaliveTimer = setInterval(() => {
+      if (!clientClosed && !res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 15_000);
+    keepaliveTimer.unref?.();
 
     const sendEvent = (event: string, data: unknown) => {
       if (clientClosed || res.writableEnded) return;
@@ -774,6 +797,8 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
       const message = err instanceof Error ? err.message : 'Agent stream failed.';
       sendEvent('error', { error: message, code });
       if (!res.writableEnded) res.end();
+    } finally {
+      clearInterval(keepaliveTimer);
     }
   });
 
@@ -825,7 +850,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     }
 
     const abortController = new AbortController();
-    req.on('close', () => {
+    res.on('close', () => {
       if (!res.writableEnded) {
         abortController.abort(new DOMException('Client disconnected', 'AbortError'));
       }
@@ -852,7 +877,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
 
   app.post('/api/agent/live/ticket', requireAuth, (req: AuthenticatedRequest, res) => {
     const userId = req.authUser!.userId;
-    const rate = testLimiter(userId, getClientIp(req));
+    const rate = wsTicketLimiter(userId, getClientIp(req));
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
       res.status(429).json({ error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });

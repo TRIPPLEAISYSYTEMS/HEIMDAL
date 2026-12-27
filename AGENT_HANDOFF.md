@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.10` (2026-12-27)
+- **Latest Version:** `v2.7.12` (2026-12-27)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,47 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.12 — 2026-12-27 — Fix AI Stream Empty Response, Key Sync Feedback & Dark/Light Aurora Themes
+- **Author:** AI Coding Agent
+- **User Request:** Fix the errors shown in screenshots (`Stream ended without a final response.` on `deepseek-ai/deepseek-r1` and `Cloud sync skipped: Invalid or expired session token. Please sign in again.` mixed into the green saved notice), and add more color and aura to Dark and Light themes.
+- **Root Causes Found:**
+  1. `server.ts` registered `req.on('close', ...)` on `POST /api/agent/byok/stream`, `POST /api/agent/stream`, and `POST /api/agent/compare`. On Node.js 18+, `req.on('close')` fires immediately once the JSON body finishes being read (`express.json()`), setting `clientClosed = true`, aborting the upstream AI call, silently dropping all SSE events, and closing the HTTP 200 stream with `Content-Length: 0` (reproduced via `curl`).
+  2. `streamByokAgentTurn()` in `src/lib/ai/aiApiClient.ts` did not pass `apiBaseUrl` to `resolveAgentApiUrl`, and neither `streamByokAgentTurn` nor `streamAgentTurn` flushed trailing SSE data remaining in `buffer` after `reader.read()` returned `done`.
+  3. `openAiCompatibleProvider.ts` ignored `delta.reasoning_content` / `message.reasoning_content` emitted by reasoning models such as `deepseek-ai/deepseek-r1`, and returned silent empty strings when no final content chunk arrived.
+  4. `IntelligenceView.tsx` omitted `savePersistedPluggedKeys()` when clearing a key or saving connection-test results, and combined the local-save success message and expired-session cloud-sync warning into one green line in `HubModelLibrary.tsx`.
+  5. Both Light and Dark themes in `ConstellationBackground.tsx` and `src/index.css` used flat, low-chroma backdrops and high-opacity cards with minimal ambient glow.
+- **Changes Made:**
+  - **`server.ts`:** Switched `req.on('close')` → `res.on('close')` on `POST /api/agent/byok/stream`, `POST /api/agent/stream`, and `POST /api/agent/compare`; added `X-Accel-Buffering: no`, `res.flushHeaders?.()`, initial `: connected` SSE comment, and 15-second `: keepalive` heartbeats cleared in `finally`.
+  - **`server/ai/providers/openAiCompatibleProvider.ts`:** Added `reasoning_content` accumulation fallback when `content` is empty on both `generate()` and `stream()`, and raised a clear retryable error instead of returning an empty response when both text and tool calls are empty.
+  - **`src/lib/ai/aiApiClient.ts` & `src/lib/aiOrchestratorClient.ts`:** Added `apiBaseUrl` forwarding in `streamByokAgentTurn`, ignored SSE comment lines (`:`), and flushed trailing buffered SSE lines/frames on stream end in both clients.
+  - **`src/views/IntelligenceView.tsx` & `src/components/intelligence/HubModelLibrary.tsx`:** Passed `apiBaseUrl` into `streamByokAgentTurn`, persisted key clears and connection test outcomes via `savePersistedPluggedKeys()`, and rendered the green local-save confirmation separately from the amber cloud-sync warning.
+  - **`src/components/ConstellationBackground.tsx` & `src/index.css`:** Added vibrant, compositor-only drifting multi-hue aurora orbs (sky, indigo, emerald, rose/amber) to both Light and Dark themes (respecting `prefers-reduced-motion: reduce`), enriched God Mode's ambient aura veil, tuned translucent frosted-glass tokens (`rgba` surfaces, tinted hairlines, hue-matched card shadows, gradient primary button glow) while maintaining WCAG AA text contrast and Tailwind v4 `@custom-variant dark`.
+  - Synced `src/data/releaseNotes.ts` to `2.7.12`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.7.12` to `main` so GitHub Pages and AWS ECS deploy the streaming and theme fixes. No Android APK rebuild is required for these web/server changes. Sign out and back in once if an existing session token has expired so account cloud sync resumes (local keys continue working immediately).
+- **Verification:** Relevant Vitest suites, `compile_applet`, `lint_applet`, `restart_dev_server`, and live `curl` check against `POST /api/agent/byok/stream` confirming SSE `event: error` is delivered instead of `Content-Length: 0`.
+
+---
+
+### v2.7.11 — 2026-12-27 — Fix Pilot Sync Error & WebSocket Reconnect Loop
+- **Author:** AI Coding Agent
+- **User Request:** User reported `FIX SYNC ERROR` with a screenshot showing `Ready · Reconnecting...`, `Connect API key`, and the amber banner `Pilot server sync unavailable. Local platform actions still work.` with `Retry Sync`.
+- **Root Causes Found:**
+  1. `PilotContext.tsx` included `[applyIncomingPlatformAction, isAuthenticated, refreshSync, workspace]` in its WebSocket `useEffect` dependency array; because `workspace` and `v2` change object identity on every state update (toasts, sync, focus changes), the WebSocket continuously tore down, reconnected, and re-fired `/api/pilot/sync` and `/api/agent/live/ticket`.
+  2. `POST /api/agent/live/ticket` in `server.ts` shared `testLimiter` (20 req/min/user) with provider connection tests, so reconnect bursts rapidly hit HTTP `429`.
+  3. `buildPilotWsUrl()` in `src/lib/pilot/pilotApiClient.ts` hardcoded `window.location.host` and ignored `VITE_AGENT_API_BASE` / `apiBaseUrl`, breaking WebSocket connections when the frontend is served from a static host.
+  4. `fetchPilotSync()` swallowed all HTTP/network errors and returned `null`, masking actionable causes behind a generic `"Pilot server sync unavailable..."` message, and `sync:snapshot` did not clear `syncError` or `reconnecting`.
+- **Changes Made:**
+  - **`src/lib/pilot/pilotApiClient.ts`:** Imported `resolveAgentWsUrl`, added `PilotSyncResult` / `fetchPilotSyncDetailed(apiBaseUrl?)` returning exact HTTP status (`401`/`403`/`404`/`429`/`503`), `code`, and actionable error messages (keeping `fetchPilotSync` backwards-compatible), added `PilotWsTicketResult` / `requestPilotWsTicketDetailed(apiBaseUrl?)` (sends `body: '{}'` and respects `apiBaseUrl`), and updated `buildPilotWsUrl(ticket, apiBaseUrl?)` to use `resolveAgentWsUrl`.
+  - **`src/context/PilotContext.tsx`:** Moved `workspace.pushToast`, `applyIncomingPlatformAction`, and `refreshSync` into refs, added `syncInFlightRef` to deduplicate concurrent sync calls, narrowed the WebSocket `useEffect` dependency array to `[apiBaseUrl, isAuthenticated]` to stop the teardown/reconnect loop, added deduplicated `scheduleReconnect(delayMs?)` exponential backoff (stopping aggressive loops on `401`/`403`/`404`, backing off `15s` on `429` and `20s` on `503`), surfaced real error messages in `syncError`, and cleared `syncError`/`reconnecting` on `sync:snapshot`.
+  - **`server.ts`:** Added dedicated `wsTicketLimiter = createDualRateLimiter(60, 120, 60_000)` inside `buildHeimdalApp` and switched `POST /api/agent/live/ticket` off `testLimiter` so WebSocket reconnects do not collide with provider test-connection limits.
+  - Synced `src/data/releaseNotes.ts` to `2.7.11`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.7.11` to `main` so GitHub Pages and AWS ECS deploy the fix. No native Android APK rebuild is required for these web/server changes. Ensure `NVIDIA_API_KEY` is configured in AWS Secrets Manager (`heimdal/prod/env`) or saved locally in **Models & Keys** to clear the `(No Key)` / `Connect API key` indicator shown in the UI.
+- **Verification:** Relevant Vitest suites, `compile_applet`, `lint_applet`, and dev server restart health check executed after edits.
+
+---
 
 ### v2.7.10 — 2026-12-27 — Focus Mode Task Clearing, Persistent API Keys & NVIDIA-Only Active Models
 - **Author:** AI Coding Agent

@@ -19,9 +19,9 @@ import {
 import {
   ackPilotAction,
   buildPilotWsUrl,
-  fetchPilotSync,
+  fetchPilotSyncDetailed,
   requestPairingSession,
-  requestPilotWsTicket,
+  requestPilotWsTicketDetailed,
   resolvePilotApproval,
   revokePairedDevice,
   stopRemoteSessionsRest,
@@ -155,6 +155,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const workspace = useWorkspace();
   const v2 = useHeimdalV2();
   const isAuthenticated = Boolean(user) && !guestMode;
+  const apiBaseUrl = workspace.state.settings.agent?.apiBaseUrl || '';
 
   const [devices, setDevices] = useState<PairedDevice[]>([]);
   const [pendingApprovals, setPendingApprovals] = useState<PilotActionRecord[]>([]);
@@ -187,6 +188,9 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
+  const syncInFlightRef = useRef(false);
+  const workspaceToastRef = useRef(workspace.pushToast);
+  workspaceToastRef.current = workspace.pushToast;
 
   const pushUndo = useCallback((snap?: UndoSnapshot) => {
     if (!snap) return;
@@ -241,28 +245,41 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [isAuthenticated, pushUndo, v2, workspace]
   );
 
+  const applyIncomingPlatformActionRef = useRef(applyIncomingPlatformAction);
+  applyIncomingPlatformActionRef.current = applyIncomingPlatformAction;
+
   const refreshSync = useCallback(async () => {
     if (!isAuthenticated) {
       setLoadingSync(false);
       setSyncError(null);
       return;
     }
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     setLoadingSync(true);
-    const snapshot = await fetchPilotSync();
-    if (snapshot) {
-      setDevices(snapshot.devices);
-      setPendingApprovals(snapshot.pendingApprovals);
-      setRemoteSessions(snapshot.remoteSessions ?? []);
-      setAuditLog(snapshot.auditLog);
-      setSyncError(null);
-      for (const queued of snapshot.queuedPlatformActions) {
-        applyIncomingPlatformAction(queued);
+    try {
+      const result = await fetchPilotSyncDetailed(apiBaseUrl);
+      if (result.ok) {
+        const { snapshot } = result;
+        setDevices(snapshot.devices);
+        setPendingApprovals(snapshot.pendingApprovals);
+        setRemoteSessions(snapshot.remoteSessions ?? []);
+        setAuditLog(snapshot.auditLog);
+        setSyncError(null);
+        for (const queued of snapshot.queuedPlatformActions) {
+          applyIncomingPlatformActionRef.current(queued);
+        }
+      } else {
+        setSyncError(result.error);
       }
-    } else {
-      setSyncError('Pilot server sync unavailable. Local platform actions still work.');
+    } finally {
+      syncInFlightRef.current = false;
+      setLoadingSync(false);
     }
-    setLoadingSync(false);
-  }, [applyIncomingPlatformAction, isAuthenticated]);
+  }, [apiBaseUrl, isAuthenticated]);
+
+  const refreshSyncRef = useRef(refreshSync);
+  refreshSyncRef.current = refreshSync;
 
   // Connect WebSocket with exponential backoff + full state sync on reconnect
   useEffect(() => {
@@ -273,21 +290,51 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     let cancelled = false;
+    reconnectAttemptRef.current = 0;
+
+    const scheduleReconnect = (delayMs?: number) => {
+      if (cancelled) return;
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+      }
+      setReconnecting(true);
+      const backoff =
+        typeof delayMs === 'number'
+          ? delayMs
+          : Math.min(30_000, 2000 * Math.pow(2, reconnectAttemptRef.current));
+      reconnectAttemptRef.current = Math.min(reconnectAttemptRef.current + 1, 6);
+      reconnectTimerRef.current = window.setTimeout(() => {
+        reconnectTimerRef.current = null;
+        void connect();
+      }, backoff);
+    };
 
     const connect = async () => {
       if (cancelled) return;
-      const ticket = await requestPilotWsTicket();
-      if (!ticket || cancelled) {
-        if (!cancelled) {
-          setReconnecting(true);
-          const delay = Math.min(20_000, 1500 * Math.pow(2, reconnectAttemptRef.current));
-          reconnectAttemptRef.current += 1;
-          reconnectTimerRef.current = window.setTimeout(() => void connect(), delay);
+      const ticketRes = await requestPilotWsTicketDetailed(apiBaseUrl);
+      if (cancelled) return;
+      if (!ticketRes.ok) {
+        // Stop aggressive retry loops on permanent auth/origin rejections
+        if (ticketRes.status === 401 || ticketRes.status === 403 || ticketRes.status === 404) {
+          setReconnecting(false);
+          setWsConnected(false);
+          setSyncError(ticketRes.error);
+          return;
         }
+        if (ticketRes.status === 429) {
+          scheduleReconnect(15_000);
+          return;
+        }
+        if (ticketRes.status === 503) {
+          setSyncError(ticketRes.error);
+          scheduleReconnect(20_000);
+          return;
+        }
+        scheduleReconnect();
         return;
       }
 
-      const ws = new WebSocket(buildPilotWsUrl(ticket));
+      const ws = new WebSocket(buildPilotWsUrl(ticketRes.ticket, apiBaseUrl));
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -312,6 +359,8 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (!event || !data) return;
 
         if (event === 'sync:snapshot') {
+          setSyncError(null);
+          setReconnecting(false);
           if (Array.isArray(data.devices)) setDevices(data.devices as PairedDevice[]);
           if (Array.isArray(data.pendingApprovals)) {
             setPendingApprovals(data.pendingApprovals as PilotActionRecord[]);
@@ -322,7 +371,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (Array.isArray(data.auditLog)) setAuditLog(data.auditLog as PilotActionRecord[]);
           if (Array.isArray(data.queuedPlatformActions)) {
             for (const q of data.queuedPlatformActions as PilotActionRecord[]) {
-              applyIncomingPlatformAction(q);
+              applyIncomingPlatformActionRef.current(q);
             }
           }
           return;
@@ -333,7 +382,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setDevices((prev) => [paired, ...prev.filter((d) => d.deviceId !== paired.deviceId)]);
           setActivePairing(null);
           setPairModalOpen(false);
-          workspace.pushToast(`Paired "${paired.name}" with HEIMDAL.`, 'success');
+          workspaceToastRef.current(`Paired "${paired.name}" with HEIMDAL.`, 'success');
           triggerNativeHaptic('success');
           return;
         }
@@ -362,7 +411,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setAuditLog((prev) => mergeByActionId(prev, rec));
           setOrbState('awaiting_approval');
           triggerNativeHaptic('warning');
-          workspace.pushToast(`Approval needed: ${rec.summary}`, 'warning');
+          workspaceToastRef.current(`Approval needed: ${rec.summary}`, 'warning');
           return;
         }
 
@@ -375,7 +424,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
 
         if (event === 'platform:action_requested' && data.record) {
-          applyIncomingPlatformAction(data.record as PilotActionRecord);
+          applyIncomingPlatformActionRef.current(data.record as PilotActionRecord);
           return;
         }
 
@@ -390,13 +439,13 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (event === 'pilot:step' && rec.domain === 'desktop') {
             const detail = rec.resultMessage || rec.errorMessage || rec.summary;
             if (rec.status === 'executed') {
-              workspace.pushToast(`PC reply: ${detail}`, 'success');
+              workspaceToastRef.current(`PC reply: ${detail}`, 'success');
               triggerNativeHaptic('success');
               if (isHeimdalAndroidApp()) {
                 showNativeNotification('Heimdal PC Remote', detail, 'intelligence');
               }
             } else if (rec.status === 'failed') {
-              workspace.pushToast(`PC error: ${detail}`, 'warning');
+              workspaceToastRef.current(`PC error: ${detail}`, 'warning');
               triggerNativeHaptic('warning');
               if (isHeimdalAndroidApp()) {
                 showNativeNotification('Heimdal PC Error', detail, 'intelligence');
@@ -438,7 +487,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         if (event === 'remote:error' && typeof data.error === 'string') {
           setRemoteError(data.error);
-          workspace.pushToast(data.error, 'warning');
+          workspaceToastRef.current(data.error, 'warning');
           return;
         }
 
@@ -469,19 +518,14 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setRemoteSessions([]);
           setActiveRemoteSessionId(null);
           setHostingRemoteSessionId(null);
-          workspace.pushToast('Emergency Stop Pilot triggered.', 'warning');
+          workspaceToastRef.current('Emergency Stop Pilot triggered.', 'warning');
         }
       };
 
       ws.onclose = () => {
         wsRef.current = null;
         setWsConnected(false);
-        if (!cancelled) {
-          setReconnecting(true);
-          const delay = Math.min(20_000, 1500 * Math.pow(2, reconnectAttemptRef.current));
-          reconnectAttemptRef.current += 1;
-          reconnectTimerRef.current = window.setTimeout(() => void connect(), delay);
-        }
+        scheduleReconnect();
       };
 
       ws.onerror = () => {
@@ -489,20 +533,21 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     };
 
-    void refreshSync();
+    void refreshSyncRef.current();
     void connect();
 
     return () => {
       cancelled = true;
       if (reconnectTimerRef.current !== null) {
         window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
       }
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
       }
     };
-  }, [applyIncomingPlatformAction, isAuthenticated, refreshSync, workspace]);
+  }, [apiBaseUrl, isAuthenticated]);
 
   const startPairingFlow = useCallback(async (incomingCode?: string) => {
     setPairModalOpen(true);

@@ -1,3 +1,4 @@
+import { resolveAgentWsUrl } from '../agentProviders';
 import { authorizedAgentFetch } from '../ai/aiApiClient';
 import type {
   DeviceCapabilities,
@@ -19,25 +20,67 @@ export interface PilotSyncSnapshot {
   serverTimeIso: string;
 }
 
-export async function fetchPilotSync(): Promise<PilotSyncSnapshot | null> {
+export type PilotSyncResult =
+  | { ok: true; snapshot: PilotSyncSnapshot }
+  | { ok: false; status: number; code?: string; error: string };
+
+export async function fetchPilotSyncDetailed(apiBaseUrl?: string): Promise<PilotSyncResult> {
   try {
-    const resp = await authorizedAgentFetch('/api/pilot/sync', { method: 'GET' });
-    if (!resp.ok) return null;
-    const json = await resp.json();
-    if (!json.ok) return null;
+    const resp = await authorizedAgentFetch('/api/pilot/sync', { method: 'GET' }, apiBaseUrl);
+    const json = (await resp.json().catch(() => null)) as
+      | (Record<string, unknown> & { error?: string; code?: string })
+      | null;
+    if (!resp.ok || !json?.ok) {
+      const code = typeof json?.code === 'string' ? json.code : undefined;
+      const serverMsg = typeof json?.error === 'string' ? json.error : '';
+      let fallback = `Pilot server sync unavailable (HTTP ${resp.status}). Local platform actions still work.`;
+      if (resp.status === 401) {
+        fallback = 'Session expired. Sign out and sign back in to restore Pilot sync.';
+      } else if (resp.status === 403) {
+        fallback = serverMsg || 'Pilot sync denied for this session or origin.';
+      } else if (resp.status === 404) {
+        fallback =
+          'Pilot backend endpoint not found. Set your Agent Backend Server URL in Settings if running on static hosting.';
+      } else if (resp.status === 429) {
+        fallback = 'Too many sync requests. Waiting briefly before retrying.';
+      } else if (resp.status === 503) {
+        fallback = serverMsg || 'Pilot server verification is temporarily unavailable.';
+      }
+      return {
+        ok: false,
+        status: resp.status,
+        code,
+        error: serverMsg || fallback,
+      };
+    }
     return {
-      devices: Array.isArray(json.devices) ? json.devices : [],
-      pendingApprovals: Array.isArray(json.pendingApprovals) ? json.pendingApprovals : [],
-      queuedPlatformActions: Array.isArray(json.queuedPlatformActions)
-        ? json.queuedPlatformActions
-        : [],
-      remoteSessions: Array.isArray(json.remoteSessions) ? json.remoteSessions : [],
-      auditLog: Array.isArray(json.auditLog) ? json.auditLog : [],
-      serverTimeIso: String(json.serverTimeIso || new Date().toISOString()),
+      ok: true,
+      snapshot: {
+        devices: Array.isArray(json.devices) ? json.devices : [],
+        pendingApprovals: Array.isArray(json.pendingApprovals) ? json.pendingApprovals : [],
+        queuedPlatformActions: Array.isArray(json.queuedPlatformActions)
+          ? json.queuedPlatformActions
+          : [],
+        remoteSessions: Array.isArray(json.remoteSessions) ? json.remoteSessions : [],
+        auditLog: Array.isArray(json.auditLog) ? json.auditLog : [],
+        serverTimeIso: String(json.serverTimeIso || new Date().toISOString()),
+      },
     };
-  } catch {
-    return null;
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      error:
+        err instanceof Error && err.message
+          ? `Unable to reach Pilot server (${err.message}). Local platform actions still work.`
+          : 'Pilot server sync unavailable. Local platform actions still work.',
+    };
   }
+}
+
+export async function fetchPilotSync(apiBaseUrl?: string): Promise<PilotSyncSnapshot | null> {
+  const result = await fetchPilotSyncDetailed(apiBaseUrl);
+  return result.ok ? result.snapshot : null;
 }
 
 export async function requestPairingSession(): Promise<
@@ -195,18 +238,50 @@ export async function stopRemoteSessionsRest(sessionId?: string): Promise<boolea
   }
 }
 
-export async function requestPilotWsTicket(): Promise<string | null> {
+export type PilotWsTicketResult =
+  | { ok: true; ticket: string }
+  | { ok: false; status: number; code?: string; error: string };
+
+export async function requestPilotWsTicketDetailed(
+  apiBaseUrl?: string
+): Promise<PilotWsTicketResult> {
   try {
-    const resp = await authorizedAgentFetch('/api/agent/live/ticket', { method: 'POST' });
-    if (!resp.ok) return null;
-    const json = await resp.json();
-    return typeof json.ticket === 'string' ? json.ticket : null;
-  } catch {
-    return null;
+    const resp = await authorizedAgentFetch(
+      '/api/agent/live/ticket',
+      { method: 'POST', body: '{}' },
+      apiBaseUrl
+    );
+    const json = (await resp.json().catch(() => null)) as
+      | { ticket?: string; error?: string; code?: string }
+      | null;
+    if (!resp.ok || typeof json?.ticket !== 'string') {
+      return {
+        ok: false,
+        status: resp.status,
+        code: typeof json?.code === 'string' ? json.code : undefined,
+        error:
+          (typeof json?.error === 'string' && json.error) ||
+          `Unable to connect Pilot live bridge (HTTP ${resp.status}).`,
+      };
+    }
+    return { ok: true, ticket: json.ticket };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      error:
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to reach Pilot live bridge.',
+    };
   }
 }
 
-export function buildPilotWsUrl(ticket: string): string {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}/api/pilot/ws?ticket=${encodeURIComponent(ticket)}`;
+export async function requestPilotWsTicket(apiBaseUrl?: string): Promise<string | null> {
+  const result = await requestPilotWsTicketDetailed(apiBaseUrl);
+  return result.ok ? result.ticket : null;
+}
+
+export function buildPilotWsUrl(ticket: string, apiBaseUrl?: string): string {
+  return resolveAgentWsUrl(`/api/pilot/ws?ticket=${encodeURIComponent(ticket)}`, apiBaseUrl);
 }

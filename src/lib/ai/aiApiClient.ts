@@ -255,6 +255,7 @@ export async function streamByokAgentTurn(params: {
   apiKey?: string;
   secondaryKey?: string;
   baseUrl?: string;
+  apiBaseUrl?: string;
   agentConfig: unknown;
   workspaceContext: unknown;
   messages: {
@@ -271,7 +272,7 @@ export async function streamByokAgentTurn(params: {
   modelUsed: string;
   usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };
 }> {
-  const res = await fetch(resolveAgentApiUrl('/api/agent/byok/stream'), {
+  const res = await fetch(resolveAgentApiUrl('/api/agent/byok/stream', params.apiBaseUrl), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -310,6 +311,36 @@ export async function streamByokAgentTurn(params: {
   } | null = null;
   let streamError: string | null = null;
 
+  const processLine = (line: string) => {
+    if (!line.trim()) {
+      currentEvent = 'message';
+      return;
+    }
+    if (line.startsWith(':')) {
+      return;
+    }
+    if (line.startsWith('event:')) {
+      currentEvent = line.slice(6).trim();
+      return;
+    }
+    if (line.startsWith('data:')) {
+      const payload = line.slice(5).trim();
+      if (!payload) return;
+      try {
+        const parsed = JSON.parse(payload);
+        if (currentEvent === 'delta' && typeof parsed.text === 'string') {
+          params.onDelta?.(parsed.text);
+        } else if (currentEvent === 'result') {
+          finalResult = parsed;
+        } else if (currentEvent === 'error') {
+          streamError = parsed.error || 'AI stream failed.';
+        }
+      } catch {
+        // Ignore malformed SSE lines
+      }
+    }
+  };
+
   try {
     while (true) {
       const { value, done } = await reader.read();
@@ -317,32 +348,13 @@ export async function streamByokAgentTurn(params: {
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() ?? '';
-
       for (const line of lines) {
-        if (!line.trim()) {
-          currentEvent = 'message';
-          continue;
-        }
-        if (line.startsWith('event:')) {
-          currentEvent = line.slice(6).trim();
-          continue;
-        }
-        if (line.startsWith('data:')) {
-          const payload = line.slice(5).trim();
-          if (!payload) continue;
-          try {
-            const parsed = JSON.parse(payload);
-            if (currentEvent === 'delta' && typeof parsed.text === 'string') {
-              params.onDelta?.(parsed.text);
-            } else if (currentEvent === 'result') {
-              finalResult = parsed;
-            } else if (currentEvent === 'error') {
-              streamError = parsed.error || 'AI stream failed.';
-            }
-          } catch {
-            // Ignore malformed SSE lines
-          }
-        }
+        processLine(line);
+      }
+    }
+    if (buffer.trim()) {
+      for (const tail of buffer.split(/\r?\n/)) {
+        processLine(tail);
       }
     }
   } finally {

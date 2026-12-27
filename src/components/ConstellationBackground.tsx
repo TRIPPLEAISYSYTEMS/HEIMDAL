@@ -829,14 +829,43 @@ export const ConstellationBackground: React.FC = () => {
         className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
         style={{
           background:
-            'radial-gradient(ellipse at 12% 8%, #E6EFFD 0%, #F4F7FB 48%, #EEF2F8 100%)',
+            'linear-gradient(135deg, #E5F1FF 0%, #F1F6FF 36%, #EEF2FF 68%, #E7FBF6 100%)',
         }}
       >
+        <div
+          className="heimdal-aura-orb heimdal-aura-orb-a -top-28 -left-24 w-[48vw] h-[48vw] max-w-[680px] max-h-[680px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(14, 165, 233, 0.30) 0%, rgba(56, 189, 248, 0.14) 45%, transparent 72%)',
+          }}
+        />
+        <div
+          className="heimdal-aura-orb heimdal-aura-orb-b -top-20 -right-28 w-[46vw] h-[46vw] max-w-[660px] max-h-[660px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, rgba(167, 139, 250, 0.14) 46%, transparent 72%)',
+          }}
+        />
+        <div
+          className="heimdal-aura-orb heimdal-aura-orb-c -bottom-32 left-[8%] w-[44vw] h-[44vw] max-w-[620px] max-h-[620px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(16, 185, 129, 0.24) 0%, rgba(45, 212, 191, 0.12) 48%, transparent 72%)',
+          }}
+        />
+        <div
+          className="heimdal-aura-orb heimdal-aura-orb-d -bottom-24 -right-20 w-[42vw] h-[42vw] max-w-[580px] max-h-[580px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(244, 114, 182, 0.20) 0%, rgba(251, 191, 36, 0.12) 46%, transparent 72%)',
+          }}
+        />
         <div
           className="absolute inset-0 opacity-60"
           style={{
             backgroundImage:
-              'radial-gradient(circle at 20% 20%, rgba(2, 132, 199, 0.08), transparent 42%), radial-gradient(circle at 84% 78%, rgba(5, 150, 105, 0.07), transparent 44%)',
+              'radial-gradient(rgba(3, 105, 161, 0.08) 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
           }}
         />
       </div>
@@ -850,14 +879,43 @@ export const ConstellationBackground: React.FC = () => {
         className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
         style={{
           background:
-            'radial-gradient(ellipse at 18% 12%, #0B152C 0%, #050914 55%, #03060F 100%)',
+            'radial-gradient(ellipse at 18% 10%, #102552 0%, #071026 48%, #040715 100%)',
         }}
       >
         <div
-          className="absolute inset-0 opacity-55"
+          className="heimdal-aura-orb heimdal-aura-orb-a -top-28 -left-24 w-[50vw] h-[50vw] max-w-[720px] max-h-[720px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(34, 211, 238, 0.28) 0%, rgba(14, 165, 233, 0.13) 44%, transparent 72%)',
+          }}
+        />
+        <div
+          className="heimdal-aura-orb heimdal-aura-orb-b -top-24 -right-28 w-[50vw] h-[50vw] max-w-[720px] max-h-[720px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(139, 92, 246, 0.27) 0%, rgba(99, 102, 241, 0.13) 46%, transparent 72%)',
+          }}
+        />
+        <div
+          className="heimdal-aura-orb heimdal-aura-orb-c -bottom-32 left-[4%] w-[46vw] h-[46vw] max-w-[660px] max-h-[660px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(16, 185, 129, 0.22) 0%, rgba(6, 182, 212, 0.10) 48%, transparent 72%)',
+          }}
+        />
+        <div
+          className="heimdal-aura-orb heimdal-aura-orb-d -bottom-24 -right-20 w-[44vw] h-[44vw] max-w-[620px] max-h-[620px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(232, 121, 249, 0.20) 0%, rgba(251, 191, 36, 0.08) 46%, transparent 72%)',
+          }}
+        />
+        <div
+          className="absolute inset-0 opacity-75"
           style={{
             backgroundImage:
-              'radial-gradient(circle at 18% 20%, rgba(34, 211, 238, 0.08), transparent 45%), radial-gradient(circle at 82% 80%, rgba(99, 102, 241, 0.08), transparent 48%)',
+              'radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.09), transparent 56%), radial-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px)',
+            backgroundSize: '100% 100%, 34px 34px',
           }}
         />
       </div>
@@ -896,10 +954,10 @@ export const ConstellationBackground: React.FC = () => {
         }}
       />
       <div
-        className="absolute inset-0 opacity-85"
+        className="absolute inset-0 opacity-90"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 18% 22%, rgba(0, 229, 255, 0.16), transparent 44%), radial-gradient(circle at 82% 76%, rgba(16, 185, 129, 0.12), transparent 45%), radial-gradient(circle at 52% 48%, rgba(99, 102, 241, 0.16), transparent 58%)',
+            'radial-gradient(circle at 18% 22%, rgba(0, 229, 255, 0.20), transparent 46%), radial-gradient(circle at 82% 76%, rgba(16, 185, 129, 0.15), transparent 46%), radial-gradient(circle at 52% 48%, rgba(139, 92, 246, 0.18), transparent 58%), radial-gradient(circle at 76% 18%, rgba(232, 121, 249, 0.10), transparent 44%)',
         }}
       />
       <div ref={containerRef} className="absolute inset-0" />

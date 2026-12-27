@@ -31,7 +31,7 @@ interface HubModelLibraryProps {
   onSaveProviderKey: (
     providerId: AgentProviderId,
     input: { apiKey?: string; secondaryKey?: string; baseUrl?: string }
-  ) => Promise<{ syncedToCloud?: boolean; notice?: string } | void>;
+  ) => Promise<{ syncedToCloud?: boolean; notice?: string; syncWarning?: string } | void>;
   onClearProviderKey: (providerId: AgentProviderId) => Promise<void>;
   onTestProviderKey: (providerId: AgentProviderId, modelId?: string) => Promise<void>;
   onRefreshCatalog: () => Promise<void>;
@@ -71,6 +71,7 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
   const [showSecret, setShowSecret] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [formWarning, setFormWarning] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState(false);
   const [providerFilterKeys, setProviderFilterKeys] = useState<'all' | 'configured'>('all');
 
@@ -92,6 +93,7 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
     setShowSecret(false);
     setFormError(null);
     setFormSuccess(null);
+    setFormWarning(null);
     onClearInitialConfigure?.();
   };
 
@@ -102,6 +104,7 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
     setBaseUrlDraft('');
     setFormError(null);
     setFormSuccess(null);
+    setFormWarning(null);
     onClearInitialConfigure?.();
   };
 
@@ -120,12 +123,16 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
     }
     setFormError(null);
     setFormSuccess(null);
+    setFormWarning(null);
     setSavingKey(true);
     try {
       const outcome = await onSaveProviderKey(effectiveEditingProvider.id, payload);
       setApiKeyDraft('');
       setSecondaryKeyDraft('');
-      if (outcome && outcome.notice) {
+      if (outcome && outcome.syncWarning) {
+        setFormSuccess(outcome.notice || 'Key saved on this device and ready to use.');
+        setFormWarning(outcome.syncWarning);
+      } else if (outcome && outcome.notice) {
         setFormSuccess(outcome.notice);
       } else {
         setFormSuccess(
@@ -326,6 +333,9 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
             )}
             {formSuccess && !formError && (
               <p className="text-xs text-success font-medium">{formSuccess}</p>
+            )}
+            {formWarning && !formError && (
+              <p className="text-xs text-warning font-medium">{formWarning}</p>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
