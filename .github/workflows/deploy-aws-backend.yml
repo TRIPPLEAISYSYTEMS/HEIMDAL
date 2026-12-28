@@ -6,7 +6,7 @@ on:
       allowed_origin:
         description: Comma-separated allowed origins (CORS / WebSockets)
         required: false
-        default: https://trippleaisysytems.github.io
+        default: https://trippleaisysytems.github.io,https://localhost
       certificate_arn:
         description: Optional ACM certificate ARN in eu-north-1 for HTTPS
         required: false
@@ -72,7 +72,7 @@ jobs:
         if: steps.check.outputs.configured == 'true'
         env:
           IMAGE_TAG: ${{ github.sha }}
-          ALLOWED_ORIGIN: ${{ inputs.allowed_origin || 'https://trippleaisysytems.github.io' }}
+          ALLOWED_ORIGIN: ${{ inputs.allowed_origin || 'https://trippleaisysytems.github.io,https://localhost' }}
           CERT_ARN: ${{ inputs.certificate_arn || '' }}
         run: |
           aws cloudformation deploy \
@@ -103,7 +103,7 @@ jobs:
         if: steps.check.outputs.configured == 'true'
         env:
           IMAGE_TAG: ${{ github.sha }}
-          ALLOWED_ORIGIN: ${{ inputs.allowed_origin || 'https://trippleaisysytems.github.io' }}
+          ALLOWED_ORIGIN: ${{ inputs.allowed_origin || 'https://trippleaisysytems.github.io,https://localhost' }}
           CERT_ARN: ${{ inputs.certificate_arn || '' }}
         run: |
           aws cloudformation deploy \

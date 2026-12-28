@@ -34,6 +34,11 @@ interface HubModelLibraryProps {
   ) => Promise<{ syncedToCloud?: boolean; notice?: string; syncWarning?: string } | void>;
   onClearProviderKey: (providerId: AgentProviderId) => Promise<void>;
   onTestProviderKey: (providerId: AgentProviderId, modelId?: string) => Promise<void>;
+  onDetectModels?: (providerId: AgentProviderId) => Promise<void>;
+  detectingProviderId?: AgentProviderId | null;
+  discoveryStatusByProvider?: Partial<
+    Record<AgentProviderId, { ok: boolean; count?: number; message: string }>
+  >;
   onRefreshCatalog: () => Promise<void>;
   refreshingCatalog: boolean;
   testingProviderId: AgentProviderId | null;
@@ -57,6 +62,9 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
   onSaveProviderKey,
   onClearProviderKey,
   onTestProviderKey,
+  onDetectModels,
+  detectingProviderId,
+  discoveryStatusByProvider,
   onRefreshCatalog,
   refreshingCatalog,
   testingProviderId,
@@ -344,25 +352,47 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 {effectiveEditingProvider.hasClientKey || effectiveEditingProvider.hasServerKey ? (
-                  <button
-                    type="button"
-                    disabled={testingProviderId === effectiveEditingProvider.id}
-                    onClick={() => {
-                      setFormError(null);
-                      void onTestProviderKey(
-                        effectiveEditingProvider.id,
-                        effectiveEditingProvider.models[0]?.modelId
-                      );
-                    }}
-                    className="px-3 py-1.5 rounded-lg glass-btn text-xs font-label inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                  >
-                    <Wifi className="w-3.5 h-3.5 text-primary" />
-                    <span>
-                      {testingProviderId === effectiveEditingProvider.id
-                        ? 'Testing...'
-                        : 'Test Connection'}
-                    </span>
-                  </button>
+                  <>
+                    {onDetectModels && (
+                      <button
+                        type="button"
+                        disabled={detectingProviderId === effectiveEditingProvider.id}
+                        onClick={() => void onDetectModels(effectiveEditingProvider.id)}
+                        className="px-3 py-1.5 rounded-lg glass-btn text-xs font-label inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 text-primary ${
+                            detectingProviderId === effectiveEditingProvider.id ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>
+                          {detectingProviderId === effectiveEditingProvider.id
+                            ? 'Detecting...'
+                            : 'Detect Models'}
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={testingProviderId === effectiveEditingProvider.id}
+                      onClick={() => {
+                        setFormError(null);
+                        const preferredModel =
+                          activeProviderId === effectiveEditingProvider.id
+                            ? activeModelId
+                            : effectiveEditingProvider.models[0]?.modelId;
+                        void onTestProviderKey(effectiveEditingProvider.id, preferredModel);
+                      }}
+                      className="px-3 py-1.5 rounded-lg glass-btn text-xs font-label inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Wifi className="w-3.5 h-3.5 text-primary" />
+                      <span>
+                        {testingProviderId === effectiveEditingProvider.id
+                          ? 'Testing...'
+                          : 'Test Connection'}
+                      </span>
+                    </button>
+                  </>
                 ) : null}
 
                 {effectiveEditingProvider.hasClientKey && (
@@ -386,6 +416,55 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Inline Auto-Detected Model Picker for the Active Key */}
+            {effectiveEditingProvider.configured && (
+              <div className="border-t border-outline-variant/60 pt-3 flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-label text-on-surface">
+                    {effectiveEditingProvider.modelsSource === 'live_key'
+                      ? `Detected models for your key (${effectiveEditingProvider.models.length})`
+                      : `Available models (${effectiveEditingProvider.models.length})`}
+                  </span>
+                  {discoveryStatusByProvider?.[effectiveEditingProvider.id]?.message && (
+                    <span
+                      className={`text-[11px] font-medium ${
+                        discoveryStatusByProvider[effectiveEditingProvider.id]?.ok
+                          ? 'text-success'
+                          : 'text-warning'
+                      }`}
+                    >
+                      {discoveryStatusByProvider[effectiveEditingProvider.id]?.message}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                  {effectiveEditingProvider.models.map((m) => {
+                    const isSelected =
+                      activeProviderId === effectiveEditingProvider.id && activeModelId === m.modelId;
+                    return (
+                      <button
+                        key={m.modelId}
+                        type="button"
+                        onClick={() => onSelectModel(effectiveEditingProvider.id, m.modelId)}
+                        className={`text-left px-2.5 py-2 rounded-lg border transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                          isSelected
+                            ? 'border-primary bg-primary/10 text-on-surface'
+                            : 'border-outline-variant/70 hover:border-primary/50 text-on-surface-variant hover:text-on-surface'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium truncate">{m.displayName}</p>
+                          <p className="font-mono text-[10px] opacity-80 truncate">{m.modelId}</p>
+                        </div>
+                        {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </form>
         )}
 
@@ -413,6 +492,7 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
                     <p className="font-mono text-[11px] text-on-surface-variant truncate">
                       <span className={freeMeta.cls}>{freeMeta.label}</span> · {provider.models.length}{' '}
                       {provider.models.length === 1 ? 'model' : 'models'}
+                      {provider.modelsSource === 'live_key' ? ' · Live' : ''}
                     </p>
                   </div>
 
@@ -460,7 +540,7 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
                   </p>
                 )}
 
-                <div className="flex items-center justify-between gap-2 mt-auto pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-auto pt-1">
                   <button
                     type="button"
                     onClick={() => openProviderEditor(provider)}
@@ -471,17 +551,40 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
                   </button>
 
                   {provider.configured && (
-                    <button
-                      type="button"
-                      disabled={isTesting}
-                      onClick={() =>
-                        void onTestProviderKey(provider.id, provider.models[0]?.modelId)
-                      }
-                      className="px-2.5 py-1 rounded-lg glass-btn-cyan text-xs font-label text-primary inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                    >
-                      <Wifi className="w-3 h-3" />
-                      <span>{isTesting ? 'Testing...' : 'Test'}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {onDetectModels && (
+                        <button
+                          type="button"
+                          disabled={detectingProviderId === provider.id}
+                          onClick={() => void onDetectModels(provider.id)}
+                          className="px-2.5 py-1 rounded-lg glass-btn text-xs font-label text-on-surface inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            className={`w-3 h-3 text-primary ${
+                              detectingProviderId === provider.id ? 'animate-spin' : ''
+                            }`}
+                          />
+                          <span>
+                            {detectingProviderId === provider.id ? 'Detecting...' : 'Models'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isTesting}
+                        onClick={() => {
+                          const preferredModel =
+                            activeProviderId === provider.id
+                              ? activeModelId
+                              : provider.models[0]?.modelId;
+                          void onTestProviderKey(provider.id, preferredModel);
+                        }}
+                        className="px-2.5 py-1 rounded-lg glass-btn-cyan text-xs font-label text-primary inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                      >
+                        <Wifi className="w-3 h-3" />
+                        <span>{isTesting ? 'Testing...' : 'Test'}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>

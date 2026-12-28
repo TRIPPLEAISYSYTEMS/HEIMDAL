@@ -44,6 +44,7 @@ export interface HubProviderEntry {
   lastLatencyMs?: number;
   lastTestMessage?: string;
   models: ModelDescriptor[];
+  modelsSource?: 'live_key' | 'server_catalog' | 'default';
 }
 
 export interface HubModelRow {
@@ -175,6 +176,7 @@ export function buildModelLibraryCatalog(params: {
   serverProviders?: ProviderCatalogEntry[];
   pluggedKeys: Partial<Record<AgentProviderId, ProviderKeyConfig>>;
   providerEnabledOverrides?: Partial<Record<AgentProviderId, boolean>>;
+  discoveredModelsByProvider?: Partial<Record<AgentProviderId, ModelDescriptor[]>>;
 }): HubProviderEntry[] {
   const serverMap = new Map<AgentProviderId, ProviderCatalogEntry>();
   for (const sp of params.serverProviders ?? []) {
@@ -216,10 +218,20 @@ export function buildModelLibraryCatalog(params: {
       credentialStatus = 'configured';
     }
 
-    const models =
-      serverEntry && serverEntry.models.length > 0
-        ? serverEntry.models
-        : buildStaticDescriptors(def.id);
+    const keyDiscovered = params.discoveredModelsByProvider?.[def.id];
+    const hasKeyDiscovered = Boolean(keyDiscovered && keyDiscovered.length > 0);
+    const hasServerModels = Boolean(serverEntry && serverEntry.models.length > 0);
+
+    const models = hasKeyDiscovered
+      ? keyDiscovered!
+      : hasServerModels
+      ? serverEntry!.models
+      : buildStaticDescriptors(def.id);
+    const modelsSource: 'live_key' | 'server_catalog' | 'default' = hasKeyDiscovered
+      ? 'live_key'
+      : hasServerModels
+      ? 'server_catalog'
+      : 'default';
 
     return {
       id: def.id,
@@ -248,6 +260,7 @@ export function buildModelLibraryCatalog(params: {
       lastLatencyMs: localKey?.lastLatencyMs ?? serverEntry?.lastLatencyMs,
       lastTestMessage: localKey?.lastTestMessage ?? serverEntry?.lastError,
       models,
+      modelsSource,
     };
   });
 }

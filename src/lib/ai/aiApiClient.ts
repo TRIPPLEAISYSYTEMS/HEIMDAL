@@ -4,6 +4,7 @@ import type {
   AIUsageSummaryResponse,
   CompareModelResult,
   ExternalAIShortcut,
+  ModelDescriptor,
   ProviderCatalogEntry,
   RouteSelectionExplanation,
   RoutingMode,
@@ -71,6 +72,31 @@ async function refreshSupabaseAccessToken(): Promise<string | null> {
   return refreshSessionInFlight;
 }
 
+export function describeNetworkError(err: unknown, targetUrl: string): Error {
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    return err;
+  }
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const isFetchFailure =
+    (err instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(raw)) ||
+    /failed to fetch|networkerror when attempting to fetch/i.test(raw);
+  if (!isFetchFailure) {
+    return err instanceof Error ? err : new Error(raw || 'Network request failed.');
+  }
+  let host = 'backend server';
+  try {
+    host = new URL(targetUrl, window.location.href).host || host;
+  } catch {
+    // Keep fallback label
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return new Error(`You appear to be offline. Reconnect to reach ${host}.`);
+  }
+  return new Error(
+    `Could not reach ${host}. The server may be restarting, or a browser extension/origin restriction blocked the request.`
+  );
+}
+
 export async function authorizedAgentFetch(
   path: string,
   init: RequestInit = {},
@@ -83,10 +109,15 @@ export async function authorizedAgentFetch(
     incoming.forEach((val, key) => mergedHeaders.set(key, val));
   }
   const url = resolveAgentApiUrl(path, apiBaseUrl);
-  const res = await fetch(url, {
-    ...init,
-    headers: mergedHeaders,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      headers: mergedHeaders,
+    });
+  } catch (err) {
+    throw describeNetworkError(err, url);
+  }
 
   if (res.status === 401 && mergedHeaders.has('Authorization') && supabase) {
     const freshToken = await refreshSupabaseAccessToken();
@@ -94,10 +125,14 @@ export async function authorizedAgentFetch(
       const retryHeaders = new Headers(mergedHeaders);
       retryHeaders.set('Authorization', `Bearer ${freshToken}`);
       retryHeaders.delete('X-Heimdal-Guest');
-      return fetch(url, {
-        ...init,
-        headers: retryHeaders,
-      });
+      try {
+        return await fetch(url, {
+          ...init,
+          headers: retryHeaders,
+        });
+      } catch (err) {
+        throw describeNetworkError(err, url);
+      }
     }
   }
 
@@ -241,11 +276,46 @@ export async function testByokProvider(
   },
   apiBaseUrl?: string
 ): Promise<{ ok: boolean; latencyMs: number; message: string; errorCode?: string }> {
-  const res = await fetch(resolveAgentApiUrl('/api/agent/byok/test', apiBaseUrl), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
+  const url = resolveAgentApiUrl('/api/agent/byok/test', apiBaseUrl);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+  } catch (err) {
+    throw describeNetworkError(err, url);
+  }
+  return parseJsonOrThrow(res);
+}
+
+export async function discoverByokModels(
+  params: {
+    provider: AgentProviderId;
+    apiKey?: string;
+    secondaryKey?: string;
+    baseUrl?: string;
+  },
+  apiBaseUrl?: string
+): Promise<{
+  ok: boolean;
+  providerId: AgentProviderId;
+  models: ModelDescriptor[];
+  source: string;
+  fetchedAt: string;
+}> {
+  const url = resolveAgentApiUrl('/api/agent/byok/models', apiBaseUrl);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+  } catch (err) {
+    throw describeNetworkError(err, url);
+  }
   return parseJsonOrThrow(res);
 }
 
@@ -272,24 +342,30 @@ export async function streamByokAgentTurn(params: {
   modelUsed: string;
   usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };
 }> {
-  const res = await fetch(resolveAgentApiUrl('/api/agent/byok/stream', params.apiBaseUrl), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      provider: params.provider,
-      model: params.model,
-      routingMode: 'manual',
-      taskProfile: 'general',
-      apiKey: params.apiKey,
-      secondaryKey: params.secondaryKey,
-      baseUrl: params.baseUrl,
-      agentId: 'executive',
-      agentConfig: params.agentConfig,
-      workspaceContext: params.workspaceContext,
-      messages: params.messages,
-    }),
-    signal: params.abortSignal,
-  });
+  const url = resolveAgentApiUrl('/api/agent/byok/stream', params.apiBaseUrl);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provider: params.provider,
+        model: params.model,
+        routingMode: 'manual',
+        taskProfile: 'general',
+        apiKey: params.apiKey,
+        secondaryKey: params.secondaryKey,
+        baseUrl: params.baseUrl,
+        agentId: 'executive',
+        agentConfig: params.agentConfig,
+        workspaceContext: params.workspaceContext,
+        messages: params.messages,
+      }),
+      signal: params.abortSignal,
+    });
+  } catch (err) {
+    throw describeNetworkError(err, url);
+  }
 
   if (!res.ok) {
     const errJson = (await res.json().catch(() => null)) as { error?: string } | null;

@@ -13,7 +13,7 @@ Parameters:
     Default: latest
   AllowedOrigin:
     Type: String
-    Default: https://trippleaisysytems.github.io
+    Default: https://trippleaisysytems.github.io,https://localhost
     Description: Comma-separated allowed browser origins for CORS and WebSocket checks.
   CertificateArn:
     Type: String

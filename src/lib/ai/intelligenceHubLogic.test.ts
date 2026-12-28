@@ -63,6 +63,32 @@ describe('intelligenceHubLogic', () => {
     });
     assert.ok(readyRows.length > 0);
     assert.ok(readyRows.every((row) => row.provider.id === 'groq'));
+
+    const withDiscovered = buildModelLibraryCatalog({
+      pluggedKeys: {
+        nvidia: { apiKey: 'nvapi-live-test-1234' },
+      },
+      discoveredModelsByProvider: {
+        nvidia: [
+          {
+            providerId: 'nvidia',
+            modelId: 'nvidia/nemotron-3-ultra-550b-a55b',
+            displayName: 'nvidia/nemotron-3-ultra-550b-a55b (NIM)',
+            freeTierStatus: 'free_limited',
+            supportsStreaming: true,
+            supportsTools: true,
+            supportsVision: false,
+            discoverySource: 'live_api',
+            isAvailable: true,
+          },
+        ],
+      },
+    });
+    const nvidia = withDiscovered.find((p) => p.id === 'nvidia');
+    assert.ok(nvidia);
+    assert.equal(nvidia.modelsSource, 'live_key');
+    assert.equal(nvidia.models.length, 1);
+    assert.equal(nvidia.models[0].modelId, 'nvidia/nemotron-3-ultra-550b-a55b');
   });
 
   it('filters and sorts AI agent memories and omits expired entries from system context', () => {

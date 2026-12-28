@@ -127,4 +127,98 @@ describe('AI Intelligence Hub Provider Key & BYOK Endpoints', () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  it('returns CORS headers and JSON on /api parse errors and detects BYOK models in isolation', async () => {
+    const prevAllowed = process.env.ALLOWED_ORIGIN;
+    const prevNvidia = process.env.NVIDIA_API_KEY;
+    process.env.ALLOWED_ORIGIN = 'https://trippleaisysytems.github.io/,https://localhost';
+    process.env.NVIDIA_API_KEY = 'nvapi-server-secret-never-used';
+
+    // Re-import dynamically isn't needed for localhost origin in non-prod; test both header presence & no-store
+    const { app } = buildHeimdalApp({ verifyToken: async () => null });
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    try {
+      // Malformed JSON must return JSON 400 WITH Access-Control-Allow-Origin and Cache-Control: no-store
+      const badJsonRes = await fetch(`${baseUrl}/api/agent/byok/stream`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://localhost:3000',
+        },
+        body: '{invalid-json',
+      });
+      expect(badJsonRes.status).toBe(400);
+      expect(badJsonRes.headers.get('content-type')).toContain('application/json');
+      expect(badJsonRes.headers.get('access-control-allow-origin')).toBe('http://localhost:3000');
+      expect(badJsonRes.headers.get('cache-control')).toBe('no-store');
+      const badJsonBody = (await badJsonRes.json()) as { error?: string };
+      expect(badJsonBody.error).toContain('Invalid JSON');
+
+      // BYOK model discovery requires caller key (never uses server NVIDIA_API_KEY)
+      const missingKeyRes = await fetch(`${baseUrl}/api/agent/byok/models`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'nvidia', apiKey: '' }),
+      });
+      expect(missingKeyRes.status).toBe(400);
+
+      // BYOK model discovery blocks cloud metadata URLs on custom endpoints
+      const ssrfRes = await fetch(`${baseUrl}/api/agent/byok/models`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'custom', baseUrl: 'http://169.254.169.254/v1' }),
+      });
+      expect(ssrfRes.status).toBe(400);
+
+      // BYOK model discovery calls NVIDIA with caller key and filters non-chat utility models
+      const originalFetch = globalThis.fetch;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url === 'https://integrate.api.nvidia.com/v1/models') {
+          const headers = new Headers(init?.headers);
+          expect(headers.get('authorization')).toBe('Bearer nvapi-caller-key-123456');
+          return new Response(
+            JSON.stringify({
+              data: [
+                { id: 'nvidia/nemotron-3-ultra-550b-a55b' },
+                { id: 'nvidia/embed-qa-4' },
+                { id: 'nvidia/nvclip' },
+                { id: 'qwen/qwen4-35b-a3b' },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return originalFetch(input, init);
+      });
+
+      const discoverRes = await originalFetch(`${baseUrl}/api/agent/byok/models`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'nvidia', apiKey: 'nvapi-caller-key-123456' }),
+      });
+      // Restore spy before checking fetchSpy calls inside same test isn't needed
+      expect(discoverRes.status).toBe(200);
+      const discoverJson = (await discoverRes.json()) as {
+        ok: boolean;
+        models: { modelId: string }[];
+      };
+      expect(discoverJson.ok).toBe(true);
+      expect(discoverJson.models.map((m) => m.modelId)).toEqual([
+        'nvidia/nemotron-3-ultra-550b-a55b',
+        'qwen/qwen4-35b-a3b',
+      ]);
+      expect(fetchSpy).toHaveBeenCalled();
+    } finally {
+      if (prevAllowed === undefined) delete process.env.ALLOWED_ORIGIN;
+      else process.env.ALLOWED_ORIGIN = prevAllowed;
+      if (prevNvidia === undefined) delete process.env.NVIDIA_API_KEY;
+      else process.env.NVIDIA_API_KEY = prevNvidia;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });

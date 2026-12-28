@@ -19,9 +19,38 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.12';
+export const APP_RELEASE_VERSION = '2.7.13';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.13',
+    date: '2026-12-28',
+    title: 'Root-Cause Connectivity Fix & Automatic Per-Key Model Detection',
+    summary:
+      'Fixed cross-origin error handling and retired NVIDIA models behind failed chat/sync requests, and added automatic model detection so Heimdal lists every available model for your plugged-in API key.',
+    noticeBanner:
+      'Update v2.7.13: Fixed connectivity/model errors and added automatic model detection for your API key.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Automatic Model Detection per API Key',
+        detail:
+          'When you save or load an API key, Heimdal now queries the provider directly, saves the detected models on your device, displays a selectable list right inside the key card, and automatically switches off any retired model.',
+      },
+      {
+        category: 'improvement',
+        title: 'Replaced Retired NVIDIA NIM Default Models',
+        detail:
+          'Replaced end-of-life NVIDIA defaults (Llama 3.3 70B Instruct and DeepSeek R1) with current live NVIDIA NIM models including Nemotron 3 Ultra 550B, Nemotron 3.5 Lightning, Qwen 4, Kimi K3.1 Pro, and Gemma 3 12B.',
+      },
+      {
+        category: 'security',
+        title: 'Root-Cause CORS, Origin & Error-Handling Fixes',
+        detail:
+          'Applied CORS headers and no-store caching before body parsing, ensured API errors always return structured JSON with CORS headers, normalized configured origins safely, allowed Android WebView origin by default, and added clear offline/connection messages.',
+      },
+    ],
+  },
   {
     version: '2.7.12',
     date: '2026-12-27',

@@ -24,6 +24,7 @@ import {
 } from '../lib/agentProviders';
 import {
   deleteUserProviderKey,
+  discoverByokModels,
   fetchAiCatalog,
   fetchAiUsageSummary,
   refreshAiCatalog,
@@ -32,7 +33,7 @@ import {
   testAiProvider,
   testByokProvider,
 } from '../lib/ai/aiApiClient';
-import type { AIUsageSummaryResponse, ProviderCatalogEntry } from '../lib/ai/aiTypes';
+import type { AIUsageSummaryResponse, ModelDescriptor, ProviderCatalogEntry } from '../lib/ai/aiTypes';
 import {
   buildMemorySystemContext,
   buildModelLibraryCatalog,
@@ -67,7 +68,43 @@ interface IntelligenceViewProps {
 }
 
 const PERSISTED_KEYS_STORAGE = 'heimdal_byok_keys_v1';
+const DISCOVERED_MODELS_STORAGE = 'heimdal_discovered_models_v1';
 const CREDIT_BUDGET_STORAGE = 'heimdal_ai_credit_budget_usd';
+const DISCOVERY_TTL_MS = 6 * 60 * 60 * 1000;
+const RETIRED_NVIDIA_MODELS = new Set([
+  'meta/llama-3.3-70b-instruct',
+  'deepseek-ai/deepseek-r1',
+]);
+
+interface DiscoveredModelsCacheEntry {
+  models: ModelDescriptor[];
+  fetchedAt: string;
+  source?: string;
+}
+
+type DiscoveredModelsCache = Partial<Record<AgentProviderId, DiscoveredModelsCacheEntry>>;
+
+function loadDiscoveredModelsCache(): DiscoveredModelsCache {
+  try {
+    const raw = window.localStorage.getItem(DISCOVERED_MODELS_STORAGE);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as DiscoveredModelsCache;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return {};
+}
+
+function saveDiscoveredModelsCache(cache: DiscoveredModelsCache): void {
+  try {
+    window.localStorage.setItem(DISCOVERED_MODELS_STORAGE, JSON.stringify(cache));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
 
 function loadPersistedPluggedKeys(): Partial<Record<AgentProviderId, ProviderKeyConfig>> {
   try {
@@ -144,6 +181,14 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const [pluggedKeys, setPluggedKeys] = useState<Partial<Record<AgentProviderId, ProviderKeyConfig>>>(
     () => loadPersistedPluggedKeys()
   );
+  const [discoveredCache, setDiscoveredCache] = useState<DiscoveredModelsCache>(
+    () => loadDiscoveredModelsCache()
+  );
+  const [detectingProviderId, setDetectingProviderId] = useState<AgentProviderId | null>(null);
+  const [discoveryStatusByProvider, setDiscoveryStatusByProvider] = useState<
+    Partial<Record<AgentProviderId, { ok: boolean; count?: number; message: string }>>
+  >({});
+  const autoDetectedOnceRef = useRef<Set<string>>(new Set());
   const [testingProviderId, setTestingProviderId] = useState<AgentProviderId | null>(null);
   const [refreshingCatalog, setRefreshingCatalog] = useState(false);
 
@@ -207,13 +252,24 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     }
   }, [activeTab, isAuthenticated, loadAuthenticatedUsage]);
 
+  const discoveredModelsByProvider = useMemo(() => {
+    const map: Partial<Record<AgentProviderId, ModelDescriptor[]>> = {};
+    for (const [pid, entry] of Object.entries(discoveredCache)) {
+      if (entry && Array.isArray(entry.models) && entry.models.length > 0) {
+        map[pid as AgentProviderId] = entry.models;
+      }
+    }
+    return map;
+  }, [discoveredCache]);
+
   const allProviders = useMemo(
     () =>
       buildModelLibraryCatalog({
         serverProviders,
         pluggedKeys,
+        discoveredModelsByProvider,
       }),
-    [serverProviders, pluggedKeys]
+    [serverProviders, pluggedKeys, discoveredModelsByProvider]
   );
 
   // Only expose active providers (NVIDIA NIM); all others appear under Settings -> Coming Soon
@@ -232,15 +288,26 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   );
 
   const activeModelId = useMemo(() => {
-    if (isProviderActive(agentConfig.provider) && agentConfig.model) {
-      return agentConfig.model;
+    const savedModel = agentConfig.model;
+    const isRetiredNvidia =
+      activeProviderId === 'nvidia' && savedModel && RETIRED_NVIDIA_MODELS.has(savedModel);
+    if (isProviderActive(agentConfig.provider) && savedModel && !isRetiredNvidia) {
+      return savedModel;
     }
     return (
       activeProviderEntry?.models[0]?.modelId ??
       getProviderDefinition(activeProviderId).models[0]?.id ??
-      'meta/llama-3.3-70b-instruct'
+      'nvidia/nemotron-3-ultra-550b-a55b'
     );
   }, [agentConfig.provider, agentConfig.model, activeProviderEntry, activeProviderId]);
+
+  const hasAnyPluggedKey = useMemo(
+    () =>
+      Object.values(pluggedKeys).some((cred) =>
+        Boolean(cred && (cred.apiKey?.trim() || cred.baseUrl?.trim()))
+      ),
+    [pluggedKeys]
+  );
 
   const activeConversation = useMemo(() => {
     if (data.conversations.length === 0) return null;
@@ -262,11 +329,16 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
   const recentActions = useMemo(() => auditLog.slice(0, 4), [auditLog]);
 
+  const agentConfigRef = useRef(agentConfig);
+  useEffect(() => {
+    agentConfigRef.current = agentConfig;
+  }, [agentConfig]);
+
   const handleSelectModel = useCallback(
     (providerId: AgentProviderId, modelId: string) => {
       workspace.updateSettings({
         agent: {
-          ...agentConfig,
+          ...agentConfigRef.current,
           provider: providerId,
           model: modelId,
           routingMode: 'manual',
@@ -274,7 +346,157 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       });
       setChatError(null);
     },
-    [workspace, agentConfig]
+    [workspace]
+  );
+
+  const runModelDiscoveryForKey = useCallback(
+    async (
+      providerId: AgentProviderId,
+      creds: { apiKey?: string; secondaryKey?: string; baseUrl?: string }
+    ): Promise<{ ok: boolean; count: number; message: string; autoSelectedModel?: string }> => {
+      setDetectingProviderId(providerId);
+      setDiscoveryStatusByProvider((prev) => ({
+        ...prev,
+        [providerId]: { ok: true, message: 'Detecting available models for your key...' },
+      }));
+      try {
+        const res = await discoverByokModels(
+          {
+            provider: providerId,
+            apiKey: creds.apiKey,
+            secondaryKey: creds.secondaryKey,
+            baseUrl: creds.baseUrl,
+          },
+          agentConfigRef.current.apiBaseUrl
+        );
+        const models = Array.isArray(res.models) ? res.models : [];
+        if (models.length === 0) {
+          const msg = 'Key connected, but no chat models were returned for this account.';
+          setDiscoveryStatusByProvider((prev) => ({
+            ...prev,
+            [providerId]: { ok: false, count: 0, message: msg },
+          }));
+          return { ok: false, count: 0, message: msg };
+        }
+
+        setDiscoveredCache((prev) => {
+          const next: DiscoveredModelsCache = {
+            ...prev,
+            [providerId]: {
+              models,
+              fetchedAt: res.fetchedAt || new Date().toISOString(),
+              source: res.source,
+            },
+          };
+          saveDiscoveredModelsCache(next);
+          return next;
+        });
+
+        let autoSelectedModel: string | undefined;
+        const currConfig = agentConfigRef.current;
+        const currentIsValid = models.some((m) => m.modelId === currConfig.model);
+        if (
+          currConfig.provider === providerId ||
+          !isProviderActive(currConfig.provider)
+        ) {
+          if (!currentIsValid) {
+            autoSelectedModel = models[0].modelId;
+            workspace.updateSettings({
+              agent: {
+                ...currConfig,
+                provider: providerId,
+                model: autoSelectedModel,
+                routingMode: 'manual',
+              },
+            });
+          }
+        }
+
+        const msg = autoSelectedModel
+          ? `Detected ${models.length} live models. Switched active model to ${autoSelectedModel}.`
+          : `Detected ${models.length} live models available for your key.`;
+        setDiscoveryStatusByProvider((prev) => ({
+          ...prev,
+          [providerId]: { ok: true, count: models.length, message: msg },
+        }));
+        return { ok: true, count: models.length, message: msg, autoSelectedModel };
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : 'Unable to detect available models.';
+        setDiscoveryStatusByProvider((prev) => ({
+          ...prev,
+          [providerId]: { ok: false, message: reason },
+        }));
+        return { ok: false, count: 0, message: reason };
+      } finally {
+        setDetectingProviderId((curr) => (curr === providerId ? null : curr));
+      }
+    },
+    [workspace]
+  );
+
+  // Automatically detect available models for plugged-in active keys on mount or when stale
+  useEffect(() => {
+    for (const p of providers) {
+      const cred = pluggedKeys[p.id];
+      const hasCred = Boolean(
+        p.id === 'ollama' || p.id === 'custom'
+          ? cred?.baseUrl?.trim()
+          : cred?.apiKey?.trim()
+      );
+      if (!hasCred || !cred) continue;
+      const cacheEntry = discoveredCache[p.id];
+      const fetchedAtMs = cacheEntry?.fetchedAt ? new Date(cacheEntry.fetchedAt).getTime() : 0;
+      const isFresh =
+        Boolean(cacheEntry && cacheEntry.models.length > 0) &&
+        Date.now() - fetchedAtMs < DISCOVERY_TTL_MS;
+      const signature = `${p.id}:${cred.updatedAt || ''}:${cred.apiKey?.slice(-6) || cred.baseUrl || ''}`;
+      if (!isFresh && !autoDetectedOnceRef.current.has(signature)) {
+        autoDetectedOnceRef.current.add(signature);
+        void runModelDiscoveryForKey(p.id, cred);
+        break;
+      }
+    }
+  }, [providers, pluggedKeys, discoveredCache, runModelDiscoveryForKey]);
+
+  const handleDetectModelsForProvider = useCallback(
+    async (providerId: AgentProviderId) => {
+      const cred = pluggedKeys[providerId];
+      if (!cred || !(cred.apiKey?.trim() || cred.baseUrl?.trim())) {
+        if (isAuthenticated) {
+          setDetectingProviderId(providerId);
+          try {
+            const res = await refreshAiCatalog(providerId, agentConfigRef.current.apiBaseUrl);
+            setServerProviders(res.catalog.providers);
+            const entry = res.catalog.providers.find((p) => p.id === providerId);
+            const count = entry?.models?.length ?? 0;
+            setDiscoveryStatusByProvider((prev) => ({
+              ...prev,
+              [providerId]: {
+                ok: count > 0,
+                count,
+                message:
+                  count > 0
+                    ? `Synced ${count} live models from server catalog.`
+                    : 'No models returned from server catalog.',
+              },
+            }));
+          } catch (err) {
+            setDiscoveryStatusByProvider((prev) => ({
+              ...prev,
+              [providerId]: {
+                ok: false,
+                message: err instanceof Error ? err.message : 'Unable to sync server models.',
+              },
+            }));
+          } finally {
+            setDetectingProviderId((curr) => (curr === providerId ? null : curr));
+          }
+        }
+        return;
+      }
+      await runModelDiscoveryForKey(providerId, cred);
+    },
+    [pluggedKeys, isAuthenticated, runModelDiscoveryForKey]
   );
 
   const handleSaveProviderKey = useCallback(
@@ -298,17 +520,23 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         return next;
       });
 
+      // Automatically detect available models for the newly saved key immediately
+      const discoveryPromise = runModelDiscoveryForKey(providerId, input);
+
       if (isAuthenticated) {
         try {
-          const res = await saveUserProviderKey(
-            {
-              provider: providerId,
-              apiKey: input.apiKey,
-              secondaryKey: input.secondaryKey,
-              baseUrl: input.baseUrl,
-            },
-            agentConfig.apiBaseUrl
-          );
+          const [res, discovery] = await Promise.all([
+            saveUserProviderKey(
+              {
+                provider: providerId,
+                apiKey: input.apiKey,
+                secondaryKey: input.secondaryKey,
+                baseUrl: input.baseUrl,
+              },
+              agentConfig.apiBaseUrl
+            ),
+            discoveryPromise,
+          ]);
           setServerProviders(res.catalog.providers);
           setPluggedKeys((prev) => {
             const existing = prev[providerId] ?? baseEntry;
@@ -316,35 +544,52 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               ...prev,
               [providerId]: {
                 ...existing,
-                lastTestMessage: 'Saved on this device and synced to your account. Click Test to verify connectivity.',
+                lastTestMessage: discovery.ok
+                  ? `Saved & synced. ${discovery.message}`
+                  : 'Saved on this device and synced to your account. Click Test to verify connectivity.',
               },
             };
             savePersistedPluggedKeys(next);
             return next;
           });
-          return { syncedToCloud: true };
+          return {
+            syncedToCloud: true,
+            notice: discovery.ok
+              ? `Key saved & synced. ${discovery.message}`
+              : 'Key saved on this device and synced to your account.',
+          };
         } catch (err) {
+          const discovery = await discoveryPromise;
           const reason = err instanceof Error ? err.message : 'Unable to sync to server.';
           const syncWarning = `Cloud sync skipped: ${reason}`;
-          const notice = `Key saved on this device and ready to use. ${syncWarning}`;
+          const localNotice = discovery.ok
+            ? `Key saved on this device. ${discovery.message}`
+            : 'Key saved on this device and ready to use.';
           setPluggedKeys((prev) => {
             const existing = prev[providerId] ?? baseEntry;
             const next = {
               ...prev,
               [providerId]: {
                 ...existing,
-                lastTestMessage: notice,
+                lastTestMessage: `${localNotice} ${syncWarning}`,
               },
             };
             savePersistedPluggedKeys(next);
             return next;
           });
-          return { syncedToCloud: false, notice: 'Key saved on this device and ready to use.', syncWarning };
+          return { syncedToCloud: false, notice: localNotice, syncWarning };
         }
       }
-      return { syncedToCloud: false };
+
+      const discovery = await discoveryPromise;
+      return {
+        syncedToCloud: false,
+        notice: discovery.ok
+          ? `Key saved on this device. ${discovery.message}`
+          : 'Key saved on this device and ready to use.',
+      };
     },
-    [isAuthenticated, agentConfig.apiBaseUrl]
+    [isAuthenticated, agentConfig.apiBaseUrl, runModelDiscoveryForKey]
   );
 
   const handleClearProviderKey = useCallback(
@@ -353,6 +598,17 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         const next = { ...prev };
         delete next[providerId];
         savePersistedPluggedKeys(next);
+        return next;
+      });
+      setDiscoveredCache((prev) => {
+        const next = { ...prev };
+        delete next[providerId];
+        saveDiscoveredModelsCache(next);
+        return next;
+      });
+      setDiscoveryStatusByProvider((prev) => {
+        const next = { ...prev };
+        delete next[providerId];
         return next;
       });
       if (isAuthenticated) {
@@ -424,15 +680,27 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   );
 
   const handleRefreshCatalog = useCallback(async () => {
-    if (!isAuthenticated) return;
     setRefreshingCatalog(true);
     try {
-      const res = await refreshAiCatalog(undefined, agentConfig.apiBaseUrl);
-      setServerProviders(res.catalog.providers);
+      const tasks: Promise<unknown>[] = [];
+      for (const p of providers) {
+        const cred = pluggedKeys[p.id];
+        if (cred && (cred.apiKey?.trim() || cred.baseUrl?.trim())) {
+          tasks.push(runModelDiscoveryForKey(p.id, cred));
+        }
+      }
+      if (isAuthenticated) {
+        tasks.push(
+          refreshAiCatalog(undefined, agentConfig.apiBaseUrl)
+            .then((res) => setServerProviders(res.catalog.providers))
+            .catch(() => {})
+        );
+      }
+      await Promise.all(tasks);
     } finally {
       setRefreshingCatalog(false);
     }
-  }, [isAuthenticated, agentConfig.apiBaseUrl]);
+  }, [providers, pluggedKeys, isAuthenticated, agentConfig.apiBaseUrl, runModelDiscoveryForKey]);
 
   const handleCreateConversation = useCallback(() => {
     const conv = v2.createConversation('executive', `Chat ${data.conversations.length + 1}`);
@@ -856,10 +1124,13 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           onSaveProviderKey={handleSaveProviderKey}
           onClearProviderKey={handleClearProviderKey}
           onTestProviderKey={handleTestProviderKey}
+          onDetectModels={handleDetectModelsForProvider}
+          detectingProviderId={detectingProviderId}
+          discoveryStatusByProvider={discoveryStatusByProvider}
           onRefreshCatalog={handleRefreshCatalog}
           refreshingCatalog={refreshingCatalog}
           testingProviderId={testingProviderId}
-          canRefreshCatalog={isAuthenticated}
+          canRefreshCatalog={isAuthenticated || hasAnyPluggedKey}
         />
       )}
 

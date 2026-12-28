@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.12` (2026-12-27)
+- **Latest Version:** `v2.7.13` (2026-12-28)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,32 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.13 — 2026-12-28 — Root-Cause CORS/Error Fixes, Live NVIDIA Models & Auto Per-Key Model Detection
+- **Author:** AI Coding Agent
+- **User Request:**
+  1. Find and fix the root cause of `Unable to reach Pilot server (Failed to fetch (d1fb5b3xc1e186.cloudfront.net))` and `Failed to fetch (d1fb5b3xc1e186.cloudfront.net)` on AI chat (real fixes, not patches).
+  2. Automatically detect available models per API key and present a selectable list to choose from.
+- **Root Causes Found (Verified Live):**
+  1. `server.ts` mounted `express.json({ limit: '25mb' })` **before** the `/api` CORS middleware and had no JSON error handler for `/api`, so any `400` JSON parse error or `413` payload-too-large response returned bare HTML with **zero** `Access-Control-Allow-Origin` header, which browsers surface as `TypeError: Failed to fetch (d1fb5b3xc1e186.cloudfront.net)`.
+  2. `parseAllowedOrigins()` did not normalize entries via `new URL(entry).origin`, `/api` responses lacked a default `Cache-Control: no-store` header behind CloudFront, and AWS stack defaults in `infra/aws/heimdal-backend.yaml` / `.github/workflows/deploy-aws-backend.yml` only listed `https://trippleaisysytems.github.io` (blocking Android WebView `https://localhost` with `403`).
+  3. Both static NVIDIA NIM models in `src/lib/agentProviders.ts` were retired on live NVIDIA NIM: `meta/llama-3.3-70b-instruct` returned HTTP `410 Gone` and `deepseek-ai/deepseek-r1` returned HTTP `404 Not Found`.
+  4. Live model discovery previously only ran behind the authenticated `POST /api/agent/catalog/refresh` endpoint (hidden when signed out or with an expired session), with no isolated BYOK model discovery route or automatic detection on key save/load.
+- **Changes Made:**
+  - **`server.ts`:** Moved `/api` CORS + `Vary: Origin` + `Cache-Control: no-store` + `Access-Control-Expose-Headers: Retry-After` middleware **before** `express.json()`; normalized `ALLOWED_ORIGIN` entries via `new URL(trimmed).origin.toLowerCase()` (still strictly disallowing `*`); added a 4-arg `/api` JSON error handler covering `400` malformed JSON, `413` oversized payload, and `500` errors with CORS headers; added isolated rate-limited `POST /api/agent/byok/models` route.
+  - **`infra/aws/heimdal-backend.yaml` & `.github/workflows/deploy-aws-backend.yml`:** Updated default `AllowedOrigin` to `https://trippleaisysytems.github.io,https://localhost` (eu-north-1 compliant).
+  - **`server/ai/modelDiscovery.ts`:** Filtered out additional non-chat NVIDIA utility models (`nvclip`, `synthetic-video-detector`, `gliner`, `decider`, `decision`, `ising-calibration`), updated ranking for current live chat/reasoning families, and added `discoverModelsForByok()` (reusing `validateOllamaEndpointUrl` safety checks on `ollama`/`custom` endpoints and never touching server `process.env` keys).
+  - **`src/lib/agentProviders.ts`:** Replaced retired NVIDIA defaults (`meta/llama-3.3-70b-instruct`, `deepseek-ai/deepseek-r1`) with live verified models (`nvidia/nemotron-3-ultra-550b-a55b`, `nvidia/nemotron-3.5-lightning-30b-a3b`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`, `nvidia/nemotron-3.5-super-vl-120b-a12b`, `qwen/qwen4-35b-a3b`, `moonshotai/kimi-k3.1-pro`, `google/gemma-3-12b-it`).
+  - **`src/lib/ai/aiApiClient.ts`:** Added `describeNetworkError()` for actionable offline/connection messaging and `discoverByokModels()` client helper.
+  - **`src/lib/ai/intelligenceHubLogic.ts`:** Added `discoveredModelsByProvider` preference and `modelsSource` (`live_key` / `server_catalog` / `default`) to `buildModelLibraryCatalog()`.
+  - **`src/views/IntelligenceView.tsx` & `src/components/intelligence/HubModelLibrary.tsx`:** Cached discovered models in `localStorage` (`heimdal_discovered_models_v1`), auto-triggered discovery on key save and stale mount (works even when cloud session is expired or in BYOK mode), auto-healed retired/unavailable active models to the first live detected model, enabled `Sync Live Models` when any local key is saved, added `Detect Models` buttons, and rendered an inline selectable model list right inside the credential card.
+  - **`src/__tests__/intelligenceHubApi.test.ts` & `src/lib/ai/intelligenceHubLogic.test.ts`:** Added tests for CORS JSON error responses, `Cache-Control: no-store`, isolated `POST /api/agent/byok/models`, metadata URL blocking, and `discoveredModelsByProvider` precedence.
+  - Synced `src/data/releaseNotes.ts` to `2.7.13`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.7.13` to `main` AND re-run **Deploy Heimdal Backend (AWS eu-north-1)** so CloudFront/ECS receives the CORS/error-handler, origin default, and `/api/agent/byok/models` updates. No Android APK rebuild is required.
+- **Verification:** `npx vitest run`, `compile_applet`, `lint_applet`, `restart_dev_server`, and live `curl` checks verifying `GET /api/health` (`2.7.13`), CORS JSON `400` on malformed JSON, `POST /api/agent/byok/models`, and live NVIDIA NIM model validity.
+
+---
 
 ### v2.7.12 — 2026-12-27 — Fix AI Stream Empty Response, Key Sync Feedback & Dark/Light Aurora Themes
 - **Author:** AI Coding Agent

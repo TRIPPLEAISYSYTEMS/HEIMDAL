@@ -1,5 +1,10 @@
 import type { AgentProviderId, ModelDescriptor } from '../../src/lib/ai/aiTypes.ts';
-import { discoverOllamaModels, resolveOllamaEndpoint } from './providers/ollamaProvider.ts';
+import { getProviderDefinition } from '../../src/lib/agentProviders.ts';
+import {
+  discoverOllamaModels,
+  resolveOllamaEndpoint,
+  validateOllamaEndpointUrl,
+} from './providers/ollamaProvider.ts';
 import {
   getOrderedNvidiaKeys,
   markNvidiaKeyCooldown,
@@ -24,10 +29,59 @@ function inferModelCapabilities(
     /vision|vl|gemini|claude|gemma-3|llama-3\.2-.*-vision|llama-4|pixtral|llava|qwen2\.5-vl/.test(
       lower
     );
-  const supportsReasoning = /r1|qwq|reasoner|thinking|o1|deepseek-r1|qwen3/.test(lower);
-  const supportsCoding = /coder|codestral|devstral|code|qwen3-coder/.test(lower);
+  const supportsReasoning = /r1|qwq|reasoner|reasoning|thinking|o1|deepseek-r1|qwen3|qwen4|nemotron-3.*ultra|inkling/.test(lower);
+  const supportsCoding = /coder|codestral|devstral|starcoder|code|qwen3-coder|poolside/.test(lower);
   const supportsTools = !/r1|gemma|whisper|guard|tts|audio/.test(lower);
   return { supportsVision, supportsReasoning, supportsCoding, supportsTools };
+}
+
+const NVIDIA_NON_CHAT_REGEX =
+  /embed|rerank|guard|safety|whisper|tts|audio|asr|parakeet|riva|parse|ocr|deplot|kosmos|neva|paligemma|reward|nvclip|synthetic-video-detector|gliner|decider|decision|ising-calibration/;
+
+function buildNvidiaDescriptors(
+  rawModels: { id?: string; owned_by?: string }[],
+  nowIso: string
+): ModelDescriptor[] {
+  const models: ModelDescriptor[] = rawModels
+    .filter((m) => {
+      const id = (m.id || '').toLowerCase();
+      if (!id) return false;
+      return !NVIDIA_NON_CHAT_REGEX.test(id);
+    })
+    .map((m) => {
+      const id = m.id!;
+      const caps = inferModelCapabilities(id);
+      return {
+        providerId: 'nvidia' as const,
+        modelId: id,
+        displayName: `${id} (NIM)`,
+        freeTierStatus: 'free_limited' as const,
+        supportsStreaming: true,
+        supportsTools: caps.supportsTools,
+        supportsVision: caps.supportsVision,
+        supportsReasoning: caps.supportsReasoning,
+        supportsCoding: caps.supportsCoding,
+        lastVerifiedAt: nowIso,
+        sourceUrl: 'https://integrate.api.nvidia.com/v1/models',
+        discoverySource: 'live_api' as const,
+        isAvailable: true,
+        tierHint: 'NVIDIA NIM',
+      };
+    });
+
+  // Surface widely used live chat/reasoning families first
+  models.sort((a, b) => {
+    const rank = (id: string) =>
+      /nemotron-3.*ultra|nemotron-3\.5-lightning|nemotron-3\.5-super|nemotron-3-nano-omni|qwen4|kimi-k3|gemma-3-12b|glm-5|minimax-m3|step-5/i.test(
+        id
+      )
+        ? 0
+        : 1;
+    const diff = rank(a.modelId) - rank(b.modelId);
+    return diff !== 0 ? diff : a.modelId.localeCompare(b.modelId);
+  });
+
+  return models.slice(0, 80);
 }
 
 export async function refreshOpenRouterCatalog(apiKeyOverride?: string): Promise<{
@@ -271,45 +325,8 @@ export async function refreshNvidiaCatalog(
     data?: { id?: string; owned_by?: string }[];
   };
   const nowIso = new Date().toISOString();
-  const models: ModelDescriptor[] = (json.data ?? [])
-    .filter((m) => {
-      const id = (m.id || '').toLowerCase();
-      if (!id) return false;
-      return !/embed|rerank|guard|safety|whisper|tts|audio|asr|parakeet|riva|parse|ocr|deplot|kosmos|neva|paligemma|reward/.test(
-        id
-      );
-    })
-    .map((m) => {
-      const id = m.id!;
-      const caps = inferModelCapabilities(id);
-      return {
-        providerId: 'nvidia' as const,
-        modelId: id,
-        displayName: `${id} (NIM)`,
-        freeTierStatus: 'free_limited' as const,
-        supportsStreaming: true,
-        supportsTools: caps.supportsTools,
-        supportsVision: caps.supportsVision,
-        supportsReasoning: caps.supportsReasoning,
-        supportsCoding: caps.supportsCoding,
-        lastVerifiedAt: nowIso,
-        sourceUrl: 'https://integrate.api.nvidia.com/v1/models',
-        discoverySource: 'live_api' as const,
-        isAvailable: true,
-        tierHint: 'NVIDIA NIM',
-      };
-    });
-
-  // Surface widely used chat/reasoning families first
-  models.sort((a, b) => {
-    const rank = (id: string) =>
-      /llama-3\.3|llama-4|deepseek-r1|deepseek-v3|nemotron.*ultra|qwen.*instruct/i.test(id) ? 0 : 1;
-    const diff = rank(a.modelId) - rank(b.modelId);
-    return diff !== 0 ? diff : a.modelId.localeCompare(b.modelId);
-  });
-
   return {
-    models: models.slice(0, 80),
+    models: buildNvidiaDescriptors(json.data ?? [], nowIso),
     source: 'https://integrate.api.nvidia.com/v1/models',
   };
 }
@@ -332,4 +349,120 @@ export async function discoverModelsForProvider(
     return { models, source: `${endpoint}/api/tags` };
   }
   return null;
+}
+
+async function fetchOpenAiCompatibleModels(
+  providerId: AgentProviderId,
+  modelsUrl: string,
+  apiKey?: string
+): Promise<{ models: ModelDescriptor[]; source: string }> {
+  const headers: Record<string, string> = {};
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+  const res = await fetch(modelsUrl, {
+    headers,
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res.ok) {
+    throw normalizeProviderError(providerId, res.status, await res.text().catch(() => ''));
+  }
+  const json = (await res.json()) as {
+    data?: { id?: string; owned_by?: string; context_length?: number; context_window?: number }[];
+  };
+  const nowIso = new Date().toISOString();
+  const def = getProviderDefinition(providerId);
+  const raw = json.data ?? [];
+
+  if (providerId === 'nvidia') {
+    return { models: buildNvidiaDescriptors(raw, nowIso), source: modelsUrl };
+  }
+
+  const models: ModelDescriptor[] = raw
+    .filter((m) => {
+      const id = (m.id || '').toLowerCase();
+      if (!id) return false;
+      return !/embed|rerank|whisper|tts|audio|asr|guard|safety/.test(id);
+    })
+    .slice(0, 80)
+    .map((m) => {
+      const id = m.id!;
+      const caps = inferModelCapabilities(id);
+      return {
+        providerId,
+        modelId: id,
+        displayName: id,
+        freeTierStatus: def.freeTierSummary,
+        supportsStreaming: def.supportsStreaming,
+        supportsTools: caps.supportsTools,
+        supportsVision: caps.supportsVision,
+        supportsReasoning: caps.supportsReasoning,
+        supportsCoding: caps.supportsCoding,
+        contextWindow: m.context_window ?? m.context_length,
+        lastVerifiedAt: nowIso,
+        sourceUrl: modelsUrl,
+        discoverySource: 'live_api' as const,
+        isAvailable: true,
+        tierHint: def.name,
+      };
+    });
+
+  return { models, source: modelsUrl };
+}
+
+/**
+ * Isolated BYOK model discovery: uses ONLY caller-supplied credentials and
+ * never touches server process.env API keys or the shared key pool.
+ */
+export async function discoverModelsForByok(
+  providerId: AgentProviderId,
+  creds: { apiKey?: string; secondaryKey?: string; baseUrl?: string }
+): Promise<{ models: ModelDescriptor[]; source: string }> {
+  const apiKey = creds.apiKey?.trim() || '';
+  const baseUrl = creds.baseUrl?.trim() || '';
+
+  if (providerId === 'ollama') {
+    const check = validateOllamaEndpointUrl(baseUrl);
+    if (!check.ok) {
+      throw normalizeProviderError('ollama', 400, check.error);
+    }
+    const models = await discoverOllamaModels(check.url);
+    return { models, source: `${check.url}/api/tags` };
+  }
+
+  if (providerId === 'custom') {
+    const check = validateOllamaEndpointUrl(baseUrl);
+    if (!check.ok) {
+      throw normalizeProviderError('custom', 400, check.error);
+    }
+    const stripped = check.url.replace(/\/chat\/completions$/i, '').replace(/\/+$/, '');
+    const modelsUrl = stripped.endsWith('/models') ? stripped : `${stripped}/models`;
+    return fetchOpenAiCompatibleModels('custom', modelsUrl, apiKey || undefined);
+  }
+
+  if (!apiKey) {
+    throw normalizeProviderError(providerId, 401, 'API key is required to detect available models.');
+  }
+
+  if (providerId === 'nvidia') {
+    return fetchOpenAiCompatibleModels(
+      'nvidia',
+      'https://integrate.api.nvidia.com/v1/models',
+      apiKey
+    );
+  }
+  if (providerId === 'openrouter') return refreshOpenRouterCatalog(apiKey);
+  if (providerId === 'groq') return refreshGroqCatalog(apiKey);
+  if (providerId === 'cerebras') return refreshCerebrasCatalog(apiKey);
+
+  const def = getProviderDefinition(providerId);
+  if (def.protocol === 'openai-compatible' && def.baseUrl) {
+    const modelsUrl = `${def.baseUrl.replace(/\/chat\/completions$/i, '').replace(/\/+$/, '')}/models`;
+    return fetchOpenAiCompatibleModels(providerId, modelsUrl, apiKey);
+  }
+
+  throw normalizeProviderError(
+    providerId,
+    400,
+    `Automatic model listing is not supported by ${def.name}.`
+  );
 }

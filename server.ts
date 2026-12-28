@@ -61,6 +61,7 @@ import { ProviderCallError } from './server/ai/providerErrors.ts';
 import { sharedProviderRegistry } from './server/ai/providerRegistry.ts';
 import { setOllamaEndpointForUser } from './server/ai/providers/ollamaProvider.ts';
 import { sharedQuotaManager } from './server/ai/quotaManager.ts';
+import { discoverModelsForByok } from './server/ai/modelDiscovery.ts';
 import {
   clearUserProviderCredential,
   maskSecretPreview,
@@ -99,9 +100,15 @@ function parseAllowedOrigins(): Set<string> {
   const raw = process.env.ALLOWED_ORIGIN?.trim() || '';
   const origins = new Set<string>();
   for (const part of raw.split(',')) {
-    const trimmed = part.trim().replace(/\/+$/, '');
-    if (trimmed && trimmed !== '*') {
-      origins.add(trimmed);
+    const trimmed = part.trim();
+    if (!trimmed || trimmed === '*') continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        origins.add(parsed.origin.toLowerCase());
+      }
+    } catch {
+      // Ignore malformed origin entries so a bad value never breaks CORS silently
     }
   }
   return origins;
@@ -125,7 +132,7 @@ function isOriginAllowed(
   if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:') {
     return false;
   }
-  const normalizedOrigin = parsedOrigin.origin;
+  const normalizedOrigin = parsedOrigin.origin.toLowerCase();
   if (ALLOWED_ORIGINS.has(normalizedOrigin)) {
     return true;
   }
@@ -238,12 +245,11 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     next();
   });
 
-  app.use(express.json({ limit: '25mb' }));
-
   app.use('/api', (req, res, next) => {
     const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
     const allowed = isOriginAllowed(originHeader, req);
     res.setHeader('Vary', 'Origin');
+    res.setHeader('Cache-Control', 'no-store');
 
     if (originHeader) {
       if (!allowed) {
@@ -256,6 +262,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
         'Access-Control-Allow-Headers',
         'Content-Type, Authorization, X-Webhook-Secret, X-Heimdal-Guest, Idempotency-Key, sentry-trace, baggage, traceparent'
       );
+      res.setHeader('Access-Control-Expose-Headers', 'Retry-After');
     }
 
     if (req.method === 'OPTIONS') {
@@ -264,6 +271,8 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     }
     next();
   });
+
+  app.use(express.json({ limit: '25mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -583,6 +592,53 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
       baseUrl,
     });
     res.json(outcome);
+  });
+
+  app.post('/api/agent/byok/models', async (req, res) => {
+    const rate = testLimiter(undefined, getClientIp(req));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({ ok: false, error: `Rate limit exceeded. Wait ${rate.retryAfterSec}s.` });
+      return;
+    }
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const providerRaw = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : '';
+    if (providerRaw === 'openai' || !VALID_PROVIDER_IDS.has(providerRaw as AgentProviderId)) {
+      res.status(400).json({ ok: false, error: 'Invalid or unsupported provider ID.' });
+      return;
+    }
+    const providerId = providerRaw as AgentProviderId;
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const secondaryKey = typeof body.secondaryKey === 'string' ? body.secondaryKey.trim() : '';
+    const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
+
+    if (providerId === 'ollama' || providerId === 'custom' ? !baseUrl : !apiKey) {
+      res.status(400).json({
+        ok: false,
+        error: 'Provide a valid API key or endpoint URL to detect available models.',
+      });
+      return;
+    }
+
+    try {
+      const discovered = await discoverModelsForByok(providerId, {
+        apiKey,
+        secondaryKey,
+        baseUrl,
+      });
+      res.json({
+        ok: true,
+        providerId,
+        models: discovered.models,
+        source: discovered.source,
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      const status = httpStatusForProviderError(err);
+      const code = err instanceof ProviderCallError ? err.details.code : 'unknown';
+      const message = err instanceof Error ? err.message : 'Unable to detect available models.';
+      res.status(status).json({ ok: false, providerId, error: message, code });
+    }
   });
 
   app.post('/api/agent/byok/stream', async (req, res) => {
@@ -995,6 +1051,45 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
   app.all(['/api', '/api/*'], (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
   });
+
+  app.use(
+    '/api',
+    (
+      err: { status?: number; statusCode?: number; type?: string; message?: string },
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (res.headersSent) {
+        next(err);
+        return;
+      }
+      const errStatus =
+        typeof err?.status === 'number'
+          ? err.status
+          : typeof err?.statusCode === 'number'
+          ? err.statusCode
+          : undefined;
+      if (err?.type === 'entity.too.large' || errStatus === 413) {
+        res.status(413).json({ error: 'Request payload is too large. Reduce attachment size and retry.' });
+        return;
+      }
+      if (
+        err?.type === 'entity.parse.failed' ||
+        (err instanceof SyntaxError && errStatus === 400)
+      ) {
+        res.status(400).json({ error: 'Invalid JSON request body.' });
+        return;
+      }
+      const status =
+        typeof errStatus === 'number' && errStatus >= 400 && errStatus < 600
+          ? errStatus
+          : 500;
+      const message =
+        status >= 500 ? 'Internal server error.' : err?.message || 'Request failed.';
+      res.status(status).json({ error: message });
+    }
+  );
 
   Sentry.setupExpressErrorHandler(app);
 
