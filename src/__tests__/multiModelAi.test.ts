@@ -7,15 +7,19 @@ import {
   buildHeimdalApp,
 } from '../../server';
 import {
+  getSuggestedFastModel,
   runAgentTurn,
   runAgentTurnStream,
+  runByokTurnStream,
   runCompareTurns,
   validateChatRequest,
 } from '../../server/agentService';
+import { buildAgentSystemInstruction } from '../../server/agentTools';
 import {
   createDualRateLimiter,
   WsTicketStore,
 } from '../../server/ai/authMiddleware';
+import { shouldAttemptRetrySameModel } from '../../server/ai/fallbackPolicy';
 import { selectRoutePlan } from '../../server/ai/modelRouter';
 import { ProviderCallError } from '../../server/ai/providerErrors';
 import { sharedProviderRegistry } from '../../server/ai/providerRegistry';
@@ -667,5 +671,144 @@ describe('HTTP Auth, Guest Enforcement, Rate Limiting, Isolation & Live WebSocke
     });
     expect(store.consume(ticket)?.userId).toBe('u1');
     expect(store.consume(ticket)).toBeNull();
+  });
+
+  it('uses compact prompts on conversational BYOK turns and omits stream_options with Accept: text/event-stream for NVIDIA', async () => {
+    const hugeWorkspace = {
+      tasks: Array.from({ length: 120 }, (_, i) => ({
+        id: `t_${i}`,
+        title: `Task number ${i} with lots of filler text to inflate payload size significantly`,
+      })),
+    };
+    const compactPrompt = buildAgentSystemInstruction(
+      DEFAULT_AGENT_SETTINGS,
+      hugeWorkspace,
+      false,
+      'Respond directly.',
+      { supportsTools: false, userQuery: 'HI' }
+    );
+    expect(compactPrompt.length).toBeLessThan(1500);
+    expect(compactPrompt).not.toContain('Task number 0');
+
+    const workspacePrompt = buildAgentSystemInstruction(
+      DEFAULT_AGENT_SETTINGS,
+      hugeWorkspace,
+      false,
+      'Respond directly.',
+      { supportsTools: false, userQuery: 'Summarize my open tasks today' }
+    );
+    expect(workspacePrompt).toContain('Task number 0');
+
+    let capturedHeaders: Record<string, string> = {};
+    let capturedBody: Record<string, unknown> = {};
+    const encoder = new TextEncoder();
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      capturedHeaders = (init?.headers ?? {}) as Record<string, string>;
+      capturedBody = JSON.parse(String(init?.body ?? '{}'));
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode('data: {"choices":[{"delta":{"reasoning":"checking..."}}]}\n\n')
+          );
+          controller.enqueue(
+            encoder.encode('data: {"choices":[{"delta":{"content":"Hey!"}}]}\n\n')
+          );
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    });
+
+    const statuses: string[] = [];
+    const deltas: string[] = [];
+    const result = await runByokTurnStream(
+      {
+        provider: 'nvidia',
+        model: 'google/gemma-3-4b-it',
+        routingMode: 'manual',
+        taskProfile: 'general',
+        agentConfig: { ...DEFAULT_AGENT_SETTINGS, reasoningDepth: 'fast' },
+        workspaceContext: hugeWorkspace,
+        messages: [{ id: 'm1', role: 'user', text: 'HI' }],
+      },
+      { apiKey: 'nvapi-test-key' },
+      {
+        onStatus: (s) => statuses.push(s),
+        onDelta: (d) => deltas.push(d),
+      }
+    );
+
+    expect(result.replyText).toBe('Hey!');
+    expect(deltas.join('')).toBe('Hey!');
+    expect(statuses.some((s) => /thinking/i.test(s))).toBe(true);
+    expect(capturedHeaders.Accept).toBe('text/event-stream');
+    expect(capturedBody.stream_options).toBeUndefined();
+    expect(capturedBody.max_tokens).toBe(1024);
+  });
+
+  it('handles JSON response when streaming is requested and skips same-model retry on timeout', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'Non-SSE JSON reply' } }],
+          usage: { prompt_tokens: 10, completion_tokens: 4 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const deltas: string[] = [];
+    const res = await runByokTurnStream(
+      {
+        provider: 'nvidia',
+        model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+        routingMode: 'manual',
+        taskProfile: 'fast',
+        agentConfig: DEFAULT_AGENT_SETTINGS,
+        workspaceContext: {},
+        messages: [{ id: 'm1', role: 'user', text: 'hello' }],
+      },
+      { apiKey: 'nvapi-test-key' },
+      { onDelta: (d) => deltas.push(d) }
+    );
+    expect(res.replyText).toBe('Non-SSE JSON reply');
+    expect(deltas).toEqual(['Non-SSE JSON reply']);
+
+    expect(
+      shouldAttemptRetrySameModel(
+        { providerId: 'nvidia', code: 'timeout', retryable: true, message: 'timed out' },
+        0
+      )
+    ).toBe(false);
+    expect(getSuggestedFastModel('nvidia', 'google/gemma-3-4b-it')).toBe(
+      'nvidia/nemotron-3.5-lightning-30b-a3b'
+    );
+  });
+
+  it('penalizes timed-out models and favors faster latency models in auto routing', () => {
+    sharedQuotaManager.recordModelSuccess('groq', 'llama-3.1-8b-instant', 320);
+    sharedQuotaManager.recordModelTimeout('groq', 'llama-3.3-70b-versatile', 60_000);
+    process.env.GROQ_API_KEY = 'gsk_speed_test';
+
+    const plan = selectRoutePlan({
+      mode: 'auto_free',
+      taskProfile: 'general',
+      preferredProviderId: 'groq',
+      preferredModelId: 'llama-3.3-70b-versatile',
+      requiresVision: false,
+      catalog: sharedProviderRegistry.getCatalogEntries('user-speed'),
+      quotaManager: sharedQuotaManager,
+      userId: 'user-speed',
+    });
+
+    expect(plan.ok).toBe(true);
+    if (plan.ok) {
+      expect(plan.candidates[0].model.modelId).toBe('llama-3.1-8b-instant');
+    }
   });
 });

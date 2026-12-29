@@ -29,6 +29,7 @@ import {
   fetchAiUsageSummary,
   refreshAiCatalog,
   saveUserProviderKey,
+  StreamApiError,
   streamByokAgentTurn,
   testAiProvider,
   testByokProvider,
@@ -194,7 +195,9 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
   const [streaming, setStreaming] = useState(false);
   const [streamDraft, setStreamDraft] = useState('');
+  const [streamStatus, setStreamStatus] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [suggestedFastModel, setSuggestedFastModel] = useState<string | null>(null);
   const [lastSubmission, setLastSubmission] = useState<{
     text: string;
     files: AttachedChatFile[];
@@ -345,6 +348,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         },
       });
       setChatError(null);
+      setSuggestedFastModel(null);
     },
     [workspace]
   );
@@ -714,8 +718,16 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   }, []);
 
   const executeChatTurn = useCallback(
-    async (text: string, files: AttachedChatFile[], appendUserTurn: boolean) => {
+    async (
+      text: string,
+      files: AttachedChatFile[],
+      appendUserTurn: boolean,
+      modelOverride?: string
+    ) => {
+      const targetModelId = modelOverride || activeModelId;
       setChatError(null);
+      setSuggestedFastModel(null);
+      setStreamStatus(null);
       setLastSubmission({ text, files });
 
       let conv = activeConversation;
@@ -747,7 +759,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             excerpt: f.textContent?.slice(0, 200),
           })),
           providerId: activeProviderId,
-          modelId: activeModelId,
+          modelId: targetModelId,
         });
       }
 
@@ -762,7 +774,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       const effectiveConfig = {
         ...agentConfig,
         provider: activeProviderId,
-        model: activeModelId,
+        model: targetModelId,
         routingMode: 'manual' as const,
         customContext: [
           agentConfig.customContext?.trim(),
@@ -784,7 +796,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           ]
         : conv.messages
       )
-        .slice(-24)
+        .slice(-16)
         .map((m, idx, arr) => ({
           id: m.id,
           role: (m.role === 'system' ? 'assistant' : m.role) as 'user' | 'assistant' | 'tool',
@@ -798,13 +810,14 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
       setStreaming(true);
       setStreamDraft('');
+      setStreamStatus(`Connecting to ${targetModelId}...`);
       const startedAt = Date.now();
 
       try {
         const result = hasClientKey
           ? await streamByokAgentTurn({
               provider: activeProviderId,
-              model: activeModelId,
+              model: targetModelId,
               apiKey: clientCred?.apiKey,
               secondaryKey: clientCred?.secondaryKey,
               baseUrl: clientCred?.baseUrl,
@@ -813,7 +826,11 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               workspaceContext: workspaceSnapshot,
               messages: historyMessages,
               abortSignal: controller.signal,
-              onDelta: (chunk) => setStreamDraft((prev) => prev + chunk),
+              onDelta: (chunk) => {
+                setStreamStatus(null);
+                setStreamDraft((prev) => prev + chunk);
+              },
+              onStatus: (status) => setStreamStatus(status),
             })
           : await streamAgentTurn(
               {
@@ -858,9 +875,12 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         } else {
           const message = err instanceof Error ? err.message : 'Unable to reach AI provider.';
           setChatError(message);
+          if (err instanceof StreamApiError && err.suggestedModel) {
+            setSuggestedFastModel(err.suggestedModel);
+          }
           v2.logAIUsage({
             providerId: activeProviderId,
-            modelId: activeModelId,
+            modelId: targetModelId,
             agentId: 'executive',
             inputTokens: 0,
             outputTokens: 0,
@@ -873,6 +893,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         abortControllerRef.current = null;
         setStreaming(false);
         setStreamDraft('');
+        setStreamStatus(null);
       }
     },
     [
@@ -904,6 +925,15 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     if (!lastSubmission || streaming) return;
     void executeChatTurn(lastSubmission.text, lastSubmission.files, false);
   }, [lastSubmission, streaming, executeChatTurn]);
+
+  const handleSwitchAndRetry = useCallback(
+    (fastModelId: string) => {
+      if (!lastSubmission || streaming) return;
+      handleSelectModel(activeProviderId, fastModelId);
+      void executeChatTurn(lastSubmission.text, lastSubmission.files, false, fastModelId);
+    },
+    [lastSubmission, streaming, handleSelectModel, activeProviderId, executeChatTurn]
+  );
 
   const tabs: { id: HubTabId; label: string; icon: React.FC<{ className?: string }>; badge?: number }[] = [
     { id: 'chat', label: 'Chat', icon: MessageSquare },
@@ -987,7 +1017,9 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             activeMemoryCount={activeMemoryCount}
             streaming={streaming}
             streamDraft={streamDraft}
+            streamStatus={streamStatus}
             chatError={chatError}
+            suggestedFastModel={suggestedFastModel}
             onSelectConversation={v2.setActiveConversation}
             onCreateConversation={handleCreateConversation}
             onRenameConversation={v2.renameConversation}
@@ -998,6 +1030,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             onSendMessage={handleSendMessage}
             onStopStreaming={handleStopStreaming}
             onRetryLast={handleRetryLast}
+            onSwitchToFastModel={handleSwitchAndRetry}
           />
 
           {/* Compact Operational Strip: Paired Devices + Recent Pilot & Platform Actions */}

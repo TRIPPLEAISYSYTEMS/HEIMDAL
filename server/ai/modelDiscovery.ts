@@ -65,18 +65,28 @@ function buildNvidiaDescriptors(
         sourceUrl: 'https://integrate.api.nvidia.com/v1/models',
         discoverySource: 'live_api' as const,
         isAvailable: true,
-        tierHint: 'NVIDIA NIM',
+        tierHint: /lightning|flash|instant|nano|mini/i.test(id)
+          ? 'NVIDIA NIM · Fast'
+          : caps.supportsReasoning
+          ? 'NVIDIA NIM · Reasoning'
+          : 'NVIDIA NIM',
       };
     });
 
-  // Surface widely used live chat/reasoning families first
+  // Surface fast native NVIDIA NIM models first, then major live chat/reasoning families
   models.sort((a, b) => {
-    const rank = (id: string) =>
-      /nemotron-3.*ultra|nemotron-3\.5-lightning|nemotron-3\.5-super|nemotron-3-nano-omni|qwen4|kimi-k3|gemma-3-12b|glm-5|minimax-m3|step-5/i.test(
-        id
-      )
-        ? 0
-        : 1;
+    const rank = (id: string) => {
+      if (/nvidia\/nemotron-3\.5-lightning|nvidia\/nemotron-3-nano-omni|google\/gemma-3-12b/i.test(id)) {
+        return 0;
+      }
+      if (/nvidia\/nemotron-3.*ultra|nvidia\/nemotron-3\.5-super|qwen\/qwen4/i.test(id)) {
+        return 1;
+      }
+      if (/kimi-k3|glm-5|minimax-m3|step-5|gemma-3-4b/i.test(id)) {
+        return 2;
+      }
+      return 3;
+    };
     const diff = rank(a.modelId) - rank(b.modelId);
     return diff !== 0 ? diff : a.modelId.localeCompare(b.modelId);
   });

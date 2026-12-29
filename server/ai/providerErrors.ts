@@ -165,13 +165,18 @@ export function normalizeProviderError(
     lower.includes('timed out') ||
     lower.includes('etimedout')
   ) {
+    const modelLabel = modelId ? ` (${modelId})` : '';
+    const detail =
+      combined && combined.length > 0 && !/^request timed out$/i.test(combined)
+        ? ` ${combined}.`
+        : '';
     return new ProviderCallError({
       providerId,
       modelId,
       code: 'timeout',
       statusCode: status ?? 504,
       retryable: true,
-      message: `${providerId} request timed out before completing.`,
+      message: `${providerId}${modelLabel} timed out before completing.${detail}`,
     });
   }
 

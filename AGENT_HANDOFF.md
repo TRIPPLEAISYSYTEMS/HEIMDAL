@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.13` (2026-12-28)
+- **Latest Version:** `v2.7.14` (2026-12-29)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,32 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.7.14 — 2026-12-29 — NVIDIA NIM Timeout Root-Cause Fix, Lean Prompts & Faster Latency-Aware Routing
+- **Author:** AI Coding Agent
+- **User Request:** Find and fix the root cause of `nvidia request timed out before completing.` when chatting with detected NVIDIA NIM models (`moonshotai/kimi-k3.1-pro`, `google/gemma-3-4b-it`, `minimaxai/minimax-m3.1-flash`), explain why models weren't responding, and make routing faster.
+- **Root Causes Found:**
+  1. `buildAgentSystemInstruction()` serialized up to **32KB** of full workspace snapshot JSON on every single turn (even a bare `"HI"` in text-only BYOK chat where `supportsTools: false`), and `IntelligenceView.tsx` sent up to 24 history messages per turn, causing massive Time-To-First-Token (TTFT) delays on shared/free-tier NVIDIA NIM queues.
+  2. `openAiCompatibleProvider.ts` unconditionally sent `stream_options: { include_usage: true }` (which can stall/misbehave on NVIDIA NIM gateways), omitted `Accept: text/event-stream` / `Accept: application/json`, hardcoded `max_tokens: 4096`, ignored `delta.reasoning`, silently buffered `delta.reasoning_content` with zero user feedback, and used a rigid single `45_000ms` total timeout (and did not handle non-SSE `application/json` responses on `stream: true`).
+  3. `fallbackPolicy.ts` retried `timeout` errors on the same stalled model after 350ms (doubling wait time to ~90s), and `modelRouter.ts` / `quotaManager.ts` had only a weak `-15` provider-level latency penalty with no per-model latency or timeout cooldown tracking.
+  4. `modelDiscovery.ts` ranked heavily congested third-party NIM endpoints (`kimi-k3.1-pro`, `minimax-m3.1-flash`, `gemma-3-4b-it`) alongside fast native Nemotron models, and `HubChatMenu.tsx` gave no elapsed timer, thinking status, or one-click fast-model fallback button on timeouts.
+- **Changes Made:**
+  - **`server/ai/providers/adapterTypes.ts`:** Added `onStatus` to `ProviderInvokeContext` and added `createIdleAbortController()` for two-stage TTFB + sliding stream idle timeouts.
+  - **`server/ai/providerErrors.ts`:** Included exact `modelId` and phase details in normalized timeout messages instead of vague generic text.
+  - **`server/ai/providers/openAiCompatibleProvider.ts`:** Added `Accept: text/event-stream` / `Accept: application/json` headers; omitted `stream_options` for `nvidia` (relying on token estimation fallback); scaled `max_tokens` from `reasoningDepth` (`1024` / `2048` / `4096`); replaced fixed 45s timeout with two-stage TTFB (`25s`, `35s` for reasoning) + `25s` sliding idle timeout; checked `idleControl.didTimeout()` after `readSseLines`; added non-SSE `application/json` fallback handling when streaming; supported `delta.reasoning` and emitted throttled `"is thinking..."` status updates.
+  - **`server/agentTools.ts`:** Added `isConversationalPrompt()` and compact mode to `buildAgentSystemInstruction()` so short conversational turns omit the 32KB snapshot (and text-only turns omit tool-calling instructions and cap workspace snapshots at 10KB).
+  - **`server/ai/fallbackPolicy.ts`:** Stopped retrying `timeout` errors on the same stalled model so failover happens immediately.
+  - **`server/ai/quotaManager.ts` & `server/ai/modelRouter.ts`:** Added per-model latency sampling and timeout cooldown tracking (`recordModelSuccess`, `recordModelTimeout`, `getModelAverageLatencyMs`, `isModelCoolingDown`), strengthened latency weighting (`+12` fast bonus, up to `-40` slow penalty, `-60` timeout cooldown penalty), and matched `lightning` in fast profile scoring.
+  - **`server/ai/modelDiscovery.ts`:** Prioritized fast native NVIDIA NIM models (`nemotron-3.5-lightning`, `nemotron-3-nano-omni`, `gemma-3-12b`) ahead of congested third-party models and added speed tier hints.
+  - **`server/agentService.ts` & `server.ts`:** Added `getSuggestedFastModel()`, trimmed BYOK history to 16 messages, recorded BYOK model latency/timeouts in memory, forwarded `event: status` SSE updates, and included `suggestedModel` on timeout error events.
+  - **`src/lib/ai/aiApiClient.ts`, `src/views/IntelligenceView.tsx`, `src/components/intelligence/HubChatMenu.tsx`:** Added `StreamApiError` + `onStatus` handling, trimmed client history from 24 to 16, showed live connecting/thinking status with elapsed seconds before the first token, and added a one-click fast-model fallback button (`Try nemotron-3.5-lightning-30b-a3b`) on timeout errors.
+  - **`src/__tests__/multiModelAi.test.ts`:** Added targeted tests for compact prompt sizing, NVIDIA `Accept` / omitted `stream_options` / `max_tokens` / `reasoning` status, non-SSE JSON fallback, timeout retry skip, and latency-aware routing.
+  - Synced `src/data/releaseNotes.ts` to `2.7.14`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.7.14` to `main` and re-run **Deploy Heimdal Backend (AWS eu-north-1)** so CloudFront/ECS receives the updated backend streaming, compact prompt, and routing fixes. No Android APK rebuild is required.
+- **Verification:** `npx vitest run`, `compile_applet`, `lint_applet`, `restart_dev_server`, and live `curl` health check (`2.7.14`).
+
+---
 
 ### v2.7.13 — 2026-12-28 — Root-Cause CORS/Error Fixes, Live NVIDIA Models & Auto Per-Key Model Detection
 - **Author:** AI Coding Agent

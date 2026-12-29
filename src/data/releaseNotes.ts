@@ -19,9 +19,38 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.13';
+export const APP_RELEASE_VERSION = '2.7.14';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.7.14',
+    date: '2026-12-29',
+    title: 'NVIDIA Streaming Timeout Fix & Faster Latency-Aware Routing',
+    summary:
+      'Fixed NVIDIA NIM timeouts caused by oversized prompts, streaming header/parameter quirks, and rigid 45s cutoffs. Routing now avoids slow/timed-out models and offers instant one-click fallback to fast models.',
+    noticeBanner:
+      'Update v2.7.14: Fixed NVIDIA streaming timeouts, trimmed prompts for faster replies, and added latency-aware routing.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Root-Cause NVIDIA Streaming Fixes',
+        detail:
+          'Removed problematic stream_options on NVIDIA NIM, added proper Accept headers, scaled max tokens by reasoning depth, handled non-SSE JSON replies, and replaced the rigid 45s cutoff with a two-stage first-token + sliding idle timeout.',
+      },
+      {
+        category: 'improvement',
+        title: 'Leaner Prompts for Instant Replies',
+        detail:
+          'Short conversational messages like "HI" no longer carry a 32KB workspace dump or unused tool instructions, drastically cutting wait time to the first token.',
+      },
+      {
+        category: 'improvement',
+        title: 'Faster Routing & Live Thinking Status',
+        detail:
+          'Routing now tracks per-model speed and recent timeouts, stops retrying stalled models, ranks faster native NVIDIA models first, shows live status with elapsed seconds while waiting, and offers a one-click fast-model switch on timeout.',
+      },
+    ],
+  },
   {
     version: '2.7.13',
     date: '2026-12-28',

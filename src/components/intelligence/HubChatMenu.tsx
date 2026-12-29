@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Brain,
   Check,
@@ -38,7 +38,9 @@ interface HubChatMenuProps {
   activeMemoryCount: number;
   streaming: boolean;
   streamDraft: string;
+  streamStatus?: string | null;
   chatError: string | null;
+  suggestedFastModel?: string | null;
   onSelectConversation: (id: string) => void;
   onCreateConversation: () => void;
   onRenameConversation: (id: string, title: string) => void;
@@ -49,6 +51,7 @@ interface HubChatMenuProps {
   onSendMessage: (text: string, files: AttachedChatFile[]) => Promise<void>;
   onStopStreaming: () => void;
   onRetryLast: () => void;
+  onSwitchToFastModel?: (modelId: string) => void;
 }
 
 function readFileAsBase64(file: File): Promise<string> {
@@ -73,7 +76,9 @@ export const HubChatMenu: React.FC<HubChatMenuProps> = ({
   activeMemoryCount,
   streaming,
   streamDraft,
+  streamStatus,
   chatError,
+  suggestedFastModel,
   onSelectConversation,
   onCreateConversation,
   onRenameConversation,
@@ -84,10 +89,24 @@ export const HubChatMenu: React.FC<HubChatMenuProps> = ({
   onSendMessage,
   onStopStreaming,
   onRetryLast,
+  onSwitchToFastModel,
 }) => {
   const [threadSearch, setThreadSearch] = useState('');
   const [editingThreadId, setEditingThreadId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (!streaming || streamDraft) {
+      setElapsedSec(0);
+      return;
+    }
+    const started = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [streaming, streamDraft]);
   const [deleteTarget, setDeleteTarget] = useState<AIConversation | null>(null);
 
   const [promptInput, setPromptInput] = useState('');
@@ -417,8 +436,9 @@ export const HubChatMenu: React.FC<HubChatMenuProps> = ({
                 {streamDraft ? (
                   <MarkdownRenderer content={streamDraft} />
                 ) : (
-                  <span className="text-xs font-mono text-on-surface-variant">
-                    Generating response...
+                  <span className="text-xs font-mono text-on-surface-variant tabular-nums">
+                    {streamStatus || `Generating response with ${activeModelId}...`}
+                    {elapsedSec > 0 ? ` · ${elapsedSec}s` : ''}
                   </span>
                 )}
               </div>
@@ -427,8 +447,8 @@ export const HubChatMenu: React.FC<HubChatMenuProps> = ({
 
           {chatError && (
             <div className="rounded-xl glass-tint-amber border border-warning/40 px-3.5 py-2.5 text-xs text-warning flex flex-wrap items-center justify-between gap-2">
-              <span>{chatError}</span>
-              <div className="flex items-center gap-2 shrink-0">
+              <span className="flex-1 min-w-[200px]">{chatError}</span>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
                 {!activeProvider?.configured && activeProvider && (
                   <button
                     type="button"
@@ -436,6 +456,15 @@ export const HubChatMenu: React.FC<HubChatMenuProps> = ({
                     className="font-label text-primary hover:underline cursor-pointer"
                   >
                     Plug In Key
+                  </button>
+                )}
+                {suggestedFastModel && onSwitchToFastModel && (
+                  <button
+                    type="button"
+                    onClick={() => onSwitchToFastModel(suggestedFastModel)}
+                    className="font-label text-primary hover:underline cursor-pointer"
+                  >
+                    Try {suggestedFastModel.split('/').pop()}
                   </button>
                 )}
                 <button

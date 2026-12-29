@@ -311,7 +311,23 @@ export interface StreamEventCallbacks {
   onStep?: (step: { agentId: AgentId; action: string; status: 'running' | 'completed' }) => void;
   onRoute?: (routing: RouteSelectionExplanation) => void;
   onDelta?: (text: string) => void;
+  onStatus?: (status: string) => void;
   abortSignal?: AbortSignal;
+}
+
+export function getSuggestedFastModel(
+  providerId: AgentProviderId,
+  failedModelId: string
+): string | undefined {
+  if (providerId === 'nvidia') {
+    const candidates = [
+      'nvidia/nemotron-3.5-lightning-30b-a3b',
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+      'google/gemma-3-12b-it',
+    ];
+    return candidates.find((id) => id !== failedModelId);
+  }
+  return undefined;
 }
 
 async function executeWithRouting(
@@ -386,7 +402,8 @@ async function executeWithRouting(
       req.agentConfig,
       req.workspaceContext,
       false,
-      toolsDisabledReason ? `${specializationNote} ${toolsDisabledReason}` : specializationNote
+      toolsDisabledReason ? `${specializationNote} ${toolsDisabledReason}` : specializationNote,
+      { supportsTools, userQuery: lastUserMsg }
     );
 
     const routeExplanation: RouteSelectionExplanation = {
@@ -435,6 +452,7 @@ async function executeWithRouting(
           supportsVision: candidate.model.supportsVision,
           abortSignal: callbacks.abortSignal,
           userId,
+          onStatus: callbacks.onStatus,
         };
 
         let result: AdapterGenerationResult;
@@ -838,18 +856,21 @@ export async function runByokTurnStream(
 
   const adapter = getAdapterForProvider(req.provider);
   const modelDesc = sharedProviderRegistry.findModelDescriptor(req.provider, req.model);
+  const trimmedMessages = req.messages.slice(-16);
+  const lastUserMsg = [...trimmedMessages].reverse().find((m) => m.role === 'user')?.text ?? '';
   const systemInstruction = buildAgentSystemInstruction(
     req.agentConfig,
     req.workspaceContext,
     false,
-    'Respond directly using the user-provided context and AI Agent Memories.'
+    'Respond directly using the user-provided context and AI Agent Memories.',
+    { supportsTools: false, userQuery: lastUserMsg }
   );
 
   const invokeCtx = {
     providerId: req.provider,
     modelId: req.model,
     systemInstruction,
-    messages: req.messages,
+    messages: trimmedMessages,
     agentConfig: req.agentConfig,
     supportsTools: false,
     supportsVision: modelDesc?.supportsVision ?? false,
@@ -857,16 +878,26 @@ export async function runByokTurnStream(
     apiKeyOverride: byok.apiKey?.trim(),
     secondaryKeyOverride: byok.secondaryKey?.trim(),
     baseUrlOverride: byok.baseUrl?.trim(),
+    onStatus: callbacks.onStatus,
   };
 
   let result: AdapterGenerationResult;
-  if (modelDesc?.supportsStreaming !== false) {
-    result = await adapter.stream(invokeCtx, (delta) => {
-      if (delta) callbacks.onDelta?.(delta);
-    });
-  } else {
-    result = await adapter.generate(invokeCtx);
-    if (result.replyText) callbacks.onDelta?.(result.replyText);
+  try {
+    if (modelDesc?.supportsStreaming !== false) {
+      result = await adapter.stream(invokeCtx, (delta) => {
+        if (delta) callbacks.onDelta?.(delta);
+      });
+    } else {
+      result = await adapter.generate(invokeCtx);
+      if (result.replyText) callbacks.onDelta?.(result.replyText);
+    }
+    sharedQuotaManager.recordModelSuccess(req.provider, req.model, result.latencyMs);
+  } catch (err) {
+    const normalized = normalizeProviderError(req.provider, err, '', null, req.model);
+    if (normalized.details.code === 'timeout') {
+      sharedQuotaManager.recordModelTimeout(req.provider, req.model);
+    }
+    throw normalized;
   }
 
   return {

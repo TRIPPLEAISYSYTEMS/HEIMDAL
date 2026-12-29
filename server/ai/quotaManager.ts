@@ -46,10 +46,61 @@ interface ProviderRuntimeState {
   updatedAt: string;
 }
 
+interface ModelRuntimeState {
+  latencySamplesMs: number[];
+  cooldownUntilMs?: number;
+  consecutiveTimeouts: number;
+}
+
 export class QuotaManager {
   private readonly usageLog: UsageEntry[] = [];
   private readonly runtimeByProvider = new Map<AgentProviderId, ProviderRuntimeState>();
+  private readonly modelStateByKey = new Map<string, ModelRuntimeState>();
   private readonly disabledByUser = new Map<string, Set<AgentProviderId>>();
+
+  private modelKey(providerId: AgentProviderId, modelId: string): string {
+    return `${providerId}::${modelId}`;
+  }
+
+  private getOrCreateModelState(providerId: AgentProviderId, modelId: string): ModelRuntimeState {
+    const key = this.modelKey(providerId, modelId);
+    let existing = this.modelStateByKey.get(key);
+    if (!existing) {
+      existing = { latencySamplesMs: [], consecutiveTimeouts: 0 };
+      this.modelStateByKey.set(key, existing);
+    }
+    return existing;
+  }
+
+  recordModelSuccess(providerId: AgentProviderId, modelId: string, latencyMs: number): void {
+    const mState = this.getOrCreateModelState(providerId, modelId);
+    mState.consecutiveTimeouts = 0;
+    mState.cooldownUntilMs = undefined;
+    if (latencyMs > 0) {
+      mState.latencySamplesMs.unshift(latencyMs);
+      if (mState.latencySamplesMs.length > 12) mState.latencySamplesMs.length = 12;
+    }
+  }
+
+  recordModelTimeout(providerId: AgentProviderId, modelId: string, cooldownMs = 90_000): void {
+    const mState = this.getOrCreateModelState(providerId, modelId);
+    mState.consecutiveTimeouts += 1;
+    mState.cooldownUntilMs =
+      Date.now() + Math.min(300_000, cooldownMs * mState.consecutiveTimeouts);
+  }
+
+  getModelAverageLatencyMs(providerId: AgentProviderId, modelId: string): number | undefined {
+    const mState = this.modelStateByKey.get(this.modelKey(providerId, modelId));
+    if (!mState || mState.latencySamplesMs.length === 0) return undefined;
+    return Math.round(
+      mState.latencySamplesMs.reduce((sum, v) => sum + v, 0) / mState.latencySamplesMs.length
+    );
+  }
+
+  isModelCoolingDown(providerId: AgentProviderId, modelId: string, now = Date.now()): boolean {
+    const mState = this.modelStateByKey.get(this.modelKey(providerId, modelId));
+    return Boolean(mState?.cooldownUntilMs && mState.cooldownUntilMs > now);
+  }
 
   private getOrCreateState(providerId: AgentProviderId): ProviderRuntimeState {
     let existing = this.runtimeByProvider.get(providerId);
@@ -171,6 +222,7 @@ export class QuotaManager {
       state.quotaSource = 'locally_estimated';
     }
     state.updatedAt = nowIso;
+    this.recordModelSuccess(params.providerId, params.modelId, params.latencyMs);
 
     const entry: UsageEntry = {
       id: `usage_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -219,6 +271,8 @@ export class QuotaManager {
       state.cooldownUntilMs = now + (params.error.retryAfterMs ?? 60_000);
     } else if (params.error.code === 'quota_exhausted') {
       state.exhaustedUntilMs = now + (params.error.retryAfterMs ?? 5 * 60 * 1000);
+    } else if (params.error.code === 'timeout') {
+      this.recordModelTimeout(params.providerId, params.modelId);
     }
 
     if (state.quotaSource === 'unknown') {
@@ -452,6 +506,7 @@ export class QuotaManager {
   resetForTests(): void {
     this.usageLog.length = 0;
     this.runtimeByProvider.clear();
+    this.modelStateByKey.clear();
     this.disabledByUser.clear();
   }
 }

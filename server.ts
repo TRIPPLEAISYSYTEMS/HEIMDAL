@@ -14,6 +14,7 @@ import {
   createGeminiLiveClient,
   GEMINI_LIVE_MODEL,
   getProvidersWithStatus,
+  getSuggestedFastModel,
   runAgentTurn,
   runAgentTurnStream,
   runByokTurnStream,
@@ -702,6 +703,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
         {
           abortSignal: abortController.signal,
           onDelta: (text) => sendEvent('delta', { text }),
+          onStatus: (status) => sendEvent('status', { status }),
         }
       );
       sendEvent('result', result);
@@ -710,7 +712,11 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     } catch (err) {
       const code = err instanceof ProviderCallError ? err.details.code : 'unknown';
       const message = err instanceof Error ? err.message : 'AI request failed.';
-      sendEvent('error', { error: message, code });
+      const suggestedModel =
+        code === 'timeout'
+          ? getSuggestedFastModel(validated.data.provider, validated.data.model)
+          : undefined;
+      sendEvent('error', { error: message, code, suggestedModel });
       if (!res.writableEnded) res.end();
     } finally {
       clearInterval(keepaliveTimer);
@@ -843,6 +849,7 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
         onStep: (step) => sendEvent('step', step),
         onRoute: (routing) => sendEvent('route', routing),
         onDelta: (text) => sendEvent('delta', { text }),
+        onStatus: (status) => sendEvent('status', { status }),
       });
 
       sendEvent('result', result);
@@ -851,7 +858,11 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     } catch (err) {
       const code = err instanceof ProviderCallError ? err.details.code : 'unknown';
       const message = err instanceof Error ? err.message : 'Agent stream failed.';
-      sendEvent('error', { error: message, code });
+      const suggestedModel =
+        code === 'timeout'
+          ? getSuggestedFastModel(validated.data.provider, validated.data.model)
+          : undefined;
+      sendEvent('error', { error: message, code, suggestedModel });
       if (!res.writableEnded) res.end();
     } finally {
       clearInterval(keepaliveTimer);

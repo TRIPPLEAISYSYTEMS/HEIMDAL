@@ -319,6 +319,17 @@ export async function discoverByokModels(
   return parseJsonOrThrow(res);
 }
 
+export class StreamApiError extends Error {
+  code?: string;
+  suggestedModel?: string;
+  constructor(message: string, options?: { code?: string; suggestedModel?: string }) {
+    super(message);
+    this.name = 'StreamApiError';
+    this.code = options?.code;
+    this.suggestedModel = options?.suggestedModel;
+  }
+}
+
 export async function streamByokAgentTurn(params: {
   provider: AgentProviderId;
   model: string;
@@ -336,6 +347,7 @@ export async function streamByokAgentTurn(params: {
   }[];
   abortSignal?: AbortSignal;
   onDelta?: (chunk: string) => void;
+  onStatus?: (status: string) => void;
 }): Promise<{
   replyText: string;
   providerUsed: AgentProviderId;
@@ -385,7 +397,7 @@ export async function streamByokAgentTurn(params: {
     modelUsed: string;
     usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };
   } | null = null;
-  let streamError: string | null = null;
+  let streamError: StreamApiError | null = null;
 
   const processLine = (line: string) => {
     if (!line.trim()) {
@@ -406,10 +418,16 @@ export async function streamByokAgentTurn(params: {
         const parsed = JSON.parse(payload);
         if (currentEvent === 'delta' && typeof parsed.text === 'string') {
           params.onDelta?.(parsed.text);
+        } else if (currentEvent === 'status' && typeof parsed.status === 'string') {
+          params.onStatus?.(parsed.status);
         } else if (currentEvent === 'result') {
           finalResult = parsed;
         } else if (currentEvent === 'error') {
-          streamError = parsed.error || 'AI stream failed.';
+          streamError = new StreamApiError(parsed.error || 'AI stream failed.', {
+            code: typeof parsed.code === 'string' ? parsed.code : undefined,
+            suggestedModel:
+              typeof parsed.suggestedModel === 'string' ? parsed.suggestedModel : undefined,
+          });
         }
       } catch {
         // Ignore malformed SSE lines
@@ -441,7 +459,7 @@ export async function streamByokAgentTurn(params: {
     }
   }
 
-  if (streamError) throw new Error(streamError);
+  if (streamError) throw streamError;
   if (!finalResult) throw new Error('Stream ended without a final response.');
   return finalResult;
 }

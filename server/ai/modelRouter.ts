@@ -67,9 +67,12 @@ function scoreCandidate(
   provider: ProviderCatalogEntry,
   model: ModelDescriptor,
   taskProfile: TaskProfile,
-  avgLatencyMs: number | undefined
+  avgLatencyMs: number | undefined,
+  isCoolingDown: boolean
 ): number {
   let score = 0;
+
+  if (isCoolingDown) score -= 60;
 
   if (model.freeTierStatus === 'verified_free') score += 50;
   else if (model.freeTierStatus === 'free_limited') score += 32;
@@ -89,7 +92,7 @@ function scoreCandidate(
   } else if (taskProfile === 'long_context') {
     if ((model.contextWindow ?? 0) >= 128_000) score += 28;
   } else if (taskProfile === 'fast') {
-    if (/flash|instant|8b|mini|fast|lite/i.test(`${model.modelId} ${model.displayName}`)) {
+    if (/flash|instant|lightning|8b|mini|fast|lite/i.test(`${model.modelId} ${model.displayName}`)) {
       score += 24;
     }
     if (provider.id === 'groq' || provider.id === 'cerebras') score += 16;
@@ -101,7 +104,9 @@ function scoreCandidate(
   else if (provider.id === 'cerebras' || provider.id === 'cloudflare') score += 6;
 
   if (typeof avgLatencyMs === 'number' && avgLatencyMs > 0) {
-    score -= Math.min(15, Math.round(avgLatencyMs / 400));
+    if (avgLatencyMs <= 1000) score += 12;
+    else if (avgLatencyMs <= 2000) score += 6;
+    else score -= Math.min(40, Math.round((avgLatencyMs - 1500) / 200));
   }
   return score;
 }
@@ -261,10 +266,13 @@ export function selectRoutePlan(input: RoutePlanInput): RoutePlanResult {
         }
       }
 
+      const modelLatency =
+        input.quotaManager.getModelAverageLatencyMs(provider.id, model.modelId) ?? avgLatency;
+      const modelCooling = input.quotaManager.isModelCoolingDown(provider.id, model.modelId);
       eligible.push({
         providerId: provider.id,
         model,
-        score: scoreCandidate(provider, model, input.taskProfile, avgLatency),
+        score: scoreCandidate(provider, model, input.taskProfile, modelLatency, modelCooling),
         isLocal: provider.isLocal,
       });
     }

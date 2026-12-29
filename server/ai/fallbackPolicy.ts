@@ -7,10 +7,11 @@ export function shouldAttemptRetrySameModel(
   if (attemptIndex >= 1) return false;
   if (error.code === 'aborted') return false;
   if (error.code === 'auth_failed') return false;
+  if (error.code === 'timeout') return false;
   if (error.code === 'invalid_request' || error.code === 'unsupported_capability') {
     return false;
   }
-  return error.code === 'network' || error.code === 'timeout';
+  return error.code === 'network';
 }
 
 export function shouldFallbackToAnotherCandidate(

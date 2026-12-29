@@ -862,35 +862,77 @@ export function getAnthropicToolsSchema() {
   }));
 }
 
+const WORKSPACE_QUERY_REGEX =
+  /\b(task|todo|project|client|deliverable|venture|finance|budget|expense|income|revenue|kes|invoice|focus|lock|habit|goal|memory|remember|calendar|schedule|event|meeting|crm|contact|lead|deal|note|doc|knowledge|module|tool|automation|device|pc|windows|android|screen|battery|app|open|run|workout|gym|kg|rep|set|scope|summary|overview|dashboard|status|today|week|deadline)\b/i;
+
+export function isConversationalPrompt(userQuery?: string): boolean {
+  const cleaned = (userQuery ?? '').trim();
+  if (!cleaned) return true;
+  if (cleaned.length <= 64 && !WORKSPACE_QUERY_REGEX.test(cleaned)) {
+    return true;
+  }
+  return false;
+}
+
 export function buildAgentSystemInstruction(
   agentConfig: AgentSettings,
   workspaceContext: unknown,
   voiceMode = false,
-  specializationNote = ''
+  specializationNote = '',
+  options?: {
+    compact?: boolean;
+    supportsTools?: boolean;
+    userQuery?: string;
+  }
 ): string {
   const nowIso = new Date().toISOString();
-  const snapshotJson = JSON.stringify(workspaceContext ?? {}).slice(0, 32000);
+  const supportsTools = options?.supportsTools !== false;
+  const useCompact =
+    options?.compact === true ||
+    (!supportsTools && !voiceMode && isConversationalPrompt(options?.userQuery));
+
+  const nameLine = `You are "${agentConfig.agentName || 'Heimdal'}", the AI assistant inside Heimdal.`;
+  const customContext = agentConfig.customContext?.trim();
+  const standing = agentConfig.standingInstructions?.trim();
+
+  if (useCompact) {
+    return [
+      nameLine,
+      `Current ISO Timestamp: ${nowIso}`,
+      'Reply directly, clearly, and concisely. Never invent workspace facts not provided below.',
+      specializationNote ? `ROLE: ${specializationNote}` : '',
+      customContext ? `USER CONTEXT:\n${customContext.slice(0, 2000)}` : '',
+      standing ? `STANDING INSTRUCTIONS:\n${standing.slice(0, 1200)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  const snapshotLimit = supportsTools ? 32000 : 10000;
+  const snapshotJson = JSON.stringify(workspaceContext ?? {}).slice(0, snapshotLimit);
 
   return [
-    `You are "${agentConfig.agentName || 'Heimdal'}", the unified voice, platform, and Windows PC Pilot operator inside Heimdal. Your wake word is "Hey Heimdal".`,
+    supportsTools
+      ? `You are "${agentConfig.agentName || 'Heimdal'}", the unified voice, platform, and Windows PC Pilot operator inside Heimdal. Your wake word is "Hey Heimdal".`
+      : nameLine,
     `Current ISO Timestamp: ${nowIso}`,
     specializationNote ? `SPECIALIZED AGENT ROLE:\n${specializationNote}` : '',
     '',
     'CORE OPERATING PRINCIPLES:',
     '1. Ground every answer in the live workspace snapshot and attached sources below. Never invent facts, financial figures, or completions not present in the context.',
-    '2. You can make direct structured changes inside HEIMDAL (tasks, clients, ventures, finance, preferences, theme, Focus Lock, automations, knowledge, custom modules) and send commands to paired Windows PC devices. Routine edits auto-run with Undo; risky actions (deletions, bulk edits, outbound webhooks, policy changes, high-value KES entries >= 50,000, destructive PC actions) ALWAYS pause for explicit human approval.',
+    supportsTools
+      ? '2. You can make direct structured changes inside HEIMDAL (tasks, clients, ventures, finance, preferences, theme, Focus Lock, automations, knowledge, custom modules) and send commands to paired Windows PC devices. Routine edits auto-run with Undo; risky actions (deletions, bulk edits, outbound webhooks, policy changes, high-value KES entries >= 50,000, destructive PC actions) ALWAYS pause for explicit human approval.'
+      : '2. Respond directly in plain text/markdown using the provided context and memories. Do not emit raw tool-call JSON.',
     '3. Keep weights in kilograms (kg) with sets and reps, and use KES as the primary currency benchmark when financial context is in KES.',
     '4. Cite note/document/record titles when synthesizing information.',
     voiceMode
       ? '5. VOICE MODE ACTIVE ("Hey Heimdal"): Keep spoken responses crisp (1-3 short sentences) after tool calls.'
-      : '5. Summarize exact created/updated/queued items and note if an action awaits user approval.',
+      : supportsTools
+      ? '5. Summarize exact created/updated/queued items and note if an action awaits user approval.'
+      : '5. Keep answers concise, accurate, and grounded.',
     '',
-    agentConfig.customContext?.trim()
-      ? `USER WORKSPACE CONTEXT:\n${agentConfig.customContext.trim()}\n`
-      : '',
-    agentConfig.standingInstructions?.trim()
-      ? `USER STANDING INSTRUCTIONS:\n${agentConfig.standingInstructions.trim()}\n`
-      : '',
+    customContext ? `USER WORKSPACE CONTEXT:\n${customContext}\n` : '',
+    standing ? `USER STANDING INSTRUCTIONS:\n${standing}\n` : '',
     `LIVE HEIMDAL WORKSPACE STATE SNAPSHOT:\n${snapshotJson}`,
   ]
     .filter(Boolean)

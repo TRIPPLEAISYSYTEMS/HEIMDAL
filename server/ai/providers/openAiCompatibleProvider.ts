@@ -14,6 +14,7 @@ import { sharedQuotaManager } from '../quotaManager.ts';
 import { getUserProviderCredential } from '../userProviderCredentials.ts';
 import {
   buildTextWithAttachments,
+  createIdleAbortController,
   mergeAbortSignals,
   readSseLines,
   type AdapterGenerationResult,
@@ -22,6 +23,19 @@ import {
 } from './adapterTypes.ts';
 
 const UPSTREAM_TIMEOUT_MS = 45_000;
+const STREAM_TTFB_TIMEOUT_MS = 25_000;
+const STREAM_TTFB_REASONING_TIMEOUT_MS = 35_000;
+const STREAM_IDLE_TIMEOUT_MS = 25_000;
+
+function isReasoningModelId(modelId: string): boolean {
+  return /r1|reason|thinking|qwq|kimi-k3|minimax-m3|nemotron-3.*ultra/i.test(modelId);
+}
+
+function resolveMaxTokens(reasoningDepth: string | undefined): number {
+  if (reasoningDepth === 'fast') return 1024;
+  if (reasoningDepth === 'deep') return 4096;
+  return 2048;
+}
 
 function resolveOpenAiCompatibleTarget(
   providerId: AgentProviderId,
@@ -165,9 +179,14 @@ function buildOpenAiMessages(ctx: ProviderInvokeContext): Record<string, unknown
   return out;
 }
 
-function buildHeaders(providerId: AgentProviderId, apiKey: string): Record<string, string> {
+function buildHeaders(
+  providerId: AgentProviderId,
+  apiKey: string,
+  accept: 'application/json' | 'text/event-stream' = 'application/json'
+): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    Accept: accept,
     Authorization: `Bearer ${apiKey}`,
   };
   if (providerId === 'openrouter') {
@@ -224,12 +243,12 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
       for (let i = 0; i < apiKeys.length; i++) {
         const apiKey = apiKeys[i];
         const isLastKey = i === apiKeys.length - 1;
-        const headers = buildHeaders(ctx.providerId, apiKey);
+        const headers = buildHeaders(ctx.providerId, apiKey, 'application/json');
         const payload: Record<string, unknown> = {
           model: ctx.modelId,
           messages: openAiMessages,
           temperature,
-          max_tokens: 4096,
+          max_tokens: resolveMaxTokens(ctx.agentConfig.reasoningDepth),
         };
         if (ctx.supportsTools) {
           payload.tools = getOpenAIToolsSchema();
@@ -349,12 +368,16 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
         ? 0.4
         : 0.3;
 
+    const maxTokens = resolveMaxTokens(ctx.agentConfig.reasoningDepth);
+    // NVIDIA NIM endpoints can stall or misparse stream_options; rely on token estimation fallback instead.
+    const defaultIncludeStreamOptions = ctx.providerId !== 'nvidia';
+
     const buildBody = (includeTools: boolean, includeStreamOptions: boolean) => {
       const b: Record<string, unknown> = {
         model: ctx.modelId,
         messages: openAiMessages,
         temperature,
-        max_tokens: 4096,
+        max_tokens: maxTokens,
         stream: true,
       };
       if (includeStreamOptions) {
@@ -367,19 +390,30 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
       return b;
     };
 
-    const { signal, cleanup } = mergeAbortSignals(ctx.abortSignal, UPSTREAM_TIMEOUT_MS);
+    const ttfbTimeoutMs = isReasoningModelId(ctx.modelId)
+      ? STREAM_TTFB_REASONING_TIMEOUT_MS
+      : STREAM_TTFB_TIMEOUT_MS;
+    const idleControl = createIdleAbortController(
+      ctx.abortSignal,
+      ttfbTimeoutMs,
+      STREAM_IDLE_TIMEOUT_MS
+    );
+    const { signal, cleanup, markActivity } = idleControl;
     let lastError: ProviderCallError | null = null;
     let emittedAnyDelta = false;
+    let emittedThinkingStatus = false;
     try {
       for (let i = 0; i < apiKeys.length; i++) {
         const apiKey = apiKeys[i];
         const isLastKey = i === apiKeys.length - 1;
-        const headers = buildHeaders(ctx.providerId, apiKey);
+        const headers = buildHeaders(ctx.providerId, apiKey, 'text/event-stream');
+
+        ctx.onStatus?.(`Connecting to ${ctx.modelId}...`);
 
         let res = await fetch(targetUrl, {
           method: 'POST',
           headers,
-          body: JSON.stringify(buildBody(ctx.supportsTools, true)),
+          body: JSON.stringify(buildBody(ctx.supportsTools, defaultIncludeStreamOptions)),
           signal,
         });
 
@@ -392,7 +426,10 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
               method: 'POST',
               headers,
               body: JSON.stringify(
-                buildBody(ctx.supportsTools && !dropTools, !dropStreamOpts)
+                buildBody(
+                  ctx.supportsTools && !dropTools,
+                  defaultIncludeStreamOptions && !dropStreamOpts
+                )
               ),
               signal,
             });
@@ -437,6 +474,55 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
         if (ctx.providerId === 'nvidia') markNvidiaKeyHealthy(apiKey);
         sharedQuotaManager.applyResponseHeaders(ctx.providerId, res.headers);
 
+        // Some OpenAI-compatible gateways respond 200 with JSON instead of SSE even when stream: true.
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('application/json')) {
+          markActivity();
+          const json = (await res.json()) as {
+            usage?: { prompt_tokens?: number; completion_tokens?: number };
+            choices?: {
+              message?: {
+                content?: string | null;
+                reasoning_content?: string | null;
+                reasoning?: string | null;
+                tool_calls?: { id?: string; function?: { name?: string; arguments?: unknown } }[];
+              };
+            }[];
+          };
+          const msg = json.choices?.[0]?.message;
+          const primaryText = typeof msg?.content === 'string' ? msg.content : '';
+          const reasoningFallback =
+            typeof msg?.reasoning_content === 'string'
+              ? msg.reasoning_content
+              : typeof msg?.reasoning === 'string'
+              ? msg.reasoning
+              : '';
+          const finalText = primaryText.trim() ? primaryText : reasoningFallback.trim();
+          const parsedTools = safeParseToolCalls(msg?.tool_calls ?? []);
+          if (!finalText && parsedTools.length === 0) {
+            throw new ProviderCallError({
+              providerId: ctx.providerId,
+              modelId: ctx.modelId,
+              code: 'unknown',
+              retryable: true,
+              message: `${ctx.modelId} returned an empty response. Try retrying or choosing another model.`,
+            });
+          }
+          if (finalText) {
+            emittedAnyDelta = true;
+            onDelta(finalText);
+          }
+          return {
+            replyText: finalText,
+            toolCalls: parsedTools,
+            inputTokens: json.usage?.prompt_tokens ?? Math.ceil(ctx.systemInstruction.length / 4),
+            outputTokens: json.usage?.completion_tokens ?? Math.ceil(finalText.length / 4),
+            estimatedCostUsd: 0,
+            latencyMs: Date.now() - startedAt,
+            streamed: false,
+          };
+        }
+
         if (!res.body) {
           return await this.generate({ ...ctx, apiKeyOverride: apiKey });
         }
@@ -453,6 +539,7 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
         await readSseLines(
           res.body,
           (payload) => {
+            markActivity();
             if (!payload || payload === '[DONE]') return;
             try {
               const parsed = JSON.parse(payload) as {
@@ -462,6 +549,7 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
                   delta?: {
                     content?: string | null;
                     reasoning_content?: string | null;
+                    reasoning?: string | null;
                     tool_calls?: {
                       index?: number;
                       id?: string;
@@ -489,8 +577,18 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
               }
 
               const delta = parsed.choices?.[0]?.delta;
-              if (typeof delta?.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
-                reasoningText += delta.reasoning_content;
+              const reasoningChunk =
+                typeof delta?.reasoning_content === 'string' && delta.reasoning_content.length > 0
+                  ? delta.reasoning_content
+                  : typeof delta?.reasoning === 'string' && delta.reasoning.length > 0
+                  ? delta.reasoning
+                  : '';
+              if (reasoningChunk) {
+                reasoningText += reasoningChunk;
+                if (!emittedAnyDelta && !emittedThinkingStatus) {
+                  emittedThinkingStatus = true;
+                  ctx.onStatus?.(`${ctx.modelId} is thinking...`);
+                }
               }
               if (typeof delta?.content === 'string' && delta.content.length > 0) {
                 emittedAnyDelta = true;
@@ -519,6 +617,16 @@ export const openAiCompatibleProviderAdapter: ProviderAdapter = {
           },
           signal
         );
+
+        if (idleControl.didTimeout()) {
+          throw (
+            idleControl.signal.reason ??
+            new DOMException(
+              `Timed out during ${idleControl.getPhase()} after ${Math.round(idleControl.getElapsedMs() / 1000)}s`,
+              'TimeoutError'
+            )
+          );
+        }
 
         const finalReplyText = replyText.trim() ? replyText : reasoningText.trim();
         if (!replyText.trim() && finalReplyText) {

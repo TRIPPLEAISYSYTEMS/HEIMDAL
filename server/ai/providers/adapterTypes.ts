@@ -16,6 +16,7 @@ export interface ProviderInvokeContext {
   apiKeyOverride?: string;
   secondaryKeyOverride?: string;
   baseUrlOverride?: string;
+  onStatus?: (status: string) => void;
 }
 
 export interface AdapterGenerationResult {
@@ -98,6 +99,70 @@ export function mergeAbortSignals(
       clearTimeout(timer);
       externalSignal?.removeEventListener('abort', onExternalAbort);
     },
+  };
+}
+
+export function createIdleAbortController(
+  externalSignal: AbortSignal | undefined,
+  initialTimeoutMs: number,
+  idleTimeoutMs: number
+): {
+  signal: AbortSignal;
+  markActivity: () => void;
+  cleanup: () => void;
+  didTimeout: () => boolean;
+  getPhase: () => 'ttfb' | 'stream';
+  getElapsedMs: () => number;
+} {
+  const controller = new AbortController();
+  const startedAt = Date.now();
+  let phase: 'ttfb' | 'stream' = 'ttfb';
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const schedule = (ms: number) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timedOut = true;
+      const reasonMsg =
+        phase === 'ttfb'
+          ? `Timed out waiting for first token after ${Math.round(ms / 1000)}s`
+          : `Stream stalled with no data for ${Math.round(ms / 1000)}s`;
+      controller.abort(new DOMException(reasonMsg, 'TimeoutError'));
+    }, ms);
+  };
+
+  const onExternalAbort = () => {
+    controller.abort(externalSignal?.reason ?? new DOMException('Aborted', 'AbortError'));
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      onExternalAbort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  schedule(initialTimeoutMs);
+
+  return {
+    signal: controller.signal,
+    markActivity: () => {
+      if (controller.signal.aborted) return;
+      phase = 'stream';
+      schedule(idleTimeoutMs);
+    },
+    cleanup: () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    },
+    didTimeout: () => timedOut,
+    getPhase: () => phase,
+    getElapsedMs: () => Date.now() - startedAt,
   };
 }
 
