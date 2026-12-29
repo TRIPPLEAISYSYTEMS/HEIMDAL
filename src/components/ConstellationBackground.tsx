@@ -7,6 +7,7 @@ const DISTANT_STAR_COUNT = 220;
 const YELLOW_PARTICLE_COUNT = 90;
 const MAX_NODE_CONNECTIONS = CONSTELLATION_NODE_COUNT * 14;
 const BG_IMAGE_URL = `${import.meta.env.BASE_URL}assets/aistudio/image_1cd938f3.png`;
+const LIGHT_BG_IMAGE_URL = `${import.meta.env.BASE_URL}assets/aistudio/light_horizon_sedona.jpg`;
 
 function readDocumentThemeMode(): ThemeMode {
   if (typeof document === 'undefined') return 'god';
@@ -829,43 +830,30 @@ export const ConstellationBackground: React.FC = () => {
         className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
         style={{
           background:
-            'linear-gradient(135deg, #E5F1FF 0%, #F1F6FF 36%, #EEF2FF 68%, #E7FBF6 100%)',
+            'linear-gradient(180deg, #BBD9F2 0%, #DFECF7 46%, #F3E9E0 100%)',
         }}
       >
+        <img
+          src={LIGHT_BG_IMAGE_URL}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="absolute inset-0 w-full h-full object-cover object-center select-none scale-[1.01]"
+        />
+        {/* Light iOS 18 daylight veil so cerulean sky & copper-amber peaks refract vibrantly through frosted glass panels */}
         <div
-          className="heimdal-aura-orb heimdal-aura-orb-a -top-28 -left-24 w-[48vw] h-[48vw] max-w-[680px] max-h-[680px]"
+          className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle, rgba(14, 165, 233, 0.30) 0%, rgba(56, 189, 248, 0.14) 45%, transparent 72%)',
+              'linear-gradient(180deg, rgba(238, 246, 255, 0.30) 0%, rgba(246, 250, 255, 0.20) 38%, rgba(250, 242, 235, 0.16) 68%, rgba(232, 241, 251, 0.34) 100%)',
           }}
         />
+        {/* Subtle cerulean top sky sheen & warm sunlit copper-amber horizon glow */}
         <div
-          className="heimdal-aura-orb heimdal-aura-orb-b -top-20 -right-28 w-[46vw] h-[46vw] max-w-[660px] max-h-[660px]"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, rgba(167, 139, 250, 0.14) 46%, transparent 72%)',
-          }}
-        />
-        <div
-          className="heimdal-aura-orb heimdal-aura-orb-c -bottom-32 left-[8%] w-[44vw] h-[44vw] max-w-[620px] max-h-[620px]"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(16, 185, 129, 0.24) 0%, rgba(45, 212, 191, 0.12) 48%, transparent 72%)',
-          }}
-        />
-        <div
-          className="heimdal-aura-orb heimdal-aura-orb-d -bottom-24 -right-20 w-[42vw] h-[42vw] max-w-[580px] max-h-[580px]"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(244, 114, 182, 0.20) 0%, rgba(251, 191, 36, 0.12) 46%, transparent 72%)',
-          }}
-        />
-        <div
-          className="absolute inset-0 opacity-60"
+          className="absolute inset-0"
           style={{
             backgroundImage:
-              'radial-gradient(rgba(3, 105, 161, 0.08) 1px, transparent 1px)',
-            backgroundSize: '28px 28px',
+              'radial-gradient(ellipse at 20% 8%, rgba(14, 128, 214, 0.12), transparent 52%), radial-gradient(ellipse at 52% 54%, rgba(238, 124, 42, 0.12), transparent 48%), radial-gradient(ellipse at 86% 18%, rgba(99, 132, 198, 0.10), transparent 46%)',
           }}
         />
       </div>
@@ -879,43 +867,36 @@ export const ConstellationBackground: React.FC = () => {
         className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
         style={{
           background:
-            'radial-gradient(ellipse at 18% 10%, #102552 0%, #071026 48%, #040715 100%)',
+            'radial-gradient(ellipse at 20% 8%, #0E234A 0%, #061024 46%, #030714 100%)',
         }}
       >
         <div
-          className="heimdal-aura-orb heimdal-aura-orb-a -top-28 -left-24 w-[50vw] h-[50vw] max-w-[720px] max-h-[720px]"
+          className="heimdal-aura-orb heimdal-aura-orb-a -top-28 -left-24 w-[48vw] h-[48vw] max-w-[700px] max-h-[700px]"
           style={{
             background:
-              'radial-gradient(circle, rgba(34, 211, 238, 0.28) 0%, rgba(14, 165, 233, 0.13) 44%, transparent 72%)',
+              'radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, rgba(14, 116, 198, 0.10) 44%, transparent 72%)',
           }}
         />
         <div
-          className="heimdal-aura-orb heimdal-aura-orb-b -top-24 -right-28 w-[50vw] h-[50vw] max-w-[720px] max-h-[720px]"
+          className="heimdal-aura-orb heimdal-aura-orb-b -top-20 -right-28 w-[46vw] h-[46vw] max-w-[660px] max-h-[660px]"
           style={{
             background:
-              'radial-gradient(circle, rgba(139, 92, 246, 0.27) 0%, rgba(99, 102, 241, 0.13) 46%, transparent 72%)',
+              'radial-gradient(circle, rgba(59, 130, 246, 0.18) 0%, rgba(30, 64, 175, 0.08) 46%, transparent 72%)',
           }}
         />
         <div
-          className="heimdal-aura-orb heimdal-aura-orb-c -bottom-32 left-[4%] w-[46vw] h-[46vw] max-w-[660px] max-h-[660px]"
+          className="heimdal-aura-orb heimdal-aura-orb-c -bottom-32 left-[14%] w-[44vw] h-[44vw] max-w-[620px] max-h-[620px]"
           style={{
             background:
-              'radial-gradient(circle, rgba(16, 185, 129, 0.22) 0%, rgba(6, 182, 212, 0.10) 48%, transparent 72%)',
+              'radial-gradient(circle, rgba(245, 158, 11, 0.13) 0%, rgba(217, 107, 39, 0.06) 48%, transparent 72%)',
           }}
         />
         <div
-          className="heimdal-aura-orb heimdal-aura-orb-d -bottom-24 -right-20 w-[44vw] h-[44vw] max-w-[620px] max-h-[620px]"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(232, 121, 249, 0.20) 0%, rgba(251, 191, 36, 0.08) 46%, transparent 72%)',
-          }}
-        />
-        <div
-          className="absolute inset-0 opacity-75"
+          className="absolute inset-0 opacity-60"
           style={{
             backgroundImage:
-              'radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.09), transparent 56%), radial-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px)',
-            backgroundSize: '100% 100%, 34px 34px',
+              'radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px)',
+            backgroundSize: '32px 32px',
           }}
         />
       </div>

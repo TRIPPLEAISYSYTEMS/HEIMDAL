@@ -5,6 +5,7 @@ import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { HeimdalV2Provider, useHeimdalV2 } from './context/HeimdalV2Context';
 import { GoogleWorkspaceProvider, useGoogleWorkspace } from './context/GoogleWorkspaceContext';
 import { PilotProvider, usePilot } from './context/PilotContext';
+import { SectionNavProvider, useSectionNav } from './context/SectionNavContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConstellationBackground } from './components/ConstellationBackground';
 import { AuthGate } from './components/AuthGate';
@@ -59,6 +60,7 @@ const WorkspaceShell: React.FC = () => {
   const { data: v2Data, setQuickCaptureOpen } = useHeimdalV2();
   const { ringingAlarms, snoozeAlarm, dismissAlarm } = useGoogleWorkspace();
   const { startPairingFlow, devices, dispatchAction, orbOpen, setOrbOpen, setOrbState } = usePilot();
+  const { setSubTab } = useSectionNav();
   const {
     user,
     emailVerified,
@@ -137,6 +139,7 @@ const WorkspaceShell: React.FC = () => {
         return;
       }
       if (evt.type === 'pair') {
+        setSubTab('intelligence', 'devices');
         setAiTabRequest((prev) => ({ tab: 'devices', nonce: prev.nonce + 1 }));
         setActiveRoute('intelligence');
         void startPairingFlow(evt.pairingCode);
@@ -144,6 +147,7 @@ const WorkspaceShell: React.FC = () => {
         return;
       }
       if (evt.type === 'pilot-approve') {
+        setSubTab('intelligence', 'approvals');
         setAiTabRequest((prev) => ({ tab: 'approvals', nonce: prev.nonce + 1 }));
         setActiveRoute('intelligence');
         triggerNativeHaptic('warning');
@@ -151,8 +155,10 @@ const WorkspaceShell: React.FC = () => {
       }
       if (evt.type === 'pc-command') {
         const onlinePc = devices.find((d) => d.platform === 'windows' && d.online);
+        const nextTab = onlinePc || evt.commandPrompt ? 'chat' : 'devices';
+        setSubTab('intelligence', nextTab);
         setAiTabRequest((prev) => ({
-          tab: onlinePc || evt.commandPrompt ? 'chat' : 'devices',
+          tab: nextTab,
           nonce: prev.nonce + 1,
         }));
         setActiveRoute('intelligence');
@@ -199,6 +205,7 @@ const WorkspaceShell: React.FC = () => {
     setOrbOpen,
     setOrbState,
     setQuickCaptureOpen,
+    setSubTab,
     startPairingFlow,
     toggleFocusLock,
     togglePriorityTask,
@@ -223,13 +230,15 @@ const WorkspaceShell: React.FC = () => {
         <>
           <div
             aria-hidden={orbOpen}
-            className={`relative z-10 isolate min-h-screen w-full flex flex-col lg:flex-row transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] origin-center ${orbHideCls}`}
+            className={`relative z-10 isolate min-h-screen w-full flex flex-col transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] origin-center ${orbHideCls}`}
           >
-            <Sidebar />
+            <TopBar />
+            <ReleaseUpdateBanner />
 
-            <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">
-              <TopBar />
-              <ReleaseUpdateBanner />
+            <div className="flex-1 min-w-0 flex flex-col lg:flex-row">
+              <Sidebar />
+
+              <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">
 
               {user && !emailVerified && (
                 <div
@@ -359,6 +368,7 @@ const WorkspaceShell: React.FC = () => {
 
               <div className="px-4 lg:px-gutter-xl pb-4">
                 <LegalFooterStrip />
+              </div>
               </div>
             </div>
           </div>
@@ -491,7 +501,9 @@ export default function App() {
           <HeimdalV2Provider>
             <GoogleWorkspaceProvider>
               <PilotProvider>
-                <WorkspaceShell />
+                <SectionNavProvider>
+                  <WorkspaceShell />
+                </SectionNavProvider>
               </PilotProvider>
             </GoogleWorkspaceProvider>
           </HeimdalV2Provider>

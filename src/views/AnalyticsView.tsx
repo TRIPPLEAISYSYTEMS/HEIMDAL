@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { useSectionNav } from '../context/SectionNavContext';
 import { GoalRecord, PeriodicReviewRecord } from '../types/neuralTrack';
 import { BarChart, DonutChart, LineTrendChart } from '../components/ui/SimpleCharts';
 import { convertToKes, formatMoney } from '../lib/heimdalV2Helpers';
@@ -30,7 +31,9 @@ export const AnalyticsView: React.FC = () => {
     addPeriodicReview,
   } = useHeimdalV2();
 
-  const [tab, setTab] = useState<'analytics' | 'goals' | 'reviews' | 'vault'>('analytics');
+  const { subTabs, setSubTab } = useSectionNav();
+  const tab = subTabs.analytics;
+  const setTab = (next: 'analytics' | 'goals' | 'reviews' | 'vault') => setSubTab('analytics', next);
   const [domainFilter, setDomainFilter] = useState<'All' | 'Productivity' | 'Business' | 'Finance' | 'Personal'>('All');
 
   // Goal & Skill inputs
@@ -137,7 +140,7 @@ export const AnalyticsView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg glass-panel p-1 gap-1">
+          <div className="inline-flex lg:hidden rounded-lg glass-panel p-1 gap-1">
             <button
               type="button"
               onClick={() => setTab('analytics')}

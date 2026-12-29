@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { useSectionNav } from '../context/SectionNavContext';
 import {
   CurrencyCode,
   DEFAULT_CRM_STAGES,
@@ -69,7 +70,9 @@ export const ClientPipelineView: React.FC = () => {
     addCRMCommunication,
   } = useHeimdalV2();
 
-  const [mainTab, setMainTab] = useState<'crm' | 'projects' | 'copilot'>('crm');
+  const { subTabs, setSubTab } = useSectionNav();
+  const mainTab = subTabs.clients;
+  const setMainTab = (next: 'crm' | 'projects' | 'copilot') => setSubTab('clients', next);
   const [crmViewMode, setCrmViewMode] = useState<'kanban' | 'table'>('kanban');
   const [crmSearch, setCrmSearch] = useState('');
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
@@ -341,7 +344,7 @@ export const ClientPipelineView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg glass-panel p-1 gap-1">
+          <div className="inline-flex lg:hidden rounded-lg glass-panel p-1 gap-1">
             <button
               type="button"
               onClick={() => setMainTab('crm')}

@@ -355,7 +355,7 @@ export const HeimdalV2Provider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (meta) {
         meta.setAttribute(
           'content',
-          theme === 'god' ? '#040B1C' : theme === 'dark' ? '#050914' : '#F4F7FB'
+          theme === 'god' ? '#030716' : theme === 'dark' ? '#050C1C' : '#E7F0F9'
         );
       }
     }

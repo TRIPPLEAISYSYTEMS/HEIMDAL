@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { usePilot } from '../context/PilotContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useSectionNav } from '../context/SectionNavContext';
 import {
   DEFAULT_AGENT_SETTINGS,
   getProviderDefinition,
@@ -171,12 +172,19 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
   const isAuthenticated = Boolean(user) && !guestMode;
 
-  const [activeTab, setActiveTab] = useState<HubTabId>(initialTab);
+  const { subTabs, setSubTab } = useSectionNav();
+  const activeTab = subTabs.intelligence;
+  const setActiveTab = useCallback(
+    (next: HubTabId) => setSubTab('intelligence', next),
+    [setSubTab]
+  );
   const [configureProviderId, setConfigureProviderId] = useState<AgentProviderId | null>(null);
 
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab, tabRequestNonce]);
+    if (tabRequestNonce && tabRequestNonce > 0) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab, tabRequestNonce, setActiveTab]);
 
   const [serverProviders, setServerProviders] = useState<ProviderCatalogEntry[]>([]);
   const [pluggedKeys, setPluggedKeys] = useState<Partial<Record<AgentProviderId, ProviderKeyConfig>>>(
@@ -960,11 +968,11 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         onJumpToTab={(tab) => setActiveTab(tab)}
       />
 
-      {/* Unified single-line workspace navigation */}
+      {/* Unified single-line workspace navigation (mobile/tablet; desktop uses section sidebar) */}
       <nav
         role="tablist"
         aria-label="Heimdal AI workspace sections"
-        className="flex items-center gap-1 p-1 rounded-xl bg-surface-container border border-outline-variant overflow-x-auto max-w-full self-start"
+        className="flex lg:hidden items-center gap-1 p-1 rounded-xl bg-surface-container border border-outline-variant overflow-x-auto max-w-full self-start"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;

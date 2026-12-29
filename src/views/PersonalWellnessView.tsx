@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { useSectionNav } from '../context/SectionNavContext';
 import { LiftEntry, NutritionEntry, TrainingDay, WorkoutSessionRecord } from '../types/neuralTrack';
 import { HabitTrackerSection } from '../components/wellness/HabitTrackerSection';
 import { LiftProgressSection } from '../components/wellness/LiftProgressSection';
@@ -52,7 +53,9 @@ export const PersonalWellnessView: React.FC = () => {
     awardAchievementPoints,
   } = useHeimdalV2();
 
-  const [tab, setTab] = useState<'habits' | 'workouts' | 'nutrition_sleep'>('habits');
+  const { subTabs, setSubTab } = useSectionNav();
+  const tab = subTabs.wellness;
+  const setTab = (next: 'habits' | 'workouts' | 'nutrition_sleep') => setSubTab('wellness', next);
   const [selectedLiftExercise, setSelectedLiftExercise] = useState<string>(
     state.lifts[0]?.name ?? data.liftProgressHistory[0]?.exerciseName ?? ''
   );
@@ -258,7 +261,7 @@ export const PersonalWellnessView: React.FC = () => {
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg glass-panel p-1 gap-1">
+        <div className="inline-flex lg:hidden rounded-lg glass-panel p-1 gap-1">
           <button
             type="button"
             onClick={() => setTab('habits')}

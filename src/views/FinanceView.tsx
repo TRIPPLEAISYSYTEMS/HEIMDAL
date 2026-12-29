@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useSectionNav } from '../context/SectionNavContext';
 import {
   CurrencyCode,
   FinanceTransaction,
@@ -48,7 +49,9 @@ export const FinanceView: React.FC = () => {
     updateFinancialGoal,
   } = useHeimdalV2();
 
-  const [tab, setTab] = useState<'overview' | 'ledger' | 'accounts'>('overview');
+  const { subTabs, setSubTab } = useSectionNav();
+  const tab = subTabs.finance;
+  const setTab = (next: 'overview' | 'ledger' | 'accounts') => setSubTab('finance', next);
 
   // New transaction state
   const [txAccountId, setTxAccountId] = useState(
@@ -265,7 +268,7 @@ export const FinanceView: React.FC = () => {
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg glass-panel p-1 gap-1">
+        <div className="inline-flex lg:hidden rounded-lg glass-panel p-1 gap-1">
           <button
             type="button"
             onClick={() => setTab('overview')}

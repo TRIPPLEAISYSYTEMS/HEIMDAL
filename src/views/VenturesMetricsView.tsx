@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { useSectionNav } from '../context/SectionNavContext';
 import {
   CurrencyCode,
   IdeaEvaluationScores,
@@ -101,7 +102,9 @@ export const VenturesMetricsView: React.FC = () => {
     addNote,
   } = useHeimdalV2();
 
-  const [activeTab, setActiveTab] = useState<'portfolio' | 'opportunities'>('portfolio');
+  const { subTabs, setSubTab } = useSectionNav();
+  const activeTab = subTabs.ventures;
+  const setActiveTab = (next: 'portfolio' | 'opportunities') => setSubTab('ventures', next);
   const [showAddVenture, setShowAddVenture] = useState(false);
 
   // Add / Edit Release state (V1 preserved)
@@ -380,7 +383,7 @@ export const VenturesMetricsView: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg glass-panel p-1 gap-1">
+          <div className="inline-flex lg:hidden rounded-lg glass-panel p-1 gap-1">
             <button
               type="button"
               onClick={() => setActiveTab('portfolio')}

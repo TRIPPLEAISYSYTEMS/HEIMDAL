@@ -60,6 +60,7 @@ export default defineConfig(() => {
         workbox: {
           cacheId: 'heimdal-pwa-v3',
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/assets/aistudio/image_43d75bbd.png'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           cleanupOutdatedCaches: true,
           clientsClaim: true,

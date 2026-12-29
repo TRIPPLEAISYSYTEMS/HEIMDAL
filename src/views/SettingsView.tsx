@@ -25,6 +25,7 @@ import {
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useAuth } from '../context/AuthContext';
+import { useSectionNav } from '../context/SectionNavContext';
 import { DEFAULT_AGENT_SETTINGS, type AgentProviderId } from '../lib/agentProviders';
 import { parseFullHeimdalBackupJson } from '../lib/v2CloudSync';
 import {
@@ -117,9 +118,13 @@ export const SettingsView: React.FC = () => {
   } = useAuth();
   const apiBaseUrl = state.settings.agent?.apiBaseUrl ?? DEFAULT_AGENT_SETTINGS.apiBaseUrl;
 
-  const [activeTab, setActiveTab] = useState<
-    'general' | 'ai' | 'weights' | 'sync' | 'audit' | 'privacy'
-  >('general');
+  const { subTabs, setSubTab } = useSectionNav();
+  const activeTab = subTabs.settings;
+  const setActiveTab = useCallback(
+    (next: 'general' | 'ai' | 'weights' | 'sync' | 'audit' | 'privacy') =>
+      setSubTab('settings', next),
+    [setSubTab]
+  );
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -300,8 +305,8 @@ export const SettingsView: React.FC = () => {
         </div>
       </header>
 
-      {/* Tabs */}
-      <div className="flex flex-nowrap overflow-x-auto gap-1.5 border-b border-outline-variant pb-3 -mx-1 px-1" role="tablist" aria-label="Settings sections">
+      {/* Tabs (mobile/tablet; desktop uses contextual section sidebar) */}
+      <div className="flex lg:hidden flex-nowrap overflow-x-auto gap-1.5 border-b border-outline-variant pb-3 -mx-1 px-1" role="tablist" aria-label="Settings sections">
         {(
           [
             { id: 'general', label: 'Preferences' },

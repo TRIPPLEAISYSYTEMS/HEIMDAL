@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useSectionNav } from '../context/SectionNavContext';
 import { MarkdownRenderer } from '../components/ui/MarkdownRenderer';
 import { EmptyState } from '../components/ui/UiPrimitives';
 
@@ -37,8 +38,10 @@ export const KnowledgeView: React.FC = () => {
   const { state, addPriorityTask, addWaitlistIdea, pushToast } = useWorkspace();
   const v2 = useHeimdalV2();
   const { data } = v2;
+  const { subTabs, setSubTab } = useSectionNav();
 
-  const [tab, setTab] = useState<'inbox' | 'notes' | 'graph'>('inbox');
+  const tab = subTabs.knowledge;
+  const setTab = (next: 'inbox' | 'notes' | 'graph') => setSubTab('knowledge', next);
   const [captureFilter, setCaptureFilter] = useState<'all' | 'unprocessed' | 'approved' | 'archived'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -241,7 +244,7 @@ export const KnowledgeView: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('inbox')}
-            className={`px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer ${
+            className={`lg:hidden px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer ${
               tab === 'inbox' ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
             }`}
           >
@@ -250,7 +253,7 @@ export const KnowledgeView: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('notes')}
-            className={`px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer ${
+            className={`lg:hidden px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer ${
               tab === 'notes' ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
             }`}
           >
@@ -259,7 +262,7 @@ export const KnowledgeView: React.FC = () => {
           <button
             type="button"
             onClick={() => setTab('graph')}
-            className={`px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer ${
+            className={`lg:hidden px-3 py-1.5 rounded-lg font-label text-label-sm cursor-pointer ${
               tab === 'graph' ? 'glass-btn-cyan text-primary' : 'glass-btn text-on-surface-variant'
             }`}
           >

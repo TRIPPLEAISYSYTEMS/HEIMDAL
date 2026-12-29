@@ -14,6 +14,7 @@ import {
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useGoogleWorkspace } from '../context/GoogleWorkspaceContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useSectionNav } from '../context/SectionNavContext';
 import { AutomationWorkflow } from '../types/neuralTrack';
 import { authorizedAgentFetch } from '../lib/ai/aiApiClient';
 
@@ -47,7 +48,9 @@ export const AutomationsView: React.FC = () => {
     triggerAutomationEvent,
   } = useHeimdalV2();
 
-  const [tab, setTab] = useState<'workflows' | 'integrations'>('workflows');
+  const { subTabs, setSubTab } = useSectionNav();
+  const tab = subTabs.automations;
+  const setTab = (next: 'workflows' | 'integrations') => setSubTab('automations', next);
   const [serverIntegrations, setServerIntegrations] = useState<ServerIntegrationInfo[]>([]);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [testResults, setTestResults] = useState<Record<string, { ok: boolean; message: string }>>({});
@@ -170,7 +173,7 @@ export const AutomationsView: React.FC = () => {
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg glass-panel p-1 gap-1">
+        <div className="inline-flex lg:hidden rounded-lg glass-panel p-1 gap-1">
           <button
             type="button"
             onClick={() => setTab('workflows')}

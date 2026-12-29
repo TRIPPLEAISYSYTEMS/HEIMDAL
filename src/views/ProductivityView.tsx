@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useSectionNav } from '../context/SectionNavContext';
 import { GoogleSyncView } from './GoogleSyncView';
 import { computePriorityScore } from '../lib/heimdalV2Helpers';
 import { CalendarEventItem } from '../types/neuralTrack';
@@ -20,8 +21,10 @@ export const ProductivityView: React.FC = () => {
   const { state, addPriorityTask, togglePriorityTask, pushToast } = useWorkspace();
   const v2 = useHeimdalV2();
   const { data } = v2;
+  const { subTabs, setSubTab: setSectionSubTab } = useSectionNav();
 
-  const [subTab, setSubTab] = useState<'calendar' | 'tasks' | 'google'>('calendar');
+  const subTab = subTabs.productivity;
+  const setSubTab = (next: 'calendar' | 'tasks' | 'google') => setSectionSubTab('productivity', next);
   const [calMode, setCalMode] = useState<'week' | 'day' | 'month' | 'agenda'>('week');
   const [anchorDate, setAnchorDate] = useState(() => new Date().toISOString().slice(0, 10));
 
@@ -153,7 +156,7 @@ export const ProductivityView: React.FC = () => {
             Multi-view scheduling with drag-and-drop rescheduling, AI time-blocking proposals, tasks, and Google Sync.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex lg:hidden flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setSubTab('calendar')}

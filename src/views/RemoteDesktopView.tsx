@@ -22,6 +22,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { usePilot } from '../context/PilotContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useSectionNav } from '../context/SectionNavContext';
 import {
   isHeimdalAndroidApp,
   isNativeAccessibilityEnabled,
@@ -80,8 +81,26 @@ export const RemoteDesktopView: React.FC = () => {
   } = usePilot();
 
   const isAuthenticated = Boolean(user) && !guestMode;
+  const { subTabs } = useSectionNav();
   const isAndroid = isHeimdalAndroidApp();
   const hasNativeMirror = supportsNativeScreenMirror();
+
+  const didMountScrollRef = useRef(false);
+  useEffect(() => {
+    if (!didMountScrollRef.current) {
+      didMountScrollRef.current = true;
+      return;
+    }
+    const idMap: Record<string, string> = {
+      connect: 'rd-section-devices',
+      share: 'rd-section-share',
+      sessions: 'rd-section-sessions',
+    };
+    const el = document.getElementById(idMap[subTabs.remote]);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [subTabs.remote]);
 
   const [selectedQuality, setSelectedQuality] = useState<RemoteQualityPreset>('balanced');
   const [trackpadMode, setTrackpadMode] = useState(false);
@@ -857,7 +876,7 @@ export const RemoteDesktopView: React.FC = () => {
       )}
 
       {/* Default Stream Quality & This Device Hosting Card */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+      <section id="rd-section-share" className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch scroll-mt-28">
         <div className="lg:col-span-2 glass-panel rounded-xl p-5 flex flex-col justify-between gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -947,7 +966,7 @@ export const RemoteDesktopView: React.FC = () => {
 
       {/* Active Sessions */}
       {remoteSessions.length > 0 && (
-        <section className="flex flex-col gap-3">
+        <section id="rd-section-sessions" className="flex flex-col gap-3 scroll-mt-28">
           <h2 className="font-title text-title-md text-on-surface">Active Sessions</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {remoteSessions.map((session) => (
@@ -987,7 +1006,7 @@ export const RemoteDesktopView: React.FC = () => {
       )}
 
       {/* Paired Devices Grid */}
-      <section className="flex flex-col gap-3">
+      <section id="rd-section-devices" className="flex flex-col gap-3 scroll-mt-28">
         <h2 className="font-title text-title-md text-on-surface">Paired Devices</h2>
         {!isAuthenticated ? (
           <div className="glass-panel rounded-xl p-6 text-center flex flex-col items-center gap-2">

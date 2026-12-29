@@ -23,6 +23,7 @@ import { DomainSnapshotGrid } from '../components/command-center/DomainSnapshotG
 import { AnalyticsWaitlistRow } from '../components/command-center/AnalyticsWaitlistRow';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { useSectionNav } from '../context/SectionNavContext';
 import {
   buildProactiveRecommendations,
   generateDailyBriefingSnapshot,
@@ -58,11 +59,33 @@ export const CommandCenterView: React.FC = () => {
     setQuickCaptureOpen,
   } = useHeimdalV2();
 
+  const {
+    subTabs,
+    briefingPeriod,
+    setBriefingPeriod,
+    commandAnchorNonce,
+  } = useSectionNav();
+
   const [selectedBriefingId, setSelectedBriefingId] = useState<string>('');
   const [showScoringMatrix, setShowScoringMatrix] = useState(false);
-  const [briefingPeriod, setBriefingPeriod] = useState<'morning' | 'evening'>(() =>
-    new Date().getHours() < 16 ? 'morning' : 'evening'
-  );
+
+  useEffect(() => {
+    if (commandAnchorNonce === 0) return;
+    const target = subTabs['command-center'];
+    if (target === 'matrix') {
+      setShowScoringMatrix(true);
+    }
+    const idMap: Record<string, string> = {
+      focus: 'cc-section-focus',
+      briefing: 'cc-section-briefing',
+      matrix: 'cc-section-matrix',
+      snapshots: 'cc-section-snapshots',
+    };
+    const el = document.getElementById(idMap[target]);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [commandAnchorNonce, subTabs]);
 
   // Idempotent daily auto-generation when enabled
   useEffect(() => {
@@ -132,7 +155,9 @@ export const CommandCenterView: React.FC = () => {
   return (
     <main className="flex-1 min-w-0 p-4 sm:p-5 lg:p-gutter-xl flex flex-col gap-4 sm:gap-gutter-lg">
       {/* V1 Core Focus Lock + Hero */}
-      <FocusLockHeroCard />
+      <div id="cc-section-focus" className="scroll-mt-28">
+        <FocusLockHeroCard />
+      </div>
 
       {/* Daily Execution Quick Actions */}
       <section
@@ -168,7 +193,7 @@ export const CommandCenterView: React.FC = () => {
       </section>
 
       {/* V2 Daily Intelligence Briefing & Proactive Insights */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      <div id="cc-section-briefing" className="grid grid-cols-1 xl:grid-cols-12 gap-4 scroll-mt-28">
         {/* Daily Briefing Panel */}
         <section className="xl:col-span-7 glass-panel rounded-xl p-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-2.5">
@@ -331,7 +356,7 @@ export const CommandCenterView: React.FC = () => {
       </div>
 
       {/* 4-Tier Adaptive Priority Matrix (collapsed by default for daily speed) */}
-      <section className="glass-panel rounded-xl p-4 flex flex-col gap-3">
+      <section id="cc-section-matrix" className="glass-panel rounded-xl p-4 flex flex-col gap-3 scroll-mt-28">
         <button
           type="button"
           onClick={() => setShowScoringMatrix((prev) => !prev)}
@@ -463,8 +488,10 @@ export const CommandCenterView: React.FC = () => {
       </section>
 
       {/* Preserved V1 Domain Snapshot Grid + Analytics Waitlist Row */}
-      <DomainSnapshotGrid />
-      <AnalyticsWaitlistRow />
+      <div id="cc-section-snapshots" className="flex flex-col gap-4 sm:gap-gutter-lg scroll-mt-28">
+        <DomainSnapshotGrid />
+        <AnalyticsWaitlistRow />
+      </div>
     </main>
   );
 };

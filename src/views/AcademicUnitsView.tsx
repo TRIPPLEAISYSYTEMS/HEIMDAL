@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useHeimdalV2 } from '../context/HeimdalV2Context';
+import { useSectionNav } from '../context/SectionNavContext';
 import { StudyHubHeroBanner, computeCourseProgressPct } from '../components/academic/StudyHubHeroBanner';
 import { OnlineCoursesSection } from '../components/academic/OnlineCoursesSection';
 import { AddAcademicUnitForm } from '../components/academic/AddAcademicUnitForm';
@@ -64,7 +65,9 @@ export const AcademicUnitsView: React.FC = () => {
     recordQuizAttempt,
   } = useHeimdalV2();
 
-  const [tab, setTab] = useState<'courses' | 'flashcards' | 'quizzes'>('courses');
+  const { subTabs, setSubTab } = useSectionNav();
+  const tab = subTabs.learning;
+  const setTab = (next: 'courses' | 'flashcards' | 'quizzes') => setSubTab('learning', next);
   const [trackFilter, setTrackFilter] = useState<'all' | 'online' | 'school'>('all');
   const [showAddOnlineCourse, setShowAddOnlineCourse] = useState(false);
   const [showAddUnit, setShowAddUnit] = useState(false);
@@ -284,7 +287,7 @@ export const AcademicUnitsView: React.FC = () => {
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap rounded-lg glass-panel p-1 gap-1">
+        <div className="inline-flex lg:hidden flex-wrap rounded-lg glass-panel p-1 gap-1">
           <button
             type="button"
             onClick={() => setTab('courses')}

@@ -19,9 +19,61 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.7.14';
+export const APP_RELEASE_VERSION = '2.8.1';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.8.1',
+    date: '2026-12-29',
+    title: 'iOS 18 Frosted Glassmorphism for Light Mode',
+    summary:
+      'Upgraded Light Mode panels, header/sidebar chrome, tinted cards, inputs, modals, and buttons to luminous iOS 18 style frosted glass with deeper optical blur, white specular rim highlights, subtle hairline framing, and tactile press feedback.',
+    noticeBanner:
+      'Update v2.8.1: iOS 18 style frosted glassmorphism applied to Light Mode panels and buttons.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Translucent iOS 18 Frosted Glass Panels',
+        detail:
+          'Light Mode cards, sticky chrome, modals, and tinted containers now blend translucent milky sheen with stronger backdrop blur and saturation, white specular inner edges, and softer layered shadows while letting the sunrise mountain backdrop glow through.',
+      },
+      {
+        category: 'improvement',
+        title: 'Tactile Glass Buttons & Inputs',
+        detail:
+          'Primary, neutral, and tinted Light Mode buttons now feature glossy iOS 18 specular bevels, gentle depth shadows, and responsive scale press feedback alongside recessed frosted inputs.',
+      },
+    ],
+  },
+  {
+    version: '2.8.0',
+    date: '2026-12-29',
+    title: 'Horizon Light Theme, Constant Header Bar & Contextual Subsection Sidebar',
+    summary:
+      'Redesigned all themes using your sunrise mountain photograph and color tone for Light Mode, moved primary navigation into a constant sticky header bar across every screen, and repurposed the left sidebar to show live subsections and quick tweaks for the active section.',
+    noticeBanner:
+      'Update v2.8.0: New Horizon Light theme, constant top navigation bar, and contextual subsection/tweaks sidebar.',
+    highlights: [
+      {
+        category: 'feature',
+        title: 'Horizon Light Theme & Harmonized Dark/God Modes',
+        detail:
+          'Light Mode now features the cropped sunrise red-rock mountain backdrop beneath airy frosted glass with cerulean sky blue primary tones, warm copper-amber highlights, and crisp indigo-slate ink. Dark Mode (Alpine Night) and God Mode were refined to share the same cohesive contrast and surface language.',
+      },
+      {
+        category: 'feature',
+        title: 'Constant Header Navigation Across All Screens',
+        detail:
+          'Primary section links now live in a constant sticky two-row desktop header bar with brand lockup, global search/capture, theme switcher, alerts, and clean underline active states.',
+      },
+      {
+        category: 'feature',
+        title: 'Contextual Sidebar for Subsections & Tweaks',
+        detail:
+          'The collapsible desktop sidebar now adapts to whichever section you open—displaying live subsections plus context-specific quick tweaks such as Focus Lock, Briefing Period, Context Drawer toggle, AI Permission Level, Timezone, Currency, and quick actions.',
+      },
+    ],
+  },
   {
     version: '2.7.14',
     date: '2026-12-29',

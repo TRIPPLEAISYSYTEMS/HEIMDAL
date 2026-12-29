@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.7.14` (2026-12-29)
+- **Latest Version:** `v2.8.1` (2026-12-29)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,40 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.8.1 — 2026-12-29 — iOS 18 Frosted Glassmorphism for Light Mode Panels & Buttons
+- **Author:** AI Coding Agent
+- **User Request:** Use iOS 18 style iPhone glassmorphism for Light Mode panels and buttons.
+- **Changes Made:**
+  - **`src/index.css`:** Upgraded Light Mode (`:root` / `html:not(.dark)`) panels, sticky chrome, tinted cards (`cyan`, `emerald`, `amber`, `violet`, `rose`, `slate`), modals, inputs, and all button variants to translucent iOS 18 frosted glass with multi-stop milky gradients, deeper `backdrop-filter` blur/saturation (`20px–40px`, `170%–200%`), bright white specular rim highlights, hairline outer contrast rings, soft layered depth shadows, and spring-like `active:scale(0.97)` feedback. Kept `--heimdal-outline-variant` crisp (`rgba(15, 40, 72, 0.13)`) and `--heimdal-surface-highest` subtly tinted for legible internal dividers and switch tracks. Dark Mode and God Mode remain untouched.
+  - **`src/components/ConstellationBackground.tsx`:** Lightened the Light Mode daylight veil (`0.30 -> 0.20 -> 0.16 -> 0.34`) so the sunrise mountain hues refract warmly behind translucent glass panels while preserving strong foreground ink contrast (`#0B192C` / `#223752`).
+  - Synced `src/data/releaseNotes.ts` to `2.8.1`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.8.1` to `main` for GitHub Pages deployment. No Android APK / Windows EXE rebuild or backend redeploy required.
+- **Verification:** `lint_applet` (`tsc --noEmit`) passed with 0 errors; `compile_applet` (`vite build`) succeeded; `npx vitest run` passed (16 test files, 94/94 tests).
+
+---
+
+### v2.8.0 — 2026-12-29 — Horizon Light Theme, Constant Header Bar & Contextual Subsection Sidebar
+- **Author:** AI Coding Agent
+- **User Request:** Redesign themes and layout across all screens using the uploaded sunrise mountain image and color tone for Light Mode; move the primary sidebar into a constant header bar across all screens; repurpose the sidebar to show subsections and minor settings/tweaks for each section.
+- **Changes Made:**
+  - **Light Mode Asset (`public/assets/aistudio/light_horizon_sedona.jpg`):** Created a cropped, web-optimized 2560×1133 JPEG (`616 KB`) from the uploaded `public/assets/aistudio/image_43d75bbd.png` (removing the white bottom margin cleanly while preserving the original upload).
+  - **Themes (`src/index.css`, `src/components/ConstellationBackground.tsx`, `src/context/HeimdalV2Context.tsx`):**
+    - Redesigned Light Mode (`:root`) around the photograph's cerulean sky blue primary (`#0B5CA8`), sunlit copper-amber accent (`#C95B14`), airy snow-cloud frosted glass, and deep indigo-slate ink (`#0D1B2F`), with a measured daylight frost veil over the mountain backdrop for strong contrast.
+    - Harmonized Dark Mode (`html.dark` — Alpine Night deep cobalt-slate + `#38BDF8` sky primary + `#F59E0B` warm amber accent) and God Mode (`html.dark.god-mode`) glass tokens and borders, and synced `<meta name="theme-color">`.
+  - **Shared Section Navigation (`src/context/SectionNavContext.tsx`):** Added lightweight context managing active subsections across all views, shared `briefingPeriod`, and scroll-anchor nonces for Command Center and Remote Desktop.
+  - **Constant Header Bar (`src/components/TopBar.tsx`, `src/App.tsx`):** Rebuilt `TopBar` into a full-width sticky two-row desktop header bar (Row 1: Brand, Search/Capture, Theme Switch, Utilities, Account; Row 2: Constant primary section links across all screens with underline active states and unboxed count numerals; `data-tour="sidebar-nav"` preserved). Mobile keeps a compact single top bar + `MobileNavBar`.
+  - **Contextual Section Sidebar (`src/components/Sidebar.tsx`):** Repurposed the collapsible desktop sidebar (sticky below the header bar) to show the active section's live subsections plus tailored minor settings/tweaks (Focus Lock, Auto Briefings, Briefing Window, Context Drawer toggle, AI Permission L1–L4, Timezone, Currency, Theme switcher, Focus Target progress, and quick actions).
+  - **View Wiring:** Wired `CommandCenterView.tsx`, `IntelligenceView.tsx`, `SettingsView.tsx`, `ProductivityView.tsx`, `KnowledgeView.tsx`, `VenturesMetricsView.tsx`, `ClientPipelineView.tsx`, `FinanceView.tsx`, `AcademicUnitsView.tsx`, `PersonalWellnessView.tsx`, `AutomationsView.tsx`, `AnalyticsView.tsx`, and `RemoteDesktopView.tsx` to `useSectionNav()`, hiding duplicate inline tab bars on `lg+` desktop while keeping them accessible on mobile/tablet.
+  - Excluded raw `image_43d75bbd.png` (23 MB) from Workbox precaching in `vite.config.ts` via `workbox.globIgnores` while keeping the original file on disk and serving the cropped `light_horizon_sedona.jpg`.
+  - Guarded `RemoteDesktopView.tsx` subsection scroll effect with a mount ref so initial load stays at the top of the page.
+  - Synced `src/data/releaseNotes.ts` to `2.8.0`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.8.0` to `main` so GitHub Pages updates the live web build. No Android APK / Windows EXE rebuild or backend deploy is required.
+- **Verification:** `lint_applet` (`tsc --noEmit`) passed with 0 errors; `compile_applet` (`vite build`) succeeded; `npx vitest run` passed (16 test files, 94/94 tests).
+
+---
 
 ### v2.7.14 — 2026-12-29 — NVIDIA NIM Timeout Root-Cause Fix, Lean Prompts & Faster Latency-Aware Routing
 - **Author:** AI Coding Agent
