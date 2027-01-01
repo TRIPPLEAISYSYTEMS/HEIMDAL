@@ -1,6 +1,7 @@
 import { Type } from '@google/genai';
 import type { FunctionDeclaration, Schema } from '@google/genai';
 import type { AgentSettings } from '../src/lib/agentProviders.ts';
+import { buildVoicePresetInstruction } from '../src/lib/voice/voicePresets.ts';
 
 export interface AgentToolCall {
   id: string;
@@ -791,7 +792,7 @@ export const AGENT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'manage_pilot_device',
     description:
-      'Send a command to a paired Heimdal Pilot Windows PC daemon, trigger Emergency Stop Pilot, update safety policy, or revoke a paired device.',
+      'Execute a typed task on a paired Heimdal Pilot Windows PC daemon, trigger Emergency Stop Pilot, update safety policy, or revoke a paired device. Supported desktop toolName values — Apps/System: open_app, list_windows, focus_window, set_volume, media_control, copy_to_clipboard, read_clipboard, get_system_info, get_battery_status, kill_process*, lock_pc*, restart_pc*, shutdown_pc*. Vision/GUI: read_screen, inspect_ui, mouse_click, mouse_move, type_text, press_key_combo, scroll_screen. Files (confined to Desktop/Documents/Downloads/Pictures): list_files, search_files, read_file, create_file, organize_files*, move_file*, delete_file*. Shell: run_powershell*, run_shell*. Browser: open_url_safe, browser_open, browser_read_page, browser_click, browser_fill, submit_form*. Actions marked * always pause for human approval.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -800,9 +801,18 @@ export const AGENT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
           description: 'send_command | stop_pilot | update_policy | revoke_device',
         },
         deviceId: { type: Type.STRING },
-        toolName: { type: Type.STRING, description: 'Desktop tool name (e.g. open_app, read_screen, send_email)' },
+        toolName: {
+          type: Type.STRING,
+          description:
+            'Typed desktop tool name (e.g. open_app, read_screen, inspect_ui, list_files, search_files, read_file, create_file, organize_files, run_powershell, browser_read_page, set_volume, media_control)',
+        },
         summary: { type: Type.STRING },
-        commandArgs: { type: Type.OBJECT, description: 'Optional arguments for the desktop tool', properties: {} },
+        commandArgs: {
+          type: Type.OBJECT,
+          description:
+            'Arguments for the desktop tool (e.g. { app }, { folder, path, query, content }, { command, timeoutSec }, { url, selector, value }, { x, y, button }, { combo }, { text }, { level, mute }).',
+          properties: {},
+        },
         safetyPolicy: { type: Type.STRING, description: 'confirm_risky | confirm_all | read_only' },
       },
       required: ['action'],
@@ -863,7 +873,7 @@ export function getAnthropicToolsSchema() {
 }
 
 const WORKSPACE_QUERY_REGEX =
-  /\b(task|todo|project|client|deliverable|venture|finance|budget|expense|income|revenue|kes|invoice|focus|lock|habit|goal|memory|remember|calendar|schedule|event|meeting|crm|contact|lead|deal|note|doc|knowledge|module|tool|automation|device|pc|windows|android|screen|battery|app|open|run|workout|gym|kg|rep|set|scope|summary|overview|dashboard|status|today|week|deadline)\b/i;
+  /\b(task|todo|project|client|deliverable|venture|finance|budget|expense|income|revenue|kes|invoice|focus|lock|habit|goal|memory|remember|calendar|schedule|event|meeting|crm|contact|lead|deal|note|doc|knowledge|module|tool|automation|device|pc|windows|android|screen|screenshot|clipboard|volume|mute|media|spotify|window|file|folder|download|desktop|document|powershell|shell|terminal|browser|click|type|scroll|battery|app|open|run|workout|gym|kg|rep|set|scope|summary|overview|dashboard|status|today|week|deadline)\b/i;
 
 export function isConversationalPrompt(userQuery?: string): boolean {
   const cleaned = (userQuery ?? '').trim();
@@ -895,11 +905,16 @@ export function buildAgentSystemInstruction(
   const customContext = agentConfig.customContext?.trim();
   const standing = agentConfig.standingInstructions?.trim();
 
+  const presetNote = agentConfig.voicePreset
+    ? `VOICE PRESET (${agentConfig.voicePreset}): ${buildVoicePresetInstruction(agentConfig.voicePreset)}`
+    : '';
+
   if (useCompact) {
     return [
       nameLine,
       `Current ISO Timestamp: ${nowIso}`,
       'Reply directly, clearly, and concisely. Never invent workspace facts not provided below.',
+      presetNote,
       specializationNote ? `ROLE: ${specializationNote}` : '',
       customContext ? `USER CONTEXT:\n${customContext.slice(0, 2000)}` : '',
       standing ? `STANDING INSTRUCTIONS:\n${standing.slice(0, 1200)}` : '',
@@ -916,12 +931,13 @@ export function buildAgentSystemInstruction(
       ? `You are "${agentConfig.agentName || 'Heimdal'}", the unified voice, platform, and Windows PC Pilot operator inside Heimdal. Your wake word is "Hey Heimdal".`
       : nameLine,
     `Current ISO Timestamp: ${nowIso}`,
+    presetNote,
     specializationNote ? `SPECIALIZED AGENT ROLE:\n${specializationNote}` : '',
     '',
     'CORE OPERATING PRINCIPLES:',
     '1. Ground every answer in the live workspace snapshot and attached sources below. Never invent facts, financial figures, or completions not present in the context.',
     supportsTools
-      ? '2. You can make direct structured changes inside HEIMDAL (tasks, clients, ventures, finance, preferences, theme, Focus Lock, automations, knowledge, custom modules) and send commands to paired Windows PC devices. Routine edits auto-run with Undo; risky actions (deletions, bulk edits, outbound webhooks, policy changes, high-value KES entries >= 50,000, destructive PC actions) ALWAYS pause for explicit human approval.'
+      ? '2. You can make direct structured changes inside HEIMDAL (tasks, clients, ventures, finance, preferences, theme, Focus Lock, automations, knowledge, custom modules) and operate paired Windows PC devices (apps, windows, volume/media, clipboard, screenshot vision, UI inspection, mouse/keyboard, confined files, browser automation, and approval-gated PowerShell/shell). Routine edits auto-run with Undo; risky actions (deletions, bulk edits, outbound webhooks, policy changes, high-value KES entries >= 50,000, shell/PowerShell, file moves/deletes/organizing, form submission, power actions) ALWAYS pause for explicit human approval.'
       : '2. Respond directly in plain text/markdown using the provided context and memories. Do not emit raw tool-call JSON.',
     '3. Keep weights in kilograms (kg) with sets and reps, and use KES as the primary currency benchmark when financial context is in KES.',
     '4. Cite note/document/record titles when synthesizing information.',

@@ -19,9 +19,38 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.9.0';
+export const APP_RELEASE_VERSION = '2.10.0';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.10.0',
+    date: '2027-01-01',
+    title: 'PC Task Runner, Upgraded Windows Pilot Executor & Voice Presets',
+    summary:
+      'Wired OpenUltron-style Windows PC task execution into Heimdal AI, voice commands, and a new PC Tasks tab — covering apps/windows/media/clipboard, screenshot vision and GUI control, confined file operations, approval-gated PowerShell/shell, and browser automation — plus unified Heimdal Voice Presets synced across web and PC.',
+    noticeBanner:
+      'Update v2.10.0: Full PC task execution wired into Heimdal Pilot plus one-click Heimdal Voice Presets with live audio preview.',
+    highlights: [
+      {
+        category: 'feature',
+        title: 'PC Task Runner & Modular Windows Daemon',
+        detail:
+          'New PC Tasks tab in Heimdal Pilot with capability badges, quick-action forms, live output feed, and screenshot preview modal backed by modular Python executors on Windows.',
+      },
+      {
+        category: 'security',
+        title: 'Dual Risk Gate, Folder Confinement & Emergency Stop',
+        detail:
+          'Safe tasks auto-run; PowerShell/shell, file moves/deletes/organizing, form submission, and power actions pause for human approval on both the hub and local PC daemon. File access is confined to standard user folders and destructive disk/security commands are blocked.',
+      },
+      {
+        category: 'feature',
+        title: 'Unified Heimdal Voice Presets',
+        detail:
+          'Choose between Tactical Brief, Calm Assistant, Deep Analyst, Energetic Direct, or Silent Text-Only presets, adjust voice timbre and speaking speed, audition via Preview Voice, and sync automatically to your paired PC.',
+      },
+    ],
+  },
   {
     version: '2.9.0',
     date: '2027-01-01',

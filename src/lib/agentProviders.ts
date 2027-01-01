@@ -62,6 +62,9 @@ export interface AgentSettings {
   customContext: string;
   standingInstructions: string;
   voiceName: AgentVoiceName;
+  voicePreset?: 'tactical' | 'calm' | 'analyst' | 'energetic' | 'silent';
+  speakingRate?: number;
+  autoSpeak?: boolean;
   reasoningDepth: AgentReasoningDepth;
   apiBaseUrl?: string;
 }

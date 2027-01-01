@@ -27,6 +27,9 @@ export interface DeviceCapabilities {
   ollama: boolean;
   remoteScreen?: boolean;
   remoteControl?: boolean;
+  files?: boolean;
+  shell?: boolean;
+  uiAutomation?: boolean;
 }
 
 export interface VoiceSettings {
@@ -38,6 +41,10 @@ export interface VoiceSettings {
   sensitivity: number; // 0.1 - 1.0
   ollamaModel: string;
   preferLocalFallback: boolean;
+  voicePreset?: 'tactical' | 'calm' | 'analyst' | 'energetic' | 'silent';
+  voiceName?: string;
+  speakingRate?: number;
+  autoSpeak?: boolean;
 }
 
 export interface PairedDevicePublic {
@@ -95,6 +102,10 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   sensitivity: 0.6,
   ollamaModel: 'qwen3.5:2b',
   preferLocalFallback: true,
+  voicePreset: 'tactical',
+  voiceName: 'Zephyr',
+  speakingRate: 1.08,
+  autoSpeak: true,
 };
 
 export const DEFAULT_CAPABILITIES: DeviceCapabilities = {
@@ -106,6 +117,9 @@ export const DEFAULT_CAPABILITIES: DeviceCapabilities = {
   ollama: false,
   remoteScreen: true,
   remoteControl: true,
+  files: true,
+  shell: true,
+  uiAutomation: true,
 };
 
 export const HIGH_VALUE_FINANCE_KES_THRESHOLD = 50_000;
@@ -121,6 +135,18 @@ const BLOCKED_TOOL_PATTERNS = [
   /registry[_-]?wipe/i,
 ];
 
+const BLOCKED_COMMAND_PATTERNS = [
+  /\bformat\s+[a-z]:/i,
+  /\brm\s+-[a-z]*rf\s+(\/(?:\*|\s|$)|~(?:\s|$|\/\*)|\*|\.\.(?:\s|$))/i,
+  /\bdel\s+\/f\s+\/s\s+\/q\s+[a-z]:\\/i,
+  /\brmdir\s+\/s\s+\/q\s+[a-z]:\\/i,
+  /\breg\s+delete\s+hklm/i,
+  /\bnetsh\s+advfirewall\s+set\s+allprofiles\s+state\s+off/i,
+  /\bmimikatz\b/i,
+  /\bset-mppreference\s+-disablerealtimemonitoring\s+\$true/i,
+  /\bremove-item\b.*-recurse.*-force\s+['"]?[a-z]:\\(?:\s|$|['"])/i,
+];
+
 const DESKTOP_SAFE_TOOLS = new Set([
   'open_app',
   'focus_window',
@@ -130,9 +156,23 @@ const DESKTOP_SAFE_TOOLS = new Set([
   'read_screen',
   'inspect_ui',
   'screenshot_read',
+  'mouse_move',
+  'mouse_click',
+  'type_text',
+  'press_key_combo',
+  'scroll_screen',
+  'list_files',
+  'search_files',
+  'read_file',
+  'create_file',
+  'browser_open',
+  'browser_read_page',
+  'browser_click',
+  'browser_fill',
   'get_battery_status',
   'get_system_info',
   'copy_to_clipboard',
+  'read_clipboard',
   'open_url_safe',
   'timer_set',
 ]);
@@ -145,6 +185,7 @@ const DESKTOP_CONFIRM_TOOLS = new Set([
   'delete_file',
   'move_file',
   'overwrite_file',
+  'organize_files',
   'run_shell',
   'run_powershell',
   'execute_script',
@@ -249,6 +290,12 @@ export function classifyPilotAction(
         : typeof args.script === 'string'
         ? args.script
         : '';
+    if (commandText && BLOCKED_COMMAND_PATTERNS.some((re) => re.test(commandText))) {
+      return {
+        riskLevel: 'blocked',
+        riskReason: 'Destructive disk, security-disable, or credential command is permanently blocked by Heimdal guardrails.',
+      };
+    }
     if (commandText && RISKY_SHELL_KEYWORDS.some((re) => re.test(commandText))) {
       return {
         riskLevel: 'confirm',

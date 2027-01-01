@@ -229,6 +229,16 @@ export function validateChatRequest(
         ? rawCfg.standingInstructions.slice(0, 4000)
         : DEFAULT_AGENT_SETTINGS.standingInstructions,
     voiceName: VALID_VOICE_NAMES.has(voiceCandidate) ? voiceCandidate : 'Zephyr',
+    voicePreset:
+      typeof rawCfg.voicePreset === 'string' &&
+      ['tactical', 'calm', 'analyst', 'energetic', 'silent'].includes(rawCfg.voicePreset)
+        ? (rawCfg.voicePreset as AgentSettings['voicePreset'])
+        : undefined,
+    speakingRate:
+      typeof rawCfg.speakingRate === 'number' && Number.isFinite(rawCfg.speakingRate)
+        ? Math.max(0.85, Math.min(1.25, rawCfg.speakingRate))
+        : undefined,
+    autoSpeak: typeof rawCfg.autoSpeak === 'boolean' ? rawCfg.autoSpeak : undefined,
     reasoningDepth: VALID_DEPTHS.has(depthCandidate) ? depthCandidate : 'balanced',
   };
 

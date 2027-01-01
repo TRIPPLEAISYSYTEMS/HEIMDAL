@@ -15,11 +15,10 @@ import httpx
 import websockets
 
 from .config import APP_NAME, APP_VERSION, WAKE_PHRASE, HeimdalPilotConfig
+from .pc_executor import abort_active_tasks, detect_pc_capabilities, execute_pc_task
 from .remote_host import (
     RemoteDesktopStreamer,
     execute_remote_input_sync,
-    has_input_control_deps,
-    has_screen_capture_deps,
 )
 from .risk_gate import classify_desktop_action
 
@@ -40,16 +39,7 @@ async def claim_pairing_code(cfg: HeimdalPilotConfig, code: str) -> str:
         "name": cfg.device_name or platform.node() or "Windows PC",
         "platform": "windows" if platform.system().lower() == "windows" else "linux",
         "appVersion": APP_VERSION,
-        "capabilities": {
-            "apps": True,
-            "browser": True,
-            "vision": True,
-            "wakeWord": True,
-            "voiceId": True,
-            "ollama": True,
-            "remoteScreen": has_screen_capture_deps(),
-            "remoteControl": has_input_control_deps(),
-        },
+        "capabilities": detect_pc_capabilities(),
     }
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.post(url, json=payload)
@@ -170,7 +160,8 @@ async def run_daemon(cfg: HeimdalPilotConfig) -> None:
                     data = msg.get("data") or {}
 
                     if event == "pilot:stop":
-                        print(f"[{APP_NAME}] Emergency Stop Pilot received. Halting active tasks.")
+                        stopped = abort_active_tasks()
+                        print(f"[{APP_NAME}] Emergency Stop Pilot received. Halted {stopped} active process(es).")
                         await streamer.stop()
                         await ws.send(
                             json.dumps({"event": "voice:state", "data": {"state": "idle"}})
@@ -213,36 +204,32 @@ async def run_daemon(cfg: HeimdalPilotConfig) -> None:
                         action_id = record.get("actionId")
                         tool_name = str(record.get("toolName") or "")
                         args = record.get("args") or {}
-                        risk, reason = classify_desktop_action(tool_name, args)
-                        if risk == "blocked":
-                            await ws.send(
-                                json.dumps(
-                                    {
-                                        "event": "pilot:step",
-                                        "data": {
-                                            "actionId": action_id,
-                                            "status": "failed",
-                                            "errorMessage": reason,
-                                        },
-                                    }
-                                )
-                            )
-                            continue
-                        ok, detail = execute_safe_fast_path(tool_name, args)
+                        record_status = str(record.get("status") or "auto_executed")
+                        outcome = await asyncio.to_thread(
+                            execute_pc_task,
+                            tool_name,
+                            args,
+                            record_status=record_status,
+                        )
+                        step_payload: dict[str, Any] = {
+                            "actionId": action_id,
+                            "status": "executed" if outcome.ok else "failed",
+                        }
+                        if outcome.ok:
+                            step_payload["resultMessage"] = outcome.message[:2400]
+                        else:
+                            step_payload["errorMessage"] = outcome.message[:800]
+                        if outcome.screenshot_data_url:
+                            step_payload["screenshotThumbRef"] = outcome.screenshot_data_url
                         await ws.send(
                             json.dumps(
                                 {
                                     "event": "pilot:step",
-                                    "data": {
-                                        "actionId": action_id,
-                                        "status": "executed" if ok else "failed",
-                                        "resultMessage": detail[:400] if ok else None,
-                                        **({} if ok else {"errorMessage": detail[:400]}),
-                                    },
+                                    "data": step_payload,
                                 }
                             )
                         )
-                        print(f"[{APP_NAME}] {tool_name}: {detail}")
+                        print(f"[{APP_NAME}] {tool_name}: {outcome.message[:140]}")
                 finally:
                     await streamer.stop()
         except Exception as exc:

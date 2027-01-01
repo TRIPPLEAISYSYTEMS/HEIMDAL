@@ -29,6 +29,9 @@ export interface DeviceCapabilities {
   ollama: boolean;
   remoteScreen?: boolean;
   remoteControl?: boolean;
+  files?: boolean;
+  shell?: boolean;
+  uiAutomation?: boolean;
 }
 
 export interface VoiceSettings {
@@ -40,6 +43,10 @@ export interface VoiceSettings {
   sensitivity: number;
   ollamaModel: string;
   preferLocalFallback: boolean;
+  voicePreset?: 'tactical' | 'calm' | 'analyst' | 'energetic' | 'silent';
+  voiceName?: string;
+  speakingRate?: number;
+  autoSpeak?: boolean;
 }
 
 export interface PairedDevice {
@@ -230,13 +237,19 @@ export function classifyClientActionFallback(
       'post_online',
       'submit_form',
       'delete_file',
+      'move_file',
+      'overwrite_file',
+      'organize_files',
       'run_shell',
       'run_powershell',
+      'execute_script',
       'purchase',
       'checkout',
       'shutdown_pc',
       'restart_pc',
       'lock_pc',
+      'install_software',
+      'uninstall_software',
       'kill_process',
     ]);
     const safeDesktop = new Set([
@@ -248,9 +261,23 @@ export function classifyClientActionFallback(
       'read_screen',
       'inspect_ui',
       'screenshot_read',
+      'mouse_move',
+      'mouse_click',
+      'type_text',
+      'press_key_combo',
+      'scroll_screen',
+      'list_files',
+      'search_files',
+      'read_file',
+      'create_file',
+      'browser_open',
+      'browser_read_page',
+      'browser_click',
+      'browser_fill',
       'get_battery_status',
       'get_system_info',
       'copy_to_clipboard',
+      'read_clipboard',
       'open_url_safe',
       'timer_set',
     ]);

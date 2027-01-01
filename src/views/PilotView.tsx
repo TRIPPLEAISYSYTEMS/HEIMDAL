@@ -24,7 +24,10 @@ import {
   type SafetyPolicy,
 } from '../lib/pilot/platformRiskClient';
 
-export type PilotSectionTab = 'devices' | 'voice' | 'approvals' | 'audit';
+import { PilotPcTasksPanel } from '../components/pilot/PilotPcTasksPanel';
+import { PilotVoicePresetsCard } from '../components/pilot/PilotVoicePresetsCard';
+
+export type PilotSectionTab = 'devices' | 'tasks' | 'voice' | 'approvals' | 'audit';
 type AuditFilter = 'all' | 'platform' | 'desktop' | 'pending' | 'undone';
 
 export const PilotDevicesPanel: React.FC = () => {
@@ -160,7 +163,9 @@ export const PilotVoicePanel: React.FC = () => {
   );
 
   return (
-    <section className="glass-panel rounded-2xl p-6 flex flex-col gap-5 max-w-3xl">
+    <div className="flex flex-col gap-5">
+      <PilotVoicePresetsCard />
+      <section className="glass-panel rounded-2xl p-6 flex flex-col gap-5 max-w-4xl">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-headline text-lg font-semibold text-on-surface">
@@ -296,7 +301,8 @@ export const PilotVoicePanel: React.FC = () => {
           )}
         </div>
       </div>
-    </section>
+      </section>
+    </div>
   );
 };
 
@@ -623,7 +629,8 @@ export const PilotView: React.FC<PilotViewProps> = ({
           {(
             [
               { id: 'devices', label: 'Devices & Pairing' },
-              { id: 'voice', label: 'Voice & Wake Word' },
+              { id: 'tasks', label: 'PC Tasks' },
+              { id: 'voice', label: 'Voice & Presets' },
               { id: 'approvals', label: `Approvals (${pendingApprovals.length})` },
               { id: 'audit', label: 'Audit & Undo Log' },
             ] as { id: PilotSectionTab; label: string }[]
@@ -647,6 +654,7 @@ export const PilotView: React.FC<PilotViewProps> = ({
       )}
 
       {activeTab === 'devices' && <PilotDevicesPanel />}
+      {activeTab === 'tasks' && <PilotPcTasksPanel />}
       {activeTab === 'voice' && <PilotVoicePanel />}
       {activeTab === 'approvals' && <PilotApprovalsPanel />}
       {activeTab === 'audit' && <PilotAuditPanel />}

@@ -588,15 +588,17 @@ export class PilotHub {
     actionId: string,
     status: 'executed' | 'failed' | 'undone',
     errorMessage?: string,
-    resultMessage?: string
+    resultMessage?: string,
+    screenshotThumbRef?: string
   ): PilotActionRecord | null {
     const list = this.auditByUser.get(ownerUserId) ?? [];
     const target = list.find((a) => a.actionId === actionId);
     if (!target) return null;
     target.status = status;
     target.resolvedAt = new Date().toISOString();
-    if (errorMessage) target.errorMessage = errorMessage.slice(0, 400);
-    if (resultMessage) target.resultMessage = resultMessage.slice(0, 400);
+    if (errorMessage) target.errorMessage = errorMessage.slice(0, 800);
+    if (resultMessage) target.resultMessage = resultMessage.slice(0, 2400);
+    if (screenshotThumbRef) target.screenshotThumbRef = screenshotThumbRef;
     this.removeQueuedPlatformAction(ownerUserId, actionId);
     const eventName =
       status === 'undone'

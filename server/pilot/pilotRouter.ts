@@ -38,6 +38,9 @@ const ClaimPairingSchema = z.object({
       ollama: z.boolean().optional(),
       remoteScreen: z.boolean().optional(),
       remoteControl: z.boolean().optional(),
+      files: z.boolean().optional(),
+      shell: z.boolean().optional(),
+      uiAutomation: z.boolean().optional(),
     })
     .optional(),
 });
@@ -54,6 +57,10 @@ const UpdateDeviceSchema = z.object({
       sensitivity: z.number().min(0.1).max(1.0).optional(),
       ollamaModel: z.string().trim().min(1).max(80).optional(),
       preferLocalFallback: z.boolean().optional(),
+      voicePreset: z.enum(['tactical', 'calm', 'analyst', 'energetic', 'silent']).optional(),
+      voiceName: z.string().trim().min(1).max(40).optional(),
+      speakingRate: z.number().min(0.85).max(1.25).optional(),
+      autoSpeak: z.boolean().optional(),
     })
     .optional(),
   capabilities: z
@@ -66,6 +73,9 @@ const UpdateDeviceSchema = z.object({
       ollama: z.boolean().optional(),
       remoteScreen: z.boolean().optional(),
       remoteControl: z.boolean().optional(),
+      files: z.boolean().optional(),
+      shell: z.boolean().optional(),
+      uiAutomation: z.boolean().optional(),
     })
     .optional(),
 });
@@ -101,8 +111,8 @@ const ResolveApprovalSchema = z.object({
 
 const AckActionSchema = z.object({
   status: z.enum(['executed', 'failed', 'undone']),
-  resultMessage: z.string().max(400).optional(),
-  errorMessage: z.string().max(400).optional(),
+  resultMessage: z.string().max(2400).optional(),
+  errorMessage: z.string().max(800).optional(),
 });
 
 // Strict OpenUltron-style routing key sync payload: only NVIDIA NIM & OmniRoute credentials are permitted.
@@ -480,12 +490,18 @@ export function attachPilotWebSocketServer(
       if (msg.event === 'pilot:step' && msg.data && typeof msg.data.actionId === 'string') {
         const statusRaw = msg.data.status;
         if (statusRaw === 'executed' || statusRaw === 'failed') {
+          const thumbCandidate =
+            typeof msg.data.screenshotThumbRef === 'string' &&
+            isValidRemoteFrameDataUrl(msg.data.screenshotThumbRef)
+              ? msg.data.screenshotThumbRef
+              : undefined;
           sharedPilotHub.markActionStatus(
             meta.userId,
             msg.data.actionId,
             statusRaw,
             typeof msg.data.errorMessage === 'string' ? msg.data.errorMessage : undefined,
-            typeof msg.data.resultMessage === 'string' ? msg.data.resultMessage : undefined
+            typeof msg.data.resultMessage === 'string' ? msg.data.resultMessage : undefined,
+            thumbCandidate
           );
         }
         return;

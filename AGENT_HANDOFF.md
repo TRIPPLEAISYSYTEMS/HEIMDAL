@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.9.0` (2027-01-01)
+- **Latest Version:** `v2.10.0` (2027-01-01)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,22 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.10.0 — 2027-01-01 — OpenUltron-Style PC Task Execution & Heimdal Voice Presets
+- **Author:** AI Coding Agent
+- **User Request:** Wire OpenUltron-style PC access and task execution (apps/windows/media/clipboard, screenshot vision + GUI control, file ops, approval-gated shell/PowerShell, browser automation) into Heimdal AI & Heimdal Pilot, plus unified Heimdal Voice Presets.
+- **Changes Made:**
+  - **Shared PC Actions & Voice Presets (`src/lib/pilot/pcActions.ts`, `src/lib/voice/voicePresets.ts`):** Added typed PC action catalogue across all five categories (`apps`, `vision`, `files`, `shell`, `browser`) and five voice presets (`tactical`, `calm`, `analyst`, `energetic`, `silent`) with clamped speaking rates (`0.85x–1.25x`), tone instructions, local persistence (`heimdal_voice_prefs_v1`), and offline browser speech fallback.
+  - **Pilot Hub & Risk Engine (`server/pilot/riskEngine.ts`, `server/pilot/pilotHub.ts`, `server/pilot/pilotRouter.ts`):** Extended capabilities (`files`, `shell`, `uiAutomation`) and `voiceSettings` (`voicePreset`, `voiceName`, `speakingRate`, `autoSpeak`). Added destructive shell command permanent blocks, raised `resultMessage` limit to 2400 chars, and accepted validated `screenshotThumbRef` frames on `pilot:step`.
+  - **Windows Python Daemon (`heimdal-pilot/heimdal_pilot/pc_executor.py`, `risk_gate.py`, `daemon.py`):** Replaced placeholder fast-path handler with modular executors for apps/windows/volume/media/clipboard, screenshot capture/UI Automation/mouse/keyboard, confined user-folder file management (`resolve_confined_path` containment check), approval-gated shell/PowerShell with timeout and Emergency Stop subprocess termination, and safe browser automation (Playwright with `httpx` fallback for page reads). Enforced dual risk gate requiring `record_status == "approved"` for `confirm` tools.
+  - **AI Tool Bridge & Sync (`server/agentTools.ts`, `server/agentService.ts`, `src/lib/workspaceSync.ts`, `src/components/SettingsModal.tsx`):** Updated `manage_pilot_device` with all typed desktop tool names, injected selected voice preset tone instruction into system prompts, and preserved voice preset fields across settings sync and saves.
+  - **UI (`src/components/pilot/PilotPcTasksPanel.tsx`, `src/components/pilot/PilotVoicePresetsCard.tsx`, `src/views/PilotView.tsx`):** Added the **PC Tasks** tab (target PC selector, capability badges, categorized quick-action forms, live output feed, screenshot preview modal, Emergency Stop) and **Heimdal Voice Presets** card inside **Voice & Presets** (preset cards, timbre picker, speed slider, auto-speak switch, live **Preview Voice** via `/api/ai/tts` with offline fallback, PC sync).
+  - **Tests & Docs:** Added `src/__tests__/pcTasksAndVoicePresets.test.ts`; synced `src/data/releaseNotes.ts` to `2.10.0`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.10.0` to `main`, redeploy AWS backend for the updated Pilot hub/relay/AI tool bridge, and restart your local Windows `heimdal-pilot` daemon (or rebuild Windows EXE via GitHub Actions) to activate the new Python PC executors. Optional Windows packages for full hooks: `mss`, `pillow`, `pyautogui`, `pywinauto`, `pycaw`, `psutil`, `playwright`.
+- **Verification:** `npx vitest run` passed (18 test files, 103/103 tests); `python3 -m py_compile` + executor & risk-gate parity checks passed; `compile_applet` (`vite build`) succeeded; `lint_applet` (`tsc --noEmit`) passed with 0 errors.
+
+---
 
 ### v2.9.0 — 2027-01-01 — OpenUltron-Style Fast Combo Router, OmniRoute Gateway & PC-to-Phone Key Sync
 - **Author:** AI Coding Agent

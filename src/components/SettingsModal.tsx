@@ -176,6 +176,9 @@ export const SettingsModal: React.FC = () => {
         standingInstructions:
           agentInstructions.trim() || DEFAULT_AGENT_SETTINGS.standingInstructions,
         voiceName: agentVoice,
+        voicePreset: initialAgent.voicePreset,
+        speakingRate: initialAgent.speakingRate,
+        autoSpeak: initialAgent.autoSpeak,
         reasoningDepth: agentDepth,
         apiBaseUrl: agentApiBaseUrl.trim().replace(/\/+$/, ''),
       },

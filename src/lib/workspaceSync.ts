@@ -220,6 +220,16 @@ export function sanitizeAgentSettings(raw: unknown): AgentSettings {
     customContext: clampStr(src.customContext, base.customContext, 4000),
     standingInstructions: clampStr(src.standingInstructions, base.standingInstructions, 4000),
     voiceName: asEnum(src.voiceName, VALID_AGENT_VOICES, base.voiceName),
+    voicePreset:
+      typeof src.voicePreset === 'string' &&
+      ['tactical', 'calm', 'analyst', 'energetic', 'silent'].includes(src.voicePreset)
+        ? (src.voicePreset as 'tactical' | 'calm' | 'analyst' | 'energetic' | 'silent')
+        : base.voicePreset,
+    speakingRate:
+      typeof src.speakingRate === 'number' && Number.isFinite(src.speakingRate)
+        ? Math.round(Math.max(0.85, Math.min(1.25, src.speakingRate)) * 100) / 100
+        : base.speakingRate,
+    autoSpeak: typeof src.autoSpeak === 'boolean' ? src.autoSpeak : base.autoSpeak,
     reasoningDepth: asEnum(src.reasoningDepth, VALID_REASONING_DEPTHS, base.reasoningDepth),
     apiBaseUrl: safeApiBaseUrl,
   };
