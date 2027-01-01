@@ -266,6 +266,32 @@ export async function deleteUserProviderKey(
   return parseJsonOrThrow(res);
 }
 
+export async function saveRoutingConfig(
+  params: {
+    omniRouteUrl?: string;
+    omniRouteApiKey?: string;
+    omniRouteModel?: string;
+  },
+  apiBaseUrl?: string
+): Promise<{
+  ok: boolean;
+  omniRouteConfigured: boolean;
+  totalKeys: number;
+  healthyKeys: number;
+  coolingKeys: number;
+  omniRouteModel: string;
+}> {
+  const res = await authorizedAgentFetch(
+    '/api/agent/routing/config',
+    {
+      method: 'POST',
+      body: JSON.stringify(params),
+    },
+    apiBaseUrl
+  );
+  return parseJsonOrThrow(res);
+}
+
 export async function testByokProvider(
   params: {
     provider: AgentProviderId;
@@ -273,9 +299,20 @@ export async function testByokProvider(
     apiKey?: string;
     secondaryKey?: string;
     baseUrl?: string;
+    omniRouteUrl?: string;
+    omniRouteApiKey?: string;
+    omniRouteModel?: string;
   },
   apiBaseUrl?: string
-): Promise<{ ok: boolean; latencyMs: number; message: string; errorCode?: string }> {
+): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  message: string;
+  errorCode?: string;
+  healthyKeys?: number;
+  totalKeys?: number;
+  results?: { kind: string; label: string; ok: boolean; latencyMs: number; message: string }[];
+}> {
   const url = resolveAgentApiUrl('/api/agent/byok/test', apiBaseUrl);
   let res: Response;
   try {
@@ -336,6 +373,9 @@ export async function streamByokAgentTurn(params: {
   apiKey?: string;
   secondaryKey?: string;
   baseUrl?: string;
+  omniRouteUrl?: string;
+  omniRouteApiKey?: string;
+  omniRouteModel?: string;
   apiBaseUrl?: string;
   agentConfig: unknown;
   workspaceContext: unknown;
@@ -348,6 +388,7 @@ export async function streamByokAgentTurn(params: {
   abortSignal?: AbortSignal;
   onDelta?: (chunk: string) => void;
   onStatus?: (status: string) => void;
+  onRoute?: (routing: RouteSelectionExplanation) => void;
 }): Promise<{
   replyText: string;
   providerUsed: AgentProviderId;
@@ -363,11 +404,14 @@ export async function streamByokAgentTurn(params: {
       body: JSON.stringify({
         provider: params.provider,
         model: params.model,
-        routingMode: 'manual',
-        taskProfile: 'general',
+        routingMode: 'auto_free',
+        taskProfile: 'fast',
         apiKey: params.apiKey,
         secondaryKey: params.secondaryKey,
         baseUrl: params.baseUrl,
+        omniRouteUrl: params.omniRouteUrl,
+        omniRouteApiKey: params.omniRouteApiKey,
+        omniRouteModel: params.omniRouteModel,
         agentId: 'executive',
         agentConfig: params.agentConfig,
         workspaceContext: params.workspaceContext,
@@ -420,6 +464,8 @@ export async function streamByokAgentTurn(params: {
           params.onDelta?.(parsed.text);
         } else if (currentEvent === 'status' && typeof parsed.status === 'string') {
           params.onStatus?.(parsed.status);
+        } else if (currentEvent === 'route' && parsed && typeof parsed === 'object') {
+          params.onRoute?.(parsed as RouteSelectionExplanation);
         } else if (currentEvent === 'result') {
           finalResult = parsed;
         } else if (currentEvent === 'error') {

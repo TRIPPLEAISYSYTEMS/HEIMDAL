@@ -29,12 +29,22 @@ import {
   fetchAiCatalog,
   fetchAiUsageSummary,
   refreshAiCatalog,
+  saveRoutingConfig,
   saveUserProviderKey,
   StreamApiError,
   streamByokAgentTurn,
   testAiProvider,
   testByokProvider,
 } from '../lib/ai/aiApiClient';
+import {
+  DEFAULT_OMNIROUTE_COMBO,
+  loadRoutingKeyBundle,
+  ROUTING_BUNDLE_UPDATED_EVENT,
+  saveRoutingKeyBundle,
+  splitRoutingApiKeys,
+  type KeyProbeResult,
+  type RoutingKeyBundle,
+} from '../lib/ai/routingKeyBundle';
 import type { AIUsageSummaryResponse, ModelDescriptor, ProviderCatalogEntry } from '../lib/ai/aiTypes';
 import {
   buildMemorySystemContext,
@@ -164,8 +174,11 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     pendingApprovals,
     auditLog,
     undoStack,
+    wsConnected,
     startPairingFlow,
     undoAction,
+    syncRoutingKeysToDevices,
+    requestRoutingKeysFromDevices,
   } = usePilot();
   const { data } = v2;
   const agentConfig = workspace.state.settings.agent ?? DEFAULT_AGENT_SETTINGS;
@@ -216,10 +229,37 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const [loadingUsage, setLoadingUsage] = useState(false);
   const [monthlyBudgetUsd, setMonthlyBudgetUsd] = useState<number>(() => loadCreditBudgetUsd());
 
+  const [routingBundle, setRoutingBundle] = useState<RoutingKeyBundle>(() =>
+    loadRoutingKeyBundle()
+  );
+  const [probeResults, setProbeResults] = useState<KeyProbeResult[]>([]);
+
   // Persist plugged-in BYOK keys in localStorage so reloads and APK restarts keep saved keys
   useEffect(() => {
     savePersistedPluggedKeys(pluggedKeys);
   }, [pluggedKeys]);
+
+  // Listen for PC-to-phone routing key sync updates delivered over the Pilot WebSocket relay
+  useEffect(() => {
+    const onBundleUpdated = (evt: Event) => {
+      const incoming = (evt as CustomEvent<RoutingKeyBundle>).detail;
+      if (!incoming) return;
+      setRoutingBundle(incoming);
+      if (incoming.nvidiaApiKeys.length > 0) {
+        setPluggedKeys((prev) => ({
+          ...prev,
+          nvidia: {
+            ...(prev.nvidia ?? {}),
+            apiKey: incoming.nvidiaApiKeys.join(','),
+            updatedAt: incoming.updatedAt,
+            lastTestMessage: `Synced from paired device (${incoming.nvidiaApiKeys.length} key${incoming.nvidiaApiKeys.length === 1 ? '' : 's'}).`,
+          },
+        }));
+      }
+    };
+    window.addEventListener(ROUTING_BUNDLE_UPDATED_EVENT, onBundleUpdated);
+    return () => window.removeEventListener(ROUTING_BUNDLE_UPDATED_EVENT, onBundleUpdated);
+  }, []);
 
   const handleUpdateMonthlyBudgetUsd = useCallback((nextBudget: number) => {
     setMonthlyBudgetUsd(nextBudget);
@@ -532,6 +572,18 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         return next;
       });
 
+      if (providerId === 'nvidia') {
+        const nextBundle = saveRoutingKeyBundle(
+          {
+            ...routingBundle,
+            nvidiaApiKeys: splitRoutingApiKeys(input.apiKey),
+            updatedAt: nowIso,
+          },
+          { emitEvent: false }
+        );
+        setRoutingBundle(nextBundle);
+      }
+
       // Automatically detect available models for the newly saved key immediately
       const discoveryPromise = runModelDiscoveryForKey(providerId, input);
 
@@ -601,7 +653,50 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           : 'Key saved on this device and ready to use.',
       };
     },
-    [isAuthenticated, agentConfig.apiBaseUrl, runModelDiscoveryForKey]
+    [isAuthenticated, agentConfig.apiBaseUrl, runModelDiscoveryForKey, routingBundle]
+  );
+
+  const handleSaveOmniRoute = useCallback(
+    async (input: {
+      omniRouteUrl?: string;
+      omniRouteApiKey?: string;
+      omniRouteModel?: string;
+    }): Promise<{ ok: boolean; message: string }> => {
+      const nextBundle = saveRoutingKeyBundle(
+        {
+          ...routingBundle,
+          omniRouteUrl: input.omniRouteUrl,
+          omniRouteApiKey: input.omniRouteApiKey ?? (input.omniRouteUrl ? routingBundle.omniRouteApiKey : undefined),
+          omniRouteModel: input.omniRouteModel || DEFAULT_OMNIROUTE_COMBO,
+          updatedAt: new Date().toISOString(),
+        },
+        { emitEvent: false }
+      );
+      setRoutingBundle(nextBundle);
+      if (isAuthenticated) {
+        try {
+          await saveRoutingConfig(input, agentConfig.apiBaseUrl);
+          return {
+            ok: true,
+            message: input.omniRouteUrl
+              ? `OmniRoute gateway saved (${input.omniRouteModel || DEFAULT_OMNIROUTE_COMBO}) and synced.`
+              : 'OmniRoute gateway cleared.',
+          };
+        } catch (err) {
+          return {
+            ok: true,
+            message: `Saved locally. Cloud sync skipped: ${err instanceof Error ? err.message : 'offline'}.`,
+          };
+        }
+      }
+      return {
+        ok: true,
+        message: input.omniRouteUrl
+          ? `OmniRoute gateway saved on this device (${input.omniRouteModel || DEFAULT_OMNIROUTE_COMBO}).`
+          : 'OmniRoute gateway cleared.',
+      };
+    },
+    [routingBundle, isAuthenticated, agentConfig.apiBaseUrl]
   );
 
   const handleClearProviderKey = useCallback(
@@ -612,6 +707,17 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         savePersistedPluggedKeys(next);
         return next;
       });
+      if (providerId === 'nvidia') {
+        const clearedBundle = saveRoutingKeyBundle(
+          {
+            ...routingBundle,
+            nvidiaApiKeys: [],
+            updatedAt: new Date().toISOString(),
+          },
+          { emitEvent: false }
+        );
+        setRoutingBundle(clearedBundle);
+      }
       setDiscoveredCache((prev) => {
         const next = { ...prev };
         delete next[providerId];
@@ -641,7 +747,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       const clientCred = pluggedKeys[providerId];
       try {
         const result =
-          clientCred && (clientCred.apiKey || clientCred.baseUrl)
+          clientCred && (clientCred.apiKey || clientCred.baseUrl || routingBundle.omniRouteUrl)
             ? await testByokProvider(
                 {
                   provider: providerId,
@@ -649,10 +755,17 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                   apiKey: clientCred.apiKey,
                   secondaryKey: clientCred.secondaryKey,
                   baseUrl: clientCred.baseUrl,
+                  omniRouteUrl: routingBundle.omniRouteUrl,
+                  omniRouteApiKey: routingBundle.omniRouteApiKey,
+                  omniRouteModel: routingBundle.omniRouteModel,
                 },
                 agentConfig.apiBaseUrl
               )
             : await testAiProvider(providerId, modelId, agentConfig.apiBaseUrl);
+
+        if (Array.isArray((result as { results?: KeyProbeResult[] }).results)) {
+          setProbeResults((result as { results?: KeyProbeResult[] }).results ?? []);
+        }
 
         setPluggedKeys((prev) => {
           const existing = prev[providerId];
@@ -822,25 +935,32 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       const startedAt = Date.now();
 
       try {
-        const result = hasClientKey
-          ? await streamByokAgentTurn({
-              provider: activeProviderId,
-              model: targetModelId,
-              apiKey: clientCred?.apiKey,
-              secondaryKey: clientCred?.secondaryKey,
-              baseUrl: clientCred?.baseUrl,
-              apiBaseUrl: agentConfig.apiBaseUrl,
-              agentConfig: effectiveConfig,
-              workspaceContext: workspaceSnapshot,
-              messages: historyMessages,
-              abortSignal: controller.signal,
-              onDelta: (chunk) => {
-                setStreamStatus(null);
-                setStreamDraft((prev) => prev + chunk);
-              },
-              onStatus: (status) => setStreamStatus(status),
-            })
-          : await streamAgentTurn(
+        const result =
+          hasClientKey || Boolean(routingBundle.omniRouteUrl)
+            ? await streamByokAgentTurn({
+                provider: activeProviderId,
+                model: targetModelId,
+                apiKey: clientCred?.apiKey,
+                secondaryKey: clientCred?.secondaryKey,
+                baseUrl: clientCred?.baseUrl,
+                omniRouteUrl: routingBundle.omniRouteUrl,
+                omniRouteApiKey: routingBundle.omniRouteApiKey,
+                omniRouteModel: routingBundle.omniRouteModel,
+                apiBaseUrl: agentConfig.apiBaseUrl,
+                agentConfig: effectiveConfig,
+                workspaceContext: workspaceSnapshot,
+                messages: historyMessages,
+                abortSignal: controller.signal,
+                onDelta: (chunk) => {
+                  setStreamStatus(null);
+                  setStreamDraft((prev) => prev + chunk);
+                },
+                onStatus: (status) => setStreamStatus(status),
+                onRoute: (routing) => {
+                  if (routing?.reason) setStreamStatus(routing.reason);
+                },
+              })
+            : await streamAgentTurn(
               {
                 provider: activeProviderId,
                 model: activeModelId,
@@ -1172,6 +1292,13 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           refreshingCatalog={refreshingCatalog}
           testingProviderId={testingProviderId}
           canRefreshCatalog={isAuthenticated || hasAnyPluggedKey}
+          routingBundle={routingBundle}
+          onSaveOmniRoute={handleSaveOmniRoute}
+          probeResults={probeResults}
+          onlinePairedDeviceCount={devices.filter((d) => d.online).length}
+          wsConnected={wsConnected}
+          onSyncKeysToDevices={() => syncRoutingKeysToDevices(routingBundle)}
+          onPullKeysFromDevices={requestRoutingKeysFromDevices}
         />
       )}
 

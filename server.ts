@@ -57,7 +57,12 @@ import {
   createPilotProtectedRouter,
   createPilotPublicRouter,
 } from './server/pilot/pilotRouter.ts';
-import { selectRoutePlan } from './server/ai/modelRouter.ts';
+import {
+  buildComboPlan,
+  getComboStatus,
+  resolveOmniRouteConfig,
+  validateOmniRouteUrl,
+} from './server/ai/comboRouter.ts';
 import { ProviderCallError } from './server/ai/providerErrors.ts';
 import { sharedProviderRegistry } from './server/ai/providerRegistry.ts';
 import { setOllamaEndpointForUser } from './server/ai/providers/ollamaProvider.ts';
@@ -76,7 +81,6 @@ import {
   type AgentSettings,
   type AgentVoiceName,
 } from './src/lib/agentProviders.ts';
-import type { RoutingMode, TaskProfile } from './src/lib/ai/aiTypes.ts';
 import { APP_RELEASE_VERSION, RELEASE_NOTES } from './src/data/releaseNotes.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -85,15 +89,6 @@ const rootDir = fs.existsSync(path.resolve(import.meta.dirname, 'dist'))
   : process.cwd();
 const VALID_PROVIDER_IDS = new Set<AgentProviderId>(AGENT_PROVIDERS.map((p) => p.id));
 const VALID_VOICE_NAMES = new Set<AgentVoiceName>(AGENT_VOICE_OPTIONS.map((v) => v.id));
-const VALID_ROUTING_MODES = new Set<RoutingMode>(['manual', 'auto_free', 'auto_best']);
-const VALID_TASK_PROFILES = new Set<TaskProfile>([
-  'general',
-  'reasoning',
-  'coding',
-  'vision',
-  'long_context',
-  'fast',
-]);
 const MODEL_ID_PATTERN = /^[a-zA-Z0-9._:/@-]{1,160}$/;
 const MAX_WS_PAYLOAD_BYTES = 2 * 1024 * 1024; // 2 MB frame cap
 
@@ -585,12 +580,18 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
     const secondaryKey = typeof body.secondaryKey === 'string' ? body.secondaryKey.trim() : '';
     const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
+    const omniRouteUrl = typeof body.omniRouteUrl === 'string' ? body.omniRouteUrl.trim() : '';
+    const omniRouteApiKey = typeof body.omniRouteApiKey === 'string' ? body.omniRouteApiKey.trim() : '';
+    const omniRouteModel = typeof body.omniRouteModel === 'string' ? body.omniRouteModel.trim() : '';
     const outcome = await testByokProviderConnection({
       providerId: providerRaw as AgentProviderId,
       model,
       apiKey,
       secondaryKey,
       baseUrl,
+      omniRouteUrl,
+      omniRouteApiKey,
+      omniRouteModel,
     });
     res.json(outcome);
   });
@@ -658,13 +659,17 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
     const secondaryKey = typeof body.secondaryKey === 'string' ? body.secondaryKey.trim() : '';
     const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
+    const omniRouteUrl = typeof body.omniRouteUrl === 'string' ? body.omniRouteUrl.trim() : '';
+    const omniRouteApiKey = typeof body.omniRouteApiKey === 'string' ? body.omniRouteApiKey.trim() : '';
+    const omniRouteModel = typeof body.omniRouteModel === 'string' ? body.omniRouteModel.trim() : '';
 
     if (
-      (validated.data.provider === 'ollama' || validated.data.provider === 'custom')
+      !omniRouteUrl &&
+      ((validated.data.provider === 'ollama' || validated.data.provider === 'custom')
         ? !baseUrl
-        : !apiKey
+        : !apiKey)
     ) {
-      res.status(400).json({ error: 'Plug in a provider API key or endpoint URL to chat.' });
+      res.status(400).json({ error: 'Plug in an NVIDIA API key or OmniRoute URL to chat.' });
       return;
     }
 
@@ -699,9 +704,10 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     try {
       const result = await runByokTurnStream(
         validated.data,
-        { apiKey, secondaryKey, baseUrl },
+        { apiKey, secondaryKey, baseUrl, omniRouteUrl, omniRouteApiKey, omniRouteModel },
         {
           abortSignal: abortController.signal,
+          onRoute: (routing) => sendEvent('route', routing),
           onDelta: (text) => sendEvent('delta', { text }),
           onStatus: (status) => sendEvent('status', { status }),
         }
@@ -723,45 +729,83 @@ export function buildHeimdalApp(options: BuildAppOptions = {}) {
     }
   });
 
+  app.get('/api/agent/routing/config', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const status = getComboStatus(userId);
+    const omni = resolveOmniRouteConfig(userId);
+    res.json({
+      ok: true,
+      ...status,
+      omniRouteUrl: omni.ok && omni.config ? omni.config.url : undefined,
+      omniRouteModel: omni.ok && omni.config ? omni.config.model : 'heimdal-free',
+    });
+  });
+
+  app.post('/api/agent/routing/config', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.userId;
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const omniUrl = typeof body.omniRouteUrl === 'string' ? body.omniRouteUrl.trim() : '';
+    const omniKey = typeof body.omniRouteApiKey === 'string' ? body.omniRouteApiKey.trim() : '';
+    const omniModel = typeof body.omniRouteModel === 'string' ? body.omniRouteModel.trim() : '';
+
+    if (omniUrl) {
+      const check = validateOmniRouteUrl(omniUrl);
+      if (!check.ok) {
+        res.status(400).json({ ok: false, error: check.error });
+        return;
+      }
+      setUserProviderCredential(userId, 'custom', {
+        baseUrl: omniUrl,
+        apiKey: omniKey || undefined,
+        secondaryKey: omniModel || 'heimdal-free',
+      });
+    } else if ('omniRouteUrl' in body) {
+      clearUserProviderCredential(userId, 'custom');
+    }
+
+    const status = getComboStatus(userId);
+    res.json({
+      ok: true,
+      ...status,
+      omniRouteModel: omniModel || 'heimdal-free',
+    });
+  });
+
   app.post('/api/agent/route-preview', requireAuth, (req: AuthenticatedRequest, res) => {
     const userId = req.authUser!.userId;
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const modeRaw = typeof body.routingMode === 'string' ? body.routingMode : 'auto_free';
-    const profileRaw = typeof body.taskProfile === 'string' ? body.taskProfile : 'general';
     const providerRaw =
-      typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : 'gemini';
+      typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : 'nvidia';
     if (providerRaw === 'openai') {
       res.status(400).json({ ok: false, error: 'OpenAI API provider is disabled.' });
       return;
     }
-    const preferredProviderId: AgentProviderId = VALID_PROVIDER_IDS.has(
-      providerRaw as AgentProviderId
-    )
-      ? (providerRaw as AgentProviderId)
-      : 'gemini';
     const preferredModelId =
       typeof body.model === 'string' && MODEL_ID_PATTERN.test(body.model.trim())
         ? body.model.trim()
-        : 'gemini-4-hydrogen';
+        : undefined;
+    const omniRouteUrlOverride =
+      typeof body.omniRouteUrl === 'string' ? body.omniRouteUrl.trim() : undefined;
+    const omniRouteModelOverride =
+      typeof body.omniRouteModel === 'string' ? body.omniRouteModel.trim() : undefined;
 
-    const plan = selectRoutePlan({
-      mode: VALID_ROUTING_MODES.has(modeRaw as RoutingMode)
-        ? (modeRaw as RoutingMode)
-        : 'auto_free',
-      taskProfile: VALID_TASK_PROFILES.has(profileRaw as TaskProfile)
-        ? (profileRaw as TaskProfile)
-        : 'general',
-      preferredProviderId,
-      preferredModelId,
-      allowPaidFallback: Boolean(body.allowPaidFallback),
-      costCeilingUsd: body.allowPaidFallback ? 10 : 0,
-      requiresVision: Boolean(body.requiresVision),
-      catalog: sharedProviderRegistry.getCatalogEntries(userId),
-      quotaManager: sharedQuotaManager,
+    const plan = buildComboPlan({
       userId,
+      preferredModelId,
+      omniRouteUrlOverride,
+      omniRouteModelOverride,
     });
 
-    res.json(plan);
+    res.json({
+      ok: plan.ok,
+      code: plan.ok ? undefined : 'no_provider_configured',
+      message: plan.error,
+      explanation: plan.explanation,
+      hops: plan.previews,
+      omniRouteConfigured: plan.omniRouteConfigured,
+      nvidiaKeyCount: plan.nvidiaKeyCount,
+      alternatives: [],
+    });
   });
 
   app.post('/api/agent/chat', requireAuth, async (req: AuthenticatedRequest, res) => {

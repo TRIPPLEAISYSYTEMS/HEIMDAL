@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.8.1` (2026-12-29)
+- **Latest Version:** `v2.9.0` (2027-01-01)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,23 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.9.0 — 2027-01-01 — OpenUltron-Style Fast Combo Router, OmniRoute Gateway & PC-to-Phone Key Sync
+- **Author:** AI Coding Agent
+- **User Request:** API key routing for Heimdal was too slow — strip it out and rebuild it copying the OpenUltron (`codeWithNitish01/OpenUltron`) structure: built-in fast router + optional OmniRoute URL, NVIDIA NIM only with fast multi-key failover, full strip/rebuild, and server env keys + device BYOK + PC-to-phone sync.
+- **Changes Made:**
+  - **Stripped Legacy Routing:** Deleted `server/ai/modelRouter.ts` and `server/ai/fallbackPolicy.ts`. Simplified `server/ai/quotaManager.ts` into a lightweight usage/test-status counter (removed routing cooldown gates and response-header parsing from hot path). Turned `server/ai/nvidiaKeyPool.ts` into a thin facade over `comboRouter.ts`'s unified SHA-256 health map.
+  - **New Shared Routing Bundle (`src/lib/ai/routingKeyBundle.ts`):** Added `RoutingKeyBundle`, `DEFAULT_OMNIROUTE_COMBO` (`heimdal-free`), `DEFAULT_NVIDIA_FAST_FALLBACK_CHAIN`, `localStorage` persistence (`heimdal_routing_bundle_v1`) with automatic migration from `heimdal_byok_keys_v1`, and live event-bus updates.
+  - **New Fast Combo Router (`server/ai/comboRouter.ts`):** Single-pass direct dispatch (`< 1ms` planning): optional OmniRoute gateway (SSRF-validated: `https:` remotely, loopback allowed only when `ALLOW_LOCAL_AI=true`, cloud metadata always blocked) → healthy round-robin NVIDIA NIM keys → fast fallback model chain (`nemotron-3.5-lightning-30b-a3b` → `nemotron-3-nano-omni-30b-a3b-reasoning` → `gemma-3-12b-it`). Each hop creates a **fresh per-attempt abort controller** (`12s` TTFB fast / `18s` reasoning / `20s` idle) so a stalled key never poisons backup keys. Added SHA-256 hashed cooldowns and concurrent `probeComboHealth()` testing.
+  - **Server Rewiring (`server/agentService.ts`, `server.ts`, `.env.example`):** Rewired `executeWithRouting`, `runByokTurnStream`, `testProviderConnection`, `testByokProviderConnection`, and `/api/agent/route-preview` directly to `comboRouter.ts` (building the compact system prompt once per turn). Added authenticated `GET/POST /api/agent/routing/config` and `OMNIROUTE_BASE_URL` / `OMNIROUTE_API_KEY` / `OMNIROUTE_MODEL` env placeholders.
+  - **PC-to-Phone Key Sync (`server/pilot/pilotRouter.ts`, `src/context/PilotContext.tsx`):** Added owner-scoped, rate-limited `pilot:keys_sync` and `pilot:keys_request` WebSocket relay events guarded by strict `RoutingKeySyncSchema` (only NVIDIA & OmniRoute routing keys allowed — personal integration secrets rejected).
+  - **UI (`src/components/intelligence/HubModelLibrary.tsx`, `src/views/IntelligenceView.tsx`, `src/lib/ai/aiApiClient.ts`):** Added the **Fast Combo Router · heimdal-free** card preserving v2.8.1 glassmorphism, failover order indicator, parallel probe latency badges, optional OmniRoute Gateway URL/alias/key form, and **Sync to Devices** / **Pull Keys** controls.
+  - **Tests & Docs:** Added `src/__tests__/comboRouter.test.ts`, updated `src/__tests__/multiModelAi.test.ts` to match the NVIDIA-only combo router contract, preserved `CUSTOM_AI_BASE_URL` health checks and 404 model unavailability tracking in `server/agentService.ts`, and synced `src/data/releaseNotes.ts` to `2.9.0`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.9.0` to `main` and re-run **Deploy Heimdal Backend (AWS eu-north-1)** so CloudFront/ECS runs the rebuilt combo router and PC-to-phone key sync relay. Optionally set `OMNIROUTE_BASE_URL` / `OMNIROUTE_API_KEY` / `OMNIROUTE_MODEL` if using an external OmniRoute server.
+- **Verification:** `npx vitest run` passed (17 test files, 98/98 tests); `compile_applet` (`vite build`) succeeded; `lint_applet` (`tsc --noEmit`) passed with 0 errors.
+
+---
 
 ### v2.8.1 — 2026-12-29 — iOS 18 Frosted Glassmorphism for Light Mode Panels & Buttons
 - **Author:** AI Coding Agent

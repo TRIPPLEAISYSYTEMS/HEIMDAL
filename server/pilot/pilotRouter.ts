@@ -105,6 +105,19 @@ const AckActionSchema = z.object({
   errorMessage: z.string().max(400).optional(),
 });
 
+// Strict OpenUltron-style routing key sync payload: only NVIDIA NIM & OmniRoute credentials are permitted.
+// Personal integration secrets (Mail, Calendar, Stripe, Supabase, etc.) are rejected by .strict().
+export const RoutingKeySyncSchema = z
+  .object({
+    nvidiaApiKeys: z.array(z.string().trim().min(1).max(300)).max(10).default([]),
+    omniRouteUrl: z.string().trim().max(500).optional(),
+    omniRouteApiKey: z.string().trim().max(500).optional(),
+    omniRouteModel: z.string().trim().max(160).optional(),
+    preferredModel: z.string().trim().max(160).optional(),
+    updatedAt: z.string().trim().max(64).optional(),
+  })
+  .strict();
+
 export function createPilotPublicRouter() {
   const router = express.Router();
   const claimLimiter = createDualRateLimiter(12, 24, 60_000);
@@ -673,11 +686,65 @@ export function attachPilotWebSocketServer(
           }
           peer.ws.send(packet);
         }
+        return;
+      }
+
+      if (msg.event === 'pilot:keys_sync' && msg.data) {
+        const now = Date.now();
+        if (now - keySyncWindowStart >= 60_000) {
+          keySyncWindowStart = now;
+          keySyncCount = 0;
+        }
+        keySyncCount += 1;
+        if (keySyncCount > 12) {
+          sendFrame('pilot:keys_sync_ack', { ok: false, error: 'Key sync rate limit exceeded. Wait a minute.' });
+          return;
+        }
+        const parsed = RoutingKeySyncSchema.safeParse(msg.data);
+        if (!parsed.success) {
+          sendFrame('pilot:keys_sync_ack', { ok: false, error: 'Invalid routing key sync payload (only NVIDIA & OmniRoute keys allowed).' });
+          return;
+        }
+        const bundle = {
+          ...parsed.data,
+          updatedAt: parsed.data.updatedAt || new Date().toISOString(),
+        };
+        const targetRoom = clientsByUser.get(meta.userId);
+        let deliveredCount = 0;
+        if (targetRoom) {
+          const packet = JSON.stringify({
+            event: 'pilot:keys_sync',
+            data: bundle,
+          });
+          for (const peer of targetRoom) {
+            if (peer.ws === ws || peer.ws.readyState !== WebSocket.OPEN) continue;
+            peer.ws.send(packet);
+            deliveredCount += 1;
+          }
+        }
+        sendFrame('pilot:keys_sync_ack', { ok: true, deliveredCount });
+        return;
+      }
+
+      if (msg.event === 'pilot:keys_request') {
+        const targetRoom = clientsByUser.get(meta.userId);
+        if (!targetRoom) return;
+        const packet = JSON.stringify({
+          event: 'pilot:keys_request',
+          data: { requesterDeviceId: meta.deviceId ?? 'web', ts: Date.now() },
+        });
+        for (const peer of targetRoom) {
+          if (peer.ws === ws || peer.ws.readyState !== WebSocket.OPEN) continue;
+          peer.ws.send(packet);
+        }
+        return;
       }
     });
 
     let inputWindowStart = Date.now();
     let inputCount = 0;
+    let keySyncWindowStart = Date.now();
+    let keySyncCount = 0;
 
     const cleanup = () => {
       const currentRoom = clientsByUser.get(meta.userId);

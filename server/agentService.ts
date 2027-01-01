@@ -21,8 +21,11 @@ import type { AgentId } from '../src/types/heimdalV2.ts';
 import { buildAgentSystemInstruction } from './agentTools.ts';
 import type { AgentToolCall } from './agentTools.ts';
 import { selectOrchestratedAgent, SPECIALIZED_AGENTS } from './orchestrator.ts';
-import { shouldAttemptRetrySameModel, shouldFallbackToAnotherCandidate } from './ai/fallbackPolicy.ts';
-import { selectRoutePlan } from './ai/modelRouter.ts';
+import {
+  buildComboPlan,
+  executeComboTurn,
+  probeComboHealth,
+} from './ai/comboRouter.ts';
 import { normalizeProviderError, ProviderCallError } from './ai/providerErrors.ts';
 import { sharedProviderRegistry } from './ai/providerRegistry.ts';
 import { sharedQuotaManager } from './ai/quotaManager.ts';
@@ -93,6 +96,9 @@ export interface AgentChatRequest {
   agentConfig: AgentSettings;
   workspaceContext: unknown;
   messages: AgentChatMessageInput[];
+  omniRouteUrl?: string;
+  omniRouteApiKey?: string;
+  omniRouteModel?: string;
 }
 
 export interface AgentChatResponse {
@@ -291,6 +297,19 @@ export function validateChatRequest(
   const rawAgent = typeof body.agentId === 'string' ? (body.agentId as AgentId) : 'executive';
   const agentId: AgentId = validAgentIds.has(rawAgent) ? rawAgent : 'executive';
 
+  const omniRouteUrl =
+    typeof body.omniRouteUrl === 'string' && body.omniRouteUrl.trim()
+      ? body.omniRouteUrl.trim().slice(0, 500)
+      : undefined;
+  const omniRouteApiKey =
+    typeof body.omniRouteApiKey === 'string' && body.omniRouteApiKey.trim()
+      ? body.omniRouteApiKey.trim().slice(0, 500)
+      : undefined;
+  const omniRouteModel =
+    typeof body.omniRouteModel === 'string' && body.omniRouteModel.trim()
+      ? body.omniRouteModel.trim().slice(0, 160)
+      : undefined;
+
   return {
     ok: true,
     data: {
@@ -303,6 +322,9 @@ export function validateChatRequest(
       agentConfig,
       workspaceContext: body.workspaceContext,
       messages,
+      ...(omniRouteUrl ? { omniRouteUrl } : {}),
+      ...(omniRouteApiKey ? { omniRouteApiKey } : {}),
+      ...(omniRouteModel ? { omniRouteModel } : {}),
     },
   };
 }
@@ -335,7 +357,8 @@ async function executeWithRouting(
   streamMode: boolean,
   callbacks: StreamEventCallbacks = {}
 ): Promise<AgentChatResponse> {
-  const lastUserMsg = [...req.messages].reverse().find((m) => m.role === 'user')?.text ?? '';
+  const trimmedMessages = req.messages.slice(-16);
+  const lastUserMsg = [...trimmedMessages].reverse().find((m) => m.role === 'user')?.text ?? '';
   const requestedAgent: AgentId = req.agentId ?? 'executive';
   const { routedAgentId, handoffReason } = selectOrchestratedAgent(requestedAgent, lastUserMsg);
   const spec = SPECIALIZED_AGENTS[routedAgentId];
@@ -350,219 +373,163 @@ async function executeWithRouting(
     });
   }
 
-  const requiresVision = messageHasImageAttachment(req.messages);
-  const catalog = sharedProviderRegistry.getCatalogEntries(userId);
-  const plan = selectRoutePlan({
-    mode: req.routingMode,
-    taskProfile: req.taskProfile,
-    preferredProviderId: req.provider,
-    preferredModelId: req.model,
-    allowPaidFallback: req.allowPaidFallback,
-    costCeilingUsd: req.allowPaidFallback ? 10 : 0,
-    requiresVision,
-    requiresStreaming: false,
-    catalog,
-    quotaManager: sharedQuotaManager,
-    userId,
-  });
+  const requiresVision = messageHasImageAttachment(trimmedMessages);
+  const supportsTools = false;
+  // Build compact system prompt ONCE per turn outside the failover loop.
+  const systemInstruction = buildAgentSystemInstruction(
+    req.agentConfig,
+    req.workspaceContext,
+    false,
+    specializationNote,
+    { supportsTools, userQuery: lastUserMsg }
+  );
 
-  if (!plan.ok) {
-    throw new ProviderCallError({
-      providerId: req.provider,
-      modelId: req.model,
-      code:
-        plan.code === 'unsupported_capability'
-          ? 'unsupported_capability'
-          : plan.code === 'no_free_model_available'
-          ? 'quota_exhausted'
-          : 'model_unavailable',
-      retryable: false,
-      message: plan.message,
-    });
-  }
+  // Use lean OpenUltron-style combo router directly for active NVIDIA / OmniRoute routing.
+  if (req.provider === 'nvidia' || req.provider === 'custom' || req.omniRouteUrl) {
+    const startMs = Date.now();
+    try {
+      const result = await executeComboTurn({
+        userId,
+        preferredModelId: req.model,
+        omniRouteUrlOverride: req.omniRouteUrl,
+        omniRouteApiKeyOverride: req.omniRouteApiKey,
+        omniRouteModelOverride: req.omniRouteModel,
+        systemInstruction,
+        messages: trimmedMessages,
+        agentConfig: req.agentConfig,
+        supportsTools,
+        supportsVision: requiresVision,
+        streamMode,
+        abortSignal: callbacks.abortSignal,
+        onDelta: callbacks.onDelta,
+        onStatus: callbacks.onStatus,
+        onRoute: callbacks.onRoute,
+      });
 
-  let hasEmittedDelta = false;
-  let lastError: ProviderCallError | null = null;
-  let firstFailure: {
-    providerId: AgentProviderId;
-    modelId: string;
-    code: ProviderCallError['details']['code'];
-    reason: string;
-  } | null = null;
+      sharedQuotaManager.recordSuccess({
+        userId,
+        providerId: result.providerUsed,
+        modelId: result.modelUsed,
+        agentId: routedAgentId,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        estimatedCostUsd: result.estimatedCostUsd,
+        latencyMs: result.latencyMs,
+        routingMode: req.routingMode,
+        fallbackUsed: result.fallbackUsed,
+      });
 
-  for (let i = 0; i < plan.candidates.length; i += 1) {
-    const candidate = plan.candidates[i];
-    const adapter = getAdapterForProvider(candidate.providerId);
-    const supportsTools = candidate.model.supportsTools;
-    const toolsDisabledReason = !supportsTools
-      ? `${candidate.model.displayName} does not support structured tool calling; running in safe text-only mode.`
-      : undefined;
-
-    const systemInstruction = buildAgentSystemInstruction(
-      req.agentConfig,
-      req.workspaceContext,
-      false,
-      toolsDisabledReason ? `${specializationNote} ${toolsDisabledReason}` : specializationNote,
-      { supportsTools, userQuery: lastUserMsg }
-    );
-
-    const routeExplanation: RouteSelectionExplanation = {
-      ...plan.explanation,
-      selectedProviderId: candidate.providerId,
-      selectedModelId: candidate.model.modelId,
-      fallbackUsed: i > 0,
-      ...(firstFailure
-        ? {
-            fallbackFrom: {
-              providerId: firstFailure.providerId,
-              modelId: firstFailure.modelId,
-              errorCode: firstFailure.code,
-              reason: firstFailure.reason,
-            },
-          }
-        : {}),
-      reason:
-        i > 0 && firstFailure
-          ? `Switched from ${firstFailure.providerId} (${firstFailure.code}) to ${candidate.providerId} · ${candidate.model.displayName}.`
-          : plan.explanation.reason,
-    };
-
-    callbacks.onRoute?.(routeExplanation);
-
-    let attempt = 0;
-    while (attempt < 2) {
-      if (callbacks.abortSignal?.aborted) {
-        throw normalizeProviderError(
-          candidate.providerId,
-          new DOMException('Aborted', 'AbortError'),
-          '',
-          null,
-          candidate.model.modelId
-        );
-      }
-      const invokeStart = Date.now();
-      try {
-        const invokeCtx = {
-          providerId: candidate.providerId,
-          modelId: candidate.model.modelId,
-          systemInstruction,
-          messages: req.messages,
-          agentConfig: req.agentConfig,
-          supportsTools,
-          supportsVision: candidate.model.supportsVision,
-          abortSignal: callbacks.abortSignal,
-          userId,
-          onStatus: callbacks.onStatus,
-        };
-
-        let result: AdapterGenerationResult;
-        if (streamMode && candidate.model.supportsStreaming) {
-          result = await adapter.stream(invokeCtx, (delta) => {
-            if (delta) {
-              hasEmittedDelta = true;
-              callbacks.onDelta?.(delta);
-            }
-          });
-        } else {
-          result = await adapter.generate(invokeCtx);
-          if (streamMode && result.replyText) {
-            hasEmittedDelta = true;
-            callbacks.onDelta?.(result.replyText);
-          }
-        }
-
-        sharedQuotaManager.recordSuccess({
-          userId,
-          providerId: candidate.providerId,
-          modelId: candidate.model.modelId,
-          agentId: routedAgentId,
+      return {
+        replyText: result.replyText,
+        toolCalls: result.toolCalls,
+        providerUsed: result.providerUsed,
+        modelUsed: result.modelUsed,
+        agentUsed: routedAgentId,
+        handoffReason,
+        routing: result.routing,
+        streamed: result.streamed,
+        usage: {
           inputTokens: result.inputTokens,
           outputTokens: result.outputTokens,
           estimatedCostUsd: result.estimatedCostUsd,
           latencyMs: result.latencyMs,
-          routingMode: req.routingMode,
-          fallbackUsed: i > 0,
-        });
-
-        return {
-          replyText: result.replyText,
-          toolCalls: result.toolCalls,
-          geminiModelContent: result.geminiModelContent,
-          providerUsed: candidate.providerId,
-          modelUsed: candidate.model.modelId,
-          agentUsed: routedAgentId,
-          handoffReason,
-          routing: routeExplanation,
-          toolsDisabledReason,
-          streamed: result.streamed,
-          usage: {
-            inputTokens: result.inputTokens,
-            outputTokens: result.outputTokens,
-            estimatedCostUsd: result.estimatedCostUsd,
-            latencyMs: result.latencyMs,
-          },
-        };
-      } catch (err) {
-        const normalized = normalizeProviderError(
-          candidate.providerId,
-          err,
-          '',
-          null,
-          candidate.model.modelId
-        );
-        lastError = normalized;
-
-        if (normalized.details.code === 'model_unavailable') {
-          sharedProviderRegistry.markModelUnavailable(
-            candidate.providerId,
-            candidate.model.modelId
-          );
-        }
-
-        sharedQuotaManager.recordFailure({
-          userId,
-          providerId: candidate.providerId,
-          modelId: candidate.model.modelId,
-          agentId: routedAgentId,
-          latencyMs: Date.now() - invokeStart,
-          error: normalized.details,
-          routingMode: req.routingMode,
-          fallbackUsed: i > 0,
-        });
-
-        if (!hasEmittedDelta && shouldAttemptRetrySameModel(normalized.details, attempt)) {
-          attempt += 1;
-          await new Promise((r) => setTimeout(r, 350));
-          continue;
-        }
-
-        if (!firstFailure) {
-          firstFailure = {
-            providerId: candidate.providerId,
-            modelId: candidate.model.modelId,
-            code: normalized.details.code,
-            reason: normalized.details.message,
-          };
-        }
-
-        if (shouldFallbackToAnotherCandidate(req.routingMode, normalized.details, hasEmittedDelta)) {
-          break;
-        }
-        throw normalized;
-      }
+        },
+      };
+    } catch (err) {
+      const normalized = normalizeProviderError(req.provider, err, '', null, req.model);
+      sharedQuotaManager.recordFailure({
+        userId,
+        providerId: req.provider,
+        modelId: req.model,
+        agentId: routedAgentId,
+        latencyMs: Date.now() - startMs,
+        error: normalized.details,
+        routingMode: req.routingMode,
+        fallbackUsed: false,
+      });
+      throw normalized;
     }
   }
 
-  throw (
-    lastError ??
-    new ProviderCallError({
+  // Fallback for direct non-NVIDIA provider requests (e.g., server-configured Gemini audio/legacy calls).
+  const adapter = getAdapterForProvider(req.provider);
+  const modelDesc = sharedProviderRegistry.findModelDescriptor(req.provider, req.model);
+  const adapterSupportsTools = Boolean(modelDesc?.supportsTools);
+  const adapterSystem = buildAgentSystemInstruction(
+    req.agentConfig,
+    req.workspaceContext,
+    false,
+    specializationNote,
+    { supportsTools: adapterSupportsTools, userQuery: lastUserMsg }
+  );
+  const invokeStart = Date.now();
+  try {
+    const invokeCtx = {
       providerId: req.provider,
       modelId: req.model,
-      code: 'quota_exhausted',
-      retryable: false,
-      message: 'All eligible AI providers failed or are currently exhausted.',
-    })
-  );
+      systemInstruction: adapterSystem,
+      messages: trimmedMessages,
+      agentConfig: req.agentConfig,
+      supportsTools: adapterSupportsTools,
+      supportsVision: Boolean(modelDesc?.supportsVision || requiresVision),
+      abortSignal: callbacks.abortSignal,
+      userId,
+      onStatus: callbacks.onStatus,
+    };
+    const result: AdapterGenerationResult =
+      streamMode && modelDesc?.supportsStreaming !== false
+        ? await adapter.stream(invokeCtx, (delta) => {
+            if (delta) callbacks.onDelta?.(delta);
+          })
+        : await adapter.generate(invokeCtx);
+    if (streamMode && modelDesc?.supportsStreaming === false && result.replyText) {
+      callbacks.onDelta?.(result.replyText);
+    }
+    sharedQuotaManager.recordSuccess({
+      userId,
+      providerId: req.provider,
+      modelId: req.model,
+      agentId: routedAgentId,
+      inputTokens: result.inputTokens,
+      outputTokens: result.outputTokens,
+      estimatedCostUsd: result.estimatedCostUsd,
+      latencyMs: result.latencyMs,
+      routingMode: req.routingMode,
+      fallbackUsed: false,
+    });
+    return {
+      replyText: result.replyText,
+      toolCalls: result.toolCalls,
+      geminiModelContent: result.geminiModelContent,
+      providerUsed: req.provider,
+      modelUsed: req.model,
+      agentUsed: routedAgentId,
+      handoffReason,
+      streamed: result.streamed,
+      usage: {
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        estimatedCostUsd: result.estimatedCostUsd,
+        latencyMs: result.latencyMs,
+      },
+    };
+  } catch (err) {
+    const normalized = normalizeProviderError(req.provider, err, '', null, req.model);
+    if (normalized.details.code === 'model_unavailable') {
+      sharedProviderRegistry.markModelUnavailable(req.provider, req.model);
+    }
+    sharedQuotaManager.recordFailure({
+      userId,
+      providerId: req.provider,
+      modelId: req.model,
+      agentId: routedAgentId,
+      latencyMs: Date.now() - invokeStart,
+      error: normalized.details,
+      routingMode: req.routingMode,
+      fallbackUsed: false,
+    });
+    throw normalized;
+  }
 }
 
 export async function runAgentTurn(req: AgentChatRequest): Promise<AgentChatResponse> {
@@ -735,7 +702,39 @@ export async function testProviderConnection(
   providerId: AgentProviderId,
   model?: string,
   userId?: string
-): Promise<{ ok: boolean; latencyMs: number; message: string; errorCode?: string }> {
+): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  message: string;
+  errorCode?: string;
+  healthyKeys?: number;
+  totalKeys?: number;
+  results?: unknown[];
+}> {
+  if (
+    providerId === 'nvidia' ||
+    (providerId === 'custom' && !process.env.CUSTOM_AI_BASE_URL?.trim())
+  ) {
+    const outcome = await probeComboHealth({
+      userId,
+      modelId: model,
+    });
+    sharedQuotaManager.recordHealthTest(providerId, {
+      ok: outcome.ok,
+      latencyMs: outcome.latencyMs,
+      message: outcome.message,
+      error: outcome.ok
+        ? undefined
+        : {
+            providerId,
+            code: (outcome.errorCode as ProviderCallError['details']['code']) || 'auth_failed',
+            retryable: false,
+            message: outcome.message,
+          },
+    });
+    return outcome;
+  }
+
   const configured = sharedProviderRegistry.isProviderConfigured(providerId, userId);
   const def = getProviderDefinition(providerId);
   if (!configured) {
@@ -781,32 +780,37 @@ export async function testByokProviderConnection(params: {
   apiKey?: string;
   secondaryKey?: string;
   baseUrl?: string;
-}): Promise<{ ok: boolean; latencyMs: number; message: string; errorCode?: string }> {
+  omniRouteUrl?: string;
+  omniRouteApiKey?: string;
+  omniRouteModel?: string;
+}): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  message: string;
+  errorCode?: string;
+  healthyKeys?: number;
+  totalKeys?: number;
+  results?: unknown[];
+}> {
+  if (params.providerId === 'nvidia' || params.providerId === 'custom' || params.omniRouteUrl) {
+    return probeComboHealth({
+      modelId: params.model,
+      nvidiaApiKeyOverride: params.providerId === 'nvidia' ? params.apiKey?.trim() : undefined,
+      omniRouteUrlOverride:
+        params.omniRouteUrl?.trim() || (params.providerId === 'custom' ? params.baseUrl?.trim() : undefined),
+      omniRouteApiKeyOverride:
+        params.omniRouteApiKey?.trim() || (params.providerId === 'custom' ? params.apiKey?.trim() : undefined),
+      omniRouteModelOverride: params.omniRouteModel?.trim(),
+    });
+  }
+
   const def = getProviderDefinition(params.providerId);
-  if (params.providerId === 'ollama' || params.providerId === 'custom') {
+  if (params.providerId === 'ollama') {
     if (!params.baseUrl?.trim()) {
-      return {
-        ok: false,
-        latencyMs: 0,
-        message: 'Endpoint URL is required.',
-        errorCode: 'auth_failed',
-      };
+      return { ok: false, latencyMs: 0, message: 'Endpoint URL is required.', errorCode: 'auth_failed' };
     }
   } else if (!params.apiKey?.trim()) {
-    return {
-      ok: false,
-      latencyMs: 0,
-      message: `${def.envVar} is required.`,
-      errorCode: 'auth_failed',
-    };
-  }
-  if (params.providerId === 'cloudflare' && !params.secondaryKey?.trim()) {
-    return {
-      ok: false,
-      latencyMs: 0,
-      message: 'Cloudflare Account ID is required.',
-      errorCode: 'auth_failed',
-    };
+    return { ok: false, latencyMs: 0, message: `${def.envVar} is required.`, errorCode: 'auth_failed' };
   }
 
   const targetModel =
@@ -831,31 +835,41 @@ export async function testByokProviderConnection(params: {
 
 export async function runByokTurnStream(
   req: AgentChatRequest,
-  byok: { apiKey?: string; secondaryKey?: string; baseUrl?: string },
+  byok: {
+    apiKey?: string;
+    secondaryKey?: string;
+    baseUrl?: string;
+    omniRouteUrl?: string;
+    omniRouteApiKey?: string;
+    omniRouteModel?: string;
+  },
   callbacks: StreamEventCallbacks = {}
 ): Promise<AgentChatResponse> {
-  if (req.provider === 'ollama' || req.provider === 'custom') {
-    if (!byok.baseUrl?.trim()) {
+  const hasOmniRoute = Boolean(byok.omniRouteUrl?.trim() || (req.provider === 'custom' && byok.baseUrl?.trim()));
+  const hasNvidiaKey = Boolean(req.provider === 'nvidia' && byok.apiKey?.trim());
+
+  if (!hasOmniRoute && !hasNvidiaKey) {
+    if (req.provider === 'ollama' || req.provider === 'custom') {
+      if (!byok.baseUrl?.trim()) {
+        throw new ProviderCallError({
+          providerId: req.provider,
+          modelId: req.model,
+          code: 'auth_failed',
+          retryable: false,
+          message: 'Plug in an OmniRoute URL or NVIDIA API key before starting chat.',
+        });
+      }
+    } else if (!byok.apiKey?.trim()) {
       throw new ProviderCallError({
         providerId: req.provider,
         modelId: req.model,
         code: 'auth_failed',
         retryable: false,
-        message: 'Plug in an endpoint URL before starting chat.',
+        message: 'Plug in an NVIDIA API key or OmniRoute URL before starting chat.',
       });
     }
-  } else if (!byok.apiKey?.trim()) {
-    throw new ProviderCallError({
-      providerId: req.provider,
-      modelId: req.model,
-      code: 'auth_failed',
-      retryable: false,
-      message: 'Plug in a provider API key before starting chat.',
-    });
   }
 
-  const adapter = getAdapterForProvider(req.provider);
-  const modelDesc = sharedProviderRegistry.findModelDescriptor(req.provider, req.model);
   const trimmedMessages = req.messages.slice(-16);
   const lastUserMsg = [...trimmedMessages].reverse().find((m) => m.role === 'user')?.text ?? '';
   const systemInstruction = buildAgentSystemInstruction(
@@ -866,6 +880,66 @@ export async function runByokTurnStream(
     { supportsTools: false, userQuery: lastUserMsg }
   );
 
+  // Fast OpenUltron-style combo routing for NVIDIA NIM keys and/or OmniRoute gateway.
+  if (hasNvidiaKey || hasOmniRoute || req.provider === 'nvidia') {
+    const planCheck = buildComboPlan({
+      preferredModelId: req.model,
+      nvidiaApiKeyOverride: req.provider === 'nvidia' ? byok.apiKey?.trim() : undefined,
+      omniRouteUrlOverride:
+        byok.omniRouteUrl?.trim() || (req.provider === 'custom' ? byok.baseUrl?.trim() : undefined),
+      omniRouteApiKeyOverride:
+        byok.omniRouteApiKey?.trim() || (req.provider === 'custom' ? byok.apiKey?.trim() : undefined),
+      omniRouteModelOverride: byok.omniRouteModel?.trim(),
+    });
+    if (!planCheck.ok) {
+      throw new ProviderCallError({
+        providerId: req.provider,
+        modelId: req.model,
+        code: 'auth_failed',
+        retryable: false,
+        message: planCheck.error || 'No NVIDIA API key or OmniRoute endpoint provided.',
+      });
+    }
+
+    const result = await executeComboTurn({
+      preferredModelId: req.model,
+      nvidiaApiKeyOverride: req.provider === 'nvidia' ? byok.apiKey?.trim() : undefined,
+      omniRouteUrlOverride:
+        byok.omniRouteUrl?.trim() || (req.provider === 'custom' ? byok.baseUrl?.trim() : undefined),
+      omniRouteApiKeyOverride:
+        byok.omniRouteApiKey?.trim() || (req.provider === 'custom' ? byok.apiKey?.trim() : undefined),
+      omniRouteModelOverride: byok.omniRouteModel?.trim(),
+      systemInstruction,
+      messages: trimmedMessages,
+      agentConfig: req.agentConfig,
+      supportsTools: false,
+      supportsVision: messageHasImageAttachment(trimmedMessages),
+      streamMode: true,
+      abortSignal: callbacks.abortSignal,
+      onDelta: callbacks.onDelta,
+      onStatus: callbacks.onStatus,
+      onRoute: callbacks.onRoute,
+    });
+
+    return {
+      replyText: result.replyText,
+      toolCalls: [],
+      providerUsed: result.providerUsed,
+      modelUsed: result.modelUsed,
+      agentUsed: req.agentId ?? 'executive',
+      routing: result.routing,
+      streamed: result.streamed,
+      usage: {
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        estimatedCostUsd: result.estimatedCostUsd,
+        latencyMs: result.latencyMs,
+      },
+    };
+  }
+
+  const adapter = getAdapterForProvider(req.provider);
+  const modelDesc = sharedProviderRegistry.findModelDescriptor(req.provider, req.model);
   const invokeCtx = {
     providerId: req.provider,
     modelId: req.model,
@@ -880,26 +954,15 @@ export async function runByokTurnStream(
     baseUrlOverride: byok.baseUrl?.trim(),
     onStatus: callbacks.onStatus,
   };
-
-  let result: AdapterGenerationResult;
-  try {
-    if (modelDesc?.supportsStreaming !== false) {
-      result = await adapter.stream(invokeCtx, (delta) => {
-        if (delta) callbacks.onDelta?.(delta);
-      });
-    } else {
-      result = await adapter.generate(invokeCtx);
-      if (result.replyText) callbacks.onDelta?.(result.replyText);
-    }
-    sharedQuotaManager.recordModelSuccess(req.provider, req.model, result.latencyMs);
-  } catch (err) {
-    const normalized = normalizeProviderError(req.provider, err, '', null, req.model);
-    if (normalized.details.code === 'timeout') {
-      sharedQuotaManager.recordModelTimeout(req.provider, req.model);
-    }
-    throw normalized;
+  const result =
+    modelDesc?.supportsStreaming !== false
+      ? await adapter.stream(invokeCtx, (delta) => {
+          if (delta) callbacks.onDelta?.(delta);
+        })
+      : await adapter.generate(invokeCtx);
+  if (modelDesc?.supportsStreaming === false && result.replyText) {
+    callbacks.onDelta?.(result.replyText);
   }
-
   return {
     replyText: result.replyText,
     toolCalls: [],

@@ -51,6 +51,12 @@ import {
   executePlatformAction,
   previewPlatformActionDiff,
 } from '../lib/pilot/platformActionExecutor';
+import {
+  loadRoutingKeyBundle,
+  mergeIncomingRoutingBundle,
+  sanitizeRoutingKeyBundle,
+  type RoutingKeyBundle,
+} from '../lib/ai/routingKeyBundle';
 
 export type OrbVoiceState =
   | 'idle'
@@ -132,6 +138,8 @@ interface PilotContextValue {
   ) => void;
   setHostingRemoteSessionId: (id: string | null) => void;
   subscribeRemoteFrames: (cb: (frame: RemoteFramePacket) => void) => () => void;
+  syncRoutingKeysToDevices: (bundle?: RoutingKeyBundle) => boolean;
+  requestRoutingKeysFromDevices: () => boolean;
 }
 
 const MAX_UNDO_SNAPSHOTS = 20;
@@ -508,6 +516,42 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           };
           for (const listener of remoteFrameListenersRef.current) {
             listener(packet);
+          }
+          return;
+        }
+
+        if (event === 'pilot:keys_sync' && data && typeof data === 'object') {
+          const outcome = mergeIncomingRoutingBundle(data);
+          if (outcome.updated) {
+            workspaceToastRef.current(
+              `Synced routing keys from paired device (${outcome.bundle.nvidiaApiKeys.length} NVIDIA key${outcome.bundle.nvidiaApiKeys.length === 1 ? '' : 's'}).`,
+              'success'
+            );
+          }
+          return;
+        }
+
+        if (event === 'pilot:keys_request') {
+          const bundle = loadRoutingKeyBundle();
+          if (bundle.nvidiaApiKeys.length > 0 || bundle.omniRouteUrl) {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ event: 'pilot:keys_sync', data: bundle }));
+            }
+          }
+          return;
+        }
+
+        if (event === 'pilot:keys_sync_ack' && typeof data === 'object') {
+          if (data.ok) {
+            const count = typeof data.deliveredCount === 'number' ? data.deliveredCount : 0;
+            workspaceToastRef.current(
+              count > 0
+                ? `Routing keys synced to ${count} online paired device${count === 1 ? '' : 's'}.`
+                : 'No other paired devices are currently online to receive keys.',
+              count > 0 ? 'success' : 'primary'
+            );
+          } else if (typeof data.error === 'string') {
+            workspaceToastRef.current(data.error, 'warning');
           }
           return;
         }
@@ -889,6 +933,33 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
+  const syncRoutingKeysToDevices = useCallback(
+    (bundle?: RoutingKeyBundle): boolean => {
+      const payload = sanitizeRoutingKeyBundle(bundle ?? loadRoutingKeyBundle());
+      if (payload.nvidiaApiKeys.length === 0 && !payload.omniRouteUrl) {
+        workspaceToastRef.current('Add an NVIDIA API key or OmniRoute URL before syncing.', 'warning');
+        return false;
+      }
+      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+        workspaceToastRef.current('Pilot relay is offline. Connect online to sync keys to paired devices.', 'warning');
+        return false;
+      }
+      sendWsEvent('pilot:keys_sync', { ...payload });
+      return true;
+    },
+    [sendWsEvent]
+  );
+
+  const requestRoutingKeysFromDevices = useCallback((): boolean => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      workspaceToastRef.current('Pilot relay is offline. Reconnect to pull keys from a paired device.', 'warning');
+      return false;
+    }
+    sendWsEvent('pilot:keys_request', {});
+    workspaceToastRef.current('Requested routing keys from online paired devices...', 'primary');
+    return true;
+  }, [sendWsEvent]);
+
   const emergencyStop = useCallback(async () => {
     setOrbState('idle');
     setPendingApprovals([]);
@@ -948,6 +1019,8 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       sendRemoteFrame,
       setHostingRemoteSessionId,
       subscribeRemoteFrames,
+      syncRoutingKeysToDevices,
+      requestRoutingKeysFromDevices,
     }),
     [
       activePairing,
@@ -971,6 +1044,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       refreshSync,
       remoteError,
       remoteSessions,
+      requestRoutingKeysFromDevices,
       resolveApproval,
       revokeDevice,
       sendRemoteFrame,
@@ -980,6 +1054,7 @@ export const PilotProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       stopRemoteSession,
       subscribeRemoteFrames,
       syncError,
+      syncRoutingKeysToDevices,
       undoAction,
       undoStack,
       updateDevice,

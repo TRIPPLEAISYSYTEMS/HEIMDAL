@@ -15,6 +15,12 @@ import {
 import type { AgentProviderId } from '../../lib/agentProviders';
 import type { FreeTierStatus } from '../../lib/ai/aiTypes';
 import {
+  DEFAULT_NVIDIA_FAST_FALLBACK_CHAIN,
+  DEFAULT_OMNIROUTE_COMBO,
+  type KeyProbeResult,
+  type RoutingKeyBundle,
+} from '../../lib/ai/routingKeyBundle';
+import {
   filterCatalogModels,
   validateProviderKeyInput,
   type HubProviderEntry,
@@ -43,6 +49,17 @@ interface HubModelLibraryProps {
   refreshingCatalog: boolean;
   testingProviderId: AgentProviderId | null;
   canRefreshCatalog: boolean;
+  routingBundle?: RoutingKeyBundle;
+  onSaveOmniRoute?: (input: {
+    omniRouteUrl?: string;
+    omniRouteApiKey?: string;
+    omniRouteModel?: string;
+  }) => Promise<{ ok: boolean; message: string }>;
+  probeResults?: KeyProbeResult[];
+  onlinePairedDeviceCount?: number;
+  wsConnected?: boolean;
+  onSyncKeysToDevices?: () => void;
+  onPullKeysFromDevices?: () => void;
 }
 
 const FREE_TIER_LABELS: Record<FreeTierStatus, { label: string; cls: string }> = {
@@ -69,7 +86,31 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
   refreshingCatalog,
   testingProviderId,
   canRefreshCatalog,
+  routingBundle,
+  onSaveOmniRoute,
+  probeResults = [],
+  onlinePairedDeviceCount = 0,
+  wsConnected = false,
+  onSyncKeysToDevices,
+  onPullKeysFromDevices,
 }) => {
+  const [omniUrlDraft, setOmniUrlDraft] = useState(routingBundle?.omniRouteUrl ?? '');
+  const [omniKeyDraft, setOmniKeyDraft] = useState('');
+  const [omniModelDraft, setOmniModelDraft] = useState(
+    routingBundle?.omniRouteModel ?? DEFAULT_OMNIROUTE_COMBO
+  );
+  const [omniSaving, setOmniSaving] = useState(false);
+  const [omniNotice, setOmniNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  React.useEffect(() => {
+    if (routingBundle?.omniRouteUrl !== undefined) {
+      setOmniUrlDraft(routingBundle.omniRouteUrl ?? '');
+    }
+    if (routingBundle?.omniRouteModel) {
+      setOmniModelDraft(routingBundle.omniRouteModel);
+    }
+  }, [routingBundle?.omniRouteUrl, routingBundle?.omniRouteModel]);
+
   const [editingProviderId, setEditingProviderId] = useState<AgentProviderId | null>(
     initialConfigureProviderId ?? null
   );
@@ -179,8 +220,158 @@ export const HubModelLibrary: React.FC<HubModelLibraryProps> = ({
     [providers]
   );
 
+  const handleSaveOmniRouteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveOmniRoute) return;
+    setOmniSaving(true);
+    setOmniNotice(null);
+    try {
+      const outcome = await onSaveOmniRoute({
+        omniRouteUrl: omniUrlDraft.trim() || undefined,
+        omniRouteApiKey: omniKeyDraft.trim() || undefined,
+        omniRouteModel: omniModelDraft.trim() || DEFAULT_OMNIROUTE_COMBO,
+      });
+      setOmniKeyDraft('');
+      setOmniNotice({ ok: outcome.ok, text: outcome.message });
+    } catch (err) {
+      setOmniNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Unable to save OmniRoute config.',
+      });
+    } finally {
+      setOmniSaving(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-5">
+      {/* OpenUltron-Style Fast Combo Router & Optional OmniRoute Gateway */}
+      <section className="glass-panel rounded-xl p-4 sm:p-5 flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-outline-variant pb-3">
+          <div className="min-w-0">
+            <h2 className="font-title text-title-sm text-on-surface">
+              Fast Combo Router · {routingBundle?.omniRouteModel || DEFAULT_OMNIROUTE_COMBO}
+            </h2>
+            <p className="text-xs text-on-surface-variant mt-0.5">
+              Single-pass failover with isolated 12s first-token timers: optional OmniRoute gateway, then healthy NVIDIA NIM keys, then fast fallback models.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onPullKeysFromDevices && (
+              <button
+                type="button"
+                onClick={onPullKeysFromDevices}
+                className="px-2.5 py-1.5 rounded-lg glass-btn text-xs font-label cursor-pointer whitespace-nowrap"
+              >
+                Pull Keys
+              </button>
+            )}
+            {onSyncKeysToDevices && (
+              <button
+                type="button"
+                onClick={onSyncKeysToDevices}
+                className="px-2.5 py-1.5 rounded-lg glass-btn-cyan text-xs font-label cursor-pointer whitespace-nowrap"
+              >
+                Sync to Devices{wsConnected ? ` (${onlinePairedDeviceCount})` : ''}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Failover Order Strip */}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
+          <span className="font-label text-on-surface">Failover Order:</span>
+          {routingBundle?.omniRouteUrl && (
+            <span className="font-mono text-primary">
+              1. OmniRoute ({routingBundle.omniRouteModel || DEFAULT_OMNIROUTE_COMBO}) →
+            </span>
+          )}
+          <span className="font-mono text-on-surface">
+            {routingBundle?.omniRouteUrl ? '2.' : '1.'} NVIDIA Key Pool (
+            {routingBundle?.nvidiaApiKeys.length ?? 0} local key
+            {(routingBundle?.nvidiaApiKeys.length ?? 0) === 1 ? '' : 's'}) →
+          </span>
+          <span className="font-mono">
+            {DEFAULT_NVIDIA_FAST_FALLBACK_CHAIN[0].split('/').pop()} →{' '}
+            {DEFAULT_NVIDIA_FAST_FALLBACK_CHAIN[1].split('/').pop()} →{' '}
+            {DEFAULT_NVIDIA_FAST_FALLBACK_CHAIN[2].split('/').pop()}
+          </span>
+        </div>
+
+        {/* Parallel Probe Results */}
+        {probeResults.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {probeResults.map((res) => (
+              <div
+                key={`${res.kind}:${res.label}`}
+                className={`rounded-lg px-3 py-2 border text-xs flex items-center justify-between gap-2 ${
+                  res.ok
+                    ? 'border-success/30 bg-success/10 text-success'
+                    : 'border-warning/30 bg-warning/10 text-warning'
+                }`}
+              >
+                <span className="truncate font-medium">{res.label}</span>
+                <span className="font-mono shrink-0">{res.ok ? `${res.latencyMs}ms` : res.errorCode || 'fail'}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Optional OmniRoute Gateway Form */}
+        {onSaveOmniRoute && (
+          <form
+            onSubmit={(e) => void handleSaveOmniRouteSubmit(e)}
+            className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end pt-1"
+          >
+            <label className="md:col-span-5 flex flex-col gap-1 text-xs">
+              <span className="text-on-surface-variant font-label">Optional OmniRoute Gateway URL</span>
+              <input
+                type="url"
+                value={omniUrlDraft}
+                onChange={(e) => setOmniUrlDraft(e.target.value)}
+                placeholder="https://... or http://127.0.0.1:20128/v1"
+                className="glass-input rounded-lg px-3 py-2 text-xs text-on-surface font-mono"
+              />
+            </label>
+            <label className="md:col-span-3 flex flex-col gap-1 text-xs">
+              <span className="text-on-surface-variant font-label">Combo / Model Alias</span>
+              <input
+                type="text"
+                value={omniModelDraft}
+                onChange={(e) => setOmniModelDraft(e.target.value)}
+                placeholder="heimdal-free"
+                className="glass-input rounded-lg px-3 py-2 text-xs text-on-surface font-mono"
+              />
+            </label>
+            <label className="md:col-span-2 flex flex-col gap-1 text-xs">
+              <span className="text-on-surface-variant font-label">Key (Optional)</span>
+              <input
+                type="password"
+                value={omniKeyDraft}
+                onChange={(e) => setOmniKeyDraft(e.target.value)}
+                placeholder={routingBundle?.omniRouteApiKey ? 'Saved ••••' : 'Optional'}
+                className="glass-input rounded-lg px-3 py-2 text-xs text-on-surface font-mono"
+              />
+            </label>
+            <div className="md:col-span-2 flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={omniSaving}
+                className="w-full px-3 py-2 rounded-lg glass-btn-cyan text-xs font-label cursor-pointer disabled:opacity-50"
+              >
+                {omniSaving ? 'Saving...' : 'Save Route'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {omniNotice && (
+          <p className={`text-xs ${omniNotice.ok ? 'text-success' : 'text-warning'}`}>
+            {omniNotice.text}
+          </p>
+        )}
+      </section>
+
       {/* Provider API Key Plug-In Section */}
       <section className="glass-panel rounded-xl p-4 sm:p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-3">

@@ -19,8 +19,13 @@ import {
   createDualRateLimiter,
   WsTicketStore,
 } from '../../server/ai/authMiddleware';
-import { shouldAttemptRetrySameModel } from '../../server/ai/fallbackPolicy';
-import { selectRoutePlan } from '../../server/ai/modelRouter';
+import {
+  buildComboPlan,
+  isModelCoolingDown,
+  recordModelSuccess,
+  recordModelTimeout,
+  resetComboRouterForTests,
+} from '../../server/ai/comboRouter';
 import { ProviderCallError } from '../../server/ai/providerErrors';
 import { sharedProviderRegistry } from '../../server/ai/providerRegistry';
 import { validateOllamaEndpointUrl } from '../../server/ai/providers/ollamaProvider';
@@ -62,6 +67,7 @@ beforeEach(() => {
   clearAiEnvVars();
   sharedProviderRegistry.resetForTests();
   sharedQuotaManager.resetForTests();
+  resetComboRouterForTests();
 });
 
 afterEach(() => {
@@ -100,113 +106,20 @@ describe('Multi-Model AI Registry, Policy & Sanitization', () => {
     expect(migrated.model).toBe(DEFAULT_AGENT_SETTINGS.model);
   });
 
-  it('refuses routing cleanly when zero providers are configured', () => {
-    const plan = selectRoutePlan({
-      mode: 'auto_free',
-      taskProfile: 'general',
-      preferredProviderId: 'gemini',
-      preferredModelId: 'gemini-4-hydrogen',
-      requiresVision: false,
-      catalog: sharedProviderRegistry.getCatalogEntries('user-1'),
-      quotaManager: sharedQuotaManager,
-      userId: 'user-1',
-    });
-
+  it('refuses routing cleanly when zero NVIDIA keys or OmniRoute endpoints are configured', () => {
+    const plan = buildComboPlan({ userId: 'user-1' });
     expect(plan.ok).toBe(false);
-    if (!plan.ok) {
-      expect(plan.code).toBe('no_provider_configured');
-      expect(plan.alternatives).toHaveLength(0);
-    }
+    expect(plan.hops).toHaveLength(0);
+    expect(plan.error).toMatch(/No NVIDIA API key/i);
   });
 
-  it('never silently selects paid or unknown models in Auto Free or default $0 Auto Best', () => {
-    process.env.ANTHROPIC_API_KEY = 'sk-ant-test'; // paid
-    process.env.NVIDIA_API_KEY = 'nvapi-test'; // free_limited (wait: check paid/unknown)
-    process.env.DEEPSEEK_API_KEY = 'sk-ds-test'; // paid
-
-    const catalog = sharedProviderRegistry.getCatalogEntries('user-1');
-
-    const freePlan = selectRoutePlan({
-      mode: 'auto_free',
-      taskProfile: 'general',
-      preferredProviderId: 'anthropic',
-      preferredModelId: 'claude-3-7-sonnet-latest',
-      requiresVision: false,
-      catalog,
-      quotaManager: sharedQuotaManager,
-      userId: 'user-1',
-    });
-    expect(freePlan.ok).toBe(false);
-    if (!freePlan.ok) {
-      expect(freePlan.code).toBe('no_free_model_available');
-    }
-
-    const bestFreeCapPlan = selectRoutePlan({
-      mode: 'auto_best',
-      taskProfile: 'coding',
-      preferredProviderId: 'anthropic',
-      preferredModelId: 'claude-3-7-sonnet-latest',
-      allowPaidFallback: false,
-      requiresVision: false,
-      catalog,
-      quotaManager: sharedQuotaManager,
-      userId: 'user-1',
-    });
-    expect(bestFreeCapPlan.ok).toBe(false);
-
-    const bestPaidOptInPlan = selectRoutePlan({
-      mode: 'auto_best',
-      taskProfile: 'coding',
-      preferredProviderId: 'anthropic',
-      preferredModelId: 'claude-3-7-sonnet-latest',
-      allowPaidFallback: true,
-      costCeilingUsd: 5,
-      requiresVision: false,
-      catalog,
-      quotaManager: sharedQuotaManager,
-      userId: 'user-1',
-    });
-    expect(bestPaidOptInPlan.ok).toBe(true);
-  });
-
-  it('rejects unsupported vision attachments in Manual mode and filters to vision models in Auto Free', () => {
-    process.env.GROQ_API_KEY = 'gsk_test';
-    process.env.GEMINI_API_KEY = 'AIzaTest';
-
-    const catalog = sharedProviderRegistry.getCatalogEntries('user-1');
-
-    // Manual Groq Llama (non-vision) must fail pre-dispatch
-    const manualVision = selectRoutePlan({
-      mode: 'manual',
-      taskProfile: 'general',
-      preferredProviderId: 'groq',
-      preferredModelId: 'llama-3.3-70b-versatile',
-      requiresVision: true,
-      catalog,
-      quotaManager: sharedQuotaManager,
-      userId: 'user-1',
-    });
-    expect(manualVision.ok).toBe(false);
-    if (!manualVision.ok) {
-      expect(manualVision.code).toBe('unsupported_capability');
-    }
-
-    // Auto Free selects Gemini vision-capable model
-    const autoVision = selectRoutePlan({
-      mode: 'auto_free',
-      taskProfile: 'vision',
-      preferredProviderId: 'groq',
-      preferredModelId: 'llama-3.3-70b-versatile',
-      requiresVision: true,
-      catalog,
-      quotaManager: sharedQuotaManager,
-      userId: 'user-1',
-    });
-    expect(autoVision.ok).toBe(true);
-    if (autoVision.ok) {
-      expect(autoVision.explanation.selectedProviderId).toBe('gemini');
-      expect(autoVision.candidates.every((c) => c.model.supportsVision)).toBe(true);
-    }
+  it('orders configured NVIDIA keys across the fast fallback chain without cost-ceiling stalls', () => {
+    process.env.NVIDIA_API_KEY = 'nvapi-test';
+    const plan = buildComboPlan({ userId: 'user-1' });
+    expect(plan.ok).toBe(true);
+    expect(plan.nvidiaKeyCount).toBe(1);
+    expect(plan.hops[0].kind).toBe('nvidia');
+    expect(plan.hops[0].modelId).toBe('nvidia/nemotron-3.5-lightning-30b-a3b');
   });
 
   it('validates Ollama endpoint SSRF safety rules', () => {
@@ -224,41 +137,33 @@ describe('Multi-Model AI Registry, Policy & Sanitization', () => {
 });
 
 describe('Multi-Model Runtime Fallback, Streaming, Compare & Quota', () => {
-  it('handles auth failures without repeating failed auth provider and falls back to next verified free provider', async () => {
-    process.env.GROQ_API_KEY = 'gsk_invalid';
-    process.env.CEREBRAS_API_KEY = 'csk_valid';
+  it('fails over across NVIDIA backup keys and fast fallback models on 401/429 without manual stall', async () => {
+    process.env.NVIDIA_API_KEY = 'nvapi-bad';
+    process.env.NVIDIA_API_KEY_2 = 'nvapi-good';
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.includes('groq.com')) {
+    let calls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      calls += 1;
+      const auth = ((init?.headers ?? {}) as Record<string, string>).Authorization || '';
+      if (auth.includes('nvapi-bad')) {
         return new Response(JSON.stringify({ error: { message: 'Invalid API key' } }), {
           status: 401,
           headers: { 'Content-Type': 'application/json' },
         });
       }
-      if (url.includes('cerebras.ai')) {
-        return new Response(
-          JSON.stringify({
-            choices: [{ message: { content: 'Cerebras backup reply' } }],
-            usage: { prompt_tokens: 12, completion_tokens: 8 },
-          }),
-          {
-            status: 200,
-            headers: {
-              'Content-Type': 'application/json',
-              'x-ratelimit-remaining-requests': '99',
-              'x-ratelimit-remaining-tokens': '50000',
-            },
-          }
-        );
-      }
-      return new Response('Not found', { status: 404 });
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'Backup key reply' } }],
+          usage: { prompt_tokens: 12, completion_tokens: 8 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
     });
 
     const result = await runAgentTurn({
       userId: 'user-auth-fallback',
-      provider: 'groq',
-      model: 'llama-3.3-70b-versatile',
+      provider: 'nvidia',
+      model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
       routingMode: 'auto_free',
       taskProfile: 'fast',
       agentId: 'executive',
@@ -267,82 +172,17 @@ describe('Multi-Model Runtime Fallback, Streaming, Compare & Quota', () => {
       messages: [{ id: 'm1', role: 'user', text: 'Quick ping' }],
     });
 
-    expect(result.replyText).toBe('Cerebras backup reply');
-    expect(result.providerUsed).toBe('cerebras');
-    expect(result.routing?.fallbackUsed).toBe(true);
-    expect(result.routing?.fallbackFrom?.providerId).toBe('groq');
-    expect(result.routing?.fallbackFrom?.errorCode).toBe('auth_failed');
-    expect(sharedQuotaManager.hasAuthFailure('groq')).toBe(true);
-
-    // Subsequent Auto Free call skips groq immediately without making another network request to groq
-    const callCountBefore = fetchSpy.mock.calls.length;
-    await runAgentTurn({
-      userId: 'user-auth-fallback',
-      provider: 'groq',
-      model: 'llama-3.3-70b-versatile',
-      routingMode: 'auto_free',
-      taskProfile: 'fast',
-      agentId: 'executive',
-      agentConfig: DEFAULT_AGENT_SETTINGS,
-      workspaceContext: {},
-      messages: [{ id: 'm2', role: 'user', text: 'Second ping' }],
-    });
-    const newCalls = fetchSpy.mock.calls.slice(callCountBefore);
-    expect(newCalls.some((c) => String(c[0]).includes('groq.com'))).toBe(false);
-
-    // Provider headers should update quota confidence to provider_reported
-    const cerebrasSnap = sharedQuotaManager.getQuotaSnapshot('cerebras', true);
-    expect(cerebrasSnap.source).toBe('provider_reported');
-    expect(cerebrasSnap.remainingRequests).toBe(99);
+    expect(result.replyText).toBe('Backup key reply');
+    expect(result.providerUsed).toBe('nvidia');
+    expect(calls).toBe(2);
   });
 
-  it('fails loudly in Manual mode when rate-limited and offers alternatives without silent switch', async () => {
-    process.env.GROQ_API_KEY = 'gsk_limited';
-    process.env.CEREBRAS_API_KEY = 'csk_backup';
-
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ error: { message: 'Rate limit exceeded' } }), {
-        status: 429,
-        headers: { 'Content-Type': 'application/json', 'retry-after': '12' },
-      })
-    );
-
-    await expect(
-      runAgentTurn({
-        userId: 'user-manual',
-        provider: 'groq',
-        model: 'llama-3.3-70b-versatile',
-        routingMode: 'manual',
-        taskProfile: 'general',
-        agentId: 'executive',
-        agentConfig: DEFAULT_AGENT_SETTINGS,
-        workspaceContext: {},
-        messages: [{ id: 'm1', role: 'user', text: 'Hello' }],
-      })
-    ).rejects.toThrow(/rate-limited|cooldown/i);
-
-    const preview = selectRoutePlan({
-      mode: 'manual',
-      taskProfile: 'general',
-      preferredProviderId: 'groq',
-      preferredModelId: 'llama-3.3-70b-versatile',
-      requiresVision: false,
-      catalog: sharedProviderRegistry.getCatalogEntries('user-manual'),
-      quotaManager: sharedQuotaManager,
-      userId: 'user-manual',
-    });
-    expect(preview.ok).toBe(false);
-    if (!preview.ok) {
-      expect(preview.code).toBe('manual_model_unavailable');
-      expect(preview.alternatives.some((a) => a.providerId === 'cerebras')).toBe(true);
-    }
-  });
-
-  it('marks 404 model unavailable and runs safely in text-only mode when tools are unsupported', async () => {
+  it('marks 404 model unavailable without silent cross-provider fallback to non-active providers', async () => {
     process.env.CLOUDFLARE_API_TOKEN = 'cf-tok';
     process.env.CLOUDFLARE_ACCOUNT_ID = '0123456789abcdef0123456789abcdef';
     process.env.CEREBRAS_API_KEY = 'csk_test';
 
+    let cloudflareCalled = false;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes('cerebras.ai')) {
@@ -352,6 +192,7 @@ describe('Multi-Model Runtime Fallback, Streaming, Compare & Quota', () => {
         });
       }
       if (url.includes('api.cloudflare.com')) {
+        cloudflareCalled = true;
         return new Response(
           JSON.stringify({ result: { response: 'Cloudflare text reply' } }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -360,22 +201,28 @@ describe('Multi-Model Runtime Fallback, Streaming, Compare & Quota', () => {
       return new Response('Not found', { status: 404 });
     });
 
-    const res = await runAgentTurn({
-      userId: 'user-404',
-      provider: 'cerebras',
-      model: 'llama-3.3-70b',
-      routingMode: 'auto_free',
-      taskProfile: 'fast',
-      agentId: 'executive',
-      agentConfig: DEFAULT_AGENT_SETTINGS,
-      workspaceContext: {},
-      messages: [{ id: 'm1', role: 'user', text: 'Summarize status' }],
+    await expect(
+      runAgentTurn({
+        userId: 'user-404',
+        provider: 'cerebras',
+        model: 'llama-3.3-70b',
+        routingMode: 'auto_free',
+        taskProfile: 'fast',
+        agentId: 'executive',
+        agentConfig: DEFAULT_AGENT_SETTINGS,
+        workspaceContext: {},
+        messages: [{ id: 'm1', role: 'user', text: 'Summarize status' }],
+      })
+    ).rejects.toMatchObject({
+      details: expect.objectContaining({
+        code: 'model_unavailable',
+        providerId: 'cerebras',
+      }),
     });
 
-    expect(res.providerUsed).toBe('cloudflare');
-    expect(res.toolsDisabledReason).toContain('text-only');
+    expect(cloudflareCalled).toBe(false);
     const cerebrasModels = sharedProviderRegistry.getModelsForProvider('cerebras');
-    expect(cerebrasModels.some((m) => !m.isAvailable)).toBe(true);
+    expect(cerebrasModels.some((m) => m.modelId === 'llama-3.3-70b' && !m.isAvailable)).toBe(true);
   });
 
   it('parses genuine upstream SSE streams, supports abort, and blocks silent fallback after delta chunks', async () => {
@@ -779,36 +626,24 @@ describe('HTTP Auth, Guest Enforcement, Rate Limiting, Isolation & Live WebSocke
     expect(res.replyText).toBe('Non-SSE JSON reply');
     expect(deltas).toEqual(['Non-SSE JSON reply']);
 
-    expect(
-      shouldAttemptRetrySameModel(
-        { providerId: 'nvidia', code: 'timeout', retryable: true, message: 'timed out' },
-        0
-      )
-    ).toBe(false);
     expect(getSuggestedFastModel('nvidia', 'google/gemma-3-4b-it')).toBe(
       'nvidia/nemotron-3.5-lightning-30b-a3b'
     );
   });
 
-  it('penalizes timed-out models and favors faster latency models in auto routing', () => {
-    sharedQuotaManager.recordModelSuccess('groq', 'llama-3.1-8b-instant', 320);
-    sharedQuotaManager.recordModelTimeout('groq', 'llama-3.3-70b-versatile', 60_000);
-    process.env.GROQ_API_KEY = 'gsk_speed_test';
+  it('defers timed-out models in comboRouter until healthy again', () => {
+    recordModelSuccess('nvidia/nemotron-3.5-lightning-30b-a3b', 280);
+    recordModelTimeout('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
+    process.env.NVIDIA_API_KEY = 'nvapi_speed_test';
 
-    const plan = selectRoutePlan({
-      mode: 'auto_free',
-      taskProfile: 'general',
-      preferredProviderId: 'groq',
-      preferredModelId: 'llama-3.3-70b-versatile',
-      requiresVision: false,
-      catalog: sharedProviderRegistry.getCatalogEntries('user-speed'),
-      quotaManager: sharedQuotaManager,
+    expect(isModelCoolingDown('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning')).toBe(true);
+    expect(isModelCoolingDown('nvidia/nemotron-3.5-lightning-30b-a3b')).toBe(false);
+
+    const plan = buildComboPlan({
+      preferredModelId: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
       userId: 'user-speed',
     });
-
     expect(plan.ok).toBe(true);
-    if (plan.ok) {
-      expect(plan.candidates[0].model.modelId).toBe('llama-3.1-8b-instant');
-    }
+    expect(plan.hops[0].modelId).toBe('nvidia/nemotron-3.5-lightning-30b-a3b');
   });
 });

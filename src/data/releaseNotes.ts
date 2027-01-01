@@ -19,9 +19,38 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.8.1';
+export const APP_RELEASE_VERSION = '2.9.0';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.9.0',
+    date: '2027-01-01',
+    title: 'Fast Combo Router (OpenUltron-Style Rebuild) & OmniRoute Support',
+    summary:
+      'Stripped out Heimdal’s slow scoring and nested-retry routing pipeline and rebuilt it around a single-pass OpenUltron-style combo router (heimdal-free) with isolated 12s first-token failover, parallel NVIDIA key probing, optional OmniRoute gateway routing, and PC-to-phone routing key sync.',
+    noticeBanner:
+      'Update v2.9.0: API key routing rebuilt around a fast single-pass combo router with OmniRoute support and paired-device key sync.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Single-Pass Fast Failover & Isolated Timers',
+        detail:
+          'Removed weighted route scoring, quota header parsing, and nested retries. Every NVIDIA key and fast fallback model hop now runs with its own fresh first-token timer so a stalled key fails over instantly instead of hanging.',
+      },
+      {
+        category: 'feature',
+        title: 'Optional OmniRoute Gateway & Parallel Key Probes',
+        detail:
+          'Configure an optional OmniRoute gateway URL (default combo heimdal-free) right inside Models & Keys, and probe all backup NVIDIA keys concurrently in one fast round-trip.',
+      },
+      {
+        category: 'security',
+        title: 'Paired PC-to-Phone Routing Key Sync',
+        detail:
+          'Sync only NVIDIA NIM and OmniRoute routing credentials between your authenticated paired devices over the Pilot relay while keeping personal integration secrets locked to their host.',
+      },
+    ],
+  },
   {
     version: '2.8.1',
     date: '2026-12-29',
