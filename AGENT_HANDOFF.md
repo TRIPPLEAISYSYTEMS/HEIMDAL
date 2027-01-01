@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.10.2` (2027-01-01)
+- **Latest Version:** `v2.10.3` (2027-01-01)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,25 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.10.3 — 2027-01-01 — Supabase Anon vs Service Role Key Swap Guards
+- **Author:** AI Coding Agent
+- **User Request:** Investigate server issues potentially caused by confusing the Supabase `anon` key and `service_role` key during AWS setup.
+- **Findings:**
+  - Putting the `anon`/`publishable` key in `SUPABASE_SERVICE_ROLE_KEY` (AWS Secrets Manager `heimdal/prod/env`) silently breaks admin operations (`DELETE /api/account`, privacy sync, and `ai_usage_records` persistence) because RLS and Auth Admin APIs reject the `anon` key — while basic token verification (`getUser`) still works unless the key/URL is wrong.
+  - Putting the `service_role`/`secret` key in `VITE_SUPABASE_ANON_KEY` (frontend / GitHub Pages / Android) bypasses RLS or triggers browser rejection and requires immediate rotation in Supabase **Project Settings → API**.
+- **Changes Made:**
+  - `server/ai/authMiddleware.ts`: Added `classifySupabaseKeyRole()`, `getSupabaseAuthConfigStatus()`, `logSupabaseConfigCheck()`, and `resetSupabaseAuthClientsForTests()` supporting legacy JWT (`role` claim) and `sb_publishable_` / `sb_secret_` keys. Guarded `getSupabaseAdminClient()` to return `null` when an `anon`/`publishable` key is misplaced in `SUPABASE_SERVICE_ROLE_KEY`, logging clear startup warnings without printing any secret value.
+  - `server.ts`: Invoked `logSupabaseConfigCheck()` on server listen so CloudWatch Logs immediately flags swapped keys on deploy.
+  - `src/lib/supabase.ts`: Added `isForbiddenBrowserSupabaseKey()` and excluded `service_role` / `sb_secret_` keys from `isSupabaseConfigured`.
+  - `infra/aws/README.md`: Added a clear callout distinguishing `service_role` (AWS Secrets Manager only) vs `anon` (`VITE_SUPABASE_ANON_KEY`).
+  - Added `src/__tests__/supabaseKeyGuard.test.ts` and synced `src/data/releaseNotes.ts` to `2.10.3`.
+- **Manual Follow-Ups Required:**
+  - In **AWS Secrets Manager (`eu-north-1`) → `heimdal/prod/env`**, verify `SUPABASE_URL` matches your Supabase project URL and `SUPABASE_SERVICE_ROLE_KEY` holds the **`service_role` / `sb_secret_...`** key (not `anon` / `sb_publishable_...`), then force a new ECS deployment (`aws ecs update-service --profile heimdal --region eu-north-1 --cluster heimdal-cluster --service heimdal-service --force-new-deployment`).
+  - Check GitHub repository Variables/Secrets to ensure `VITE_SUPABASE_ANON_KEY` holds the **`anon` / `sb_publishable_...`** key; if `service_role` was ever placed there, rotate it immediately in Supabase **Project Settings → API**.
+- **Verification:** Run `npx vitest run src/__tests__/supabaseKeyGuard.test.ts src/__tests__/apiEndpointsAndRouting.test.ts`, `compile_applet`, and `lint_applet`.
+
+---
 
 ### v2.10.2 — 2027-01-01 — Fix Windows Desktop PyInstaller Crash (`attempted relative import`) & Add Install/Launch Tests
 - **Author:** AI Coding Agent

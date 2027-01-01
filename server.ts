@@ -37,6 +37,7 @@ import {
   extractWsTicketFromReq,
   getClientIp,
   isGuestRequest,
+  logSupabaseConfigCheck,
   verifySupabaseAccessToken,
   WsTicketStore,
   type AuthenticatedRequest,
@@ -1461,6 +1462,7 @@ async function startServer() {
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Heimdal full-stack server listening on http://0.0.0.0:${PORT}`);
+    logSupabaseConfigCheck();
   });
 
   const shutdown = () => {

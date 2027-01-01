@@ -25,8 +25,37 @@ function isValidSupabaseUrl(value: string): boolean {
   }
 }
 
+export function isForbiddenBrowserSupabaseKey(key: string): boolean {
+  const trimmed = key.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('sb_secret_')) return true;
+  const parts = trimmed.split('.');
+  if (parts.length === 3 && parts[1]) {
+    try {
+      const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
+      const decoded =
+        typeof atob === 'function'
+          ? atob(padded)
+          : Buffer.from(padded, 'base64').toString('utf8');
+      const payload = JSON.parse(decoded) as { role?: unknown };
+      return payload.role === 'service_role';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+const hasForbiddenAnonKey = isForbiddenBrowserSupabaseKey(rawAnonKey);
+if (hasForbiddenAnonKey && typeof console !== 'undefined') {
+  console.error(
+    '[heimdal] VITE_SUPABASE_ANON_KEY appears to contain a service_role/secret key. Refusing to initialize browser Supabase client. Replace it with your anon/publishable key and rotate the service_role key immediately.'
+  );
+}
+
 export const isSupabaseConfigured =
-  isValidSupabaseUrl(rawUrl) && rawAnonKey.length > 0;
+  isValidSupabaseUrl(rawUrl) && rawAnonKey.length > 0 && !hasForbiddenAnonKey;
 
 export const MAIN_SUPABASE_STORAGE_KEY = (() => {
   if (!isValidSupabaseUrl(rawUrl)) return 'heimdal-main-auth-token';

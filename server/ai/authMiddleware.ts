@@ -28,10 +28,50 @@ interface WsTicketRecord {
   expiresAt: number;
 }
 
+export type SupabaseKeyRole = 'anon' | 'service_role' | 'unknown' | 'missing';
+
+export interface SupabaseAuthConfigStatus {
+  configured: boolean;
+  hasUrl: boolean;
+  adminClientReady: boolean;
+  serviceRoleKeyStatus: 'missing' | 'service_role' | 'anon_misplaced' | 'unknown';
+  anonKeyStatus: 'missing' | 'anon' | 'service_role_misplaced' | 'unknown';
+  warnings: string[];
+}
+
 let cachedSupabaseVerifierClient: SupabaseClient | null | undefined;
 let cachedSupabaseAdminClient: SupabaseClient | null | undefined;
+let loggedSupabaseConfigWarnings = false;
 
-function getSupabaseServerConfig(): { url: string; verificationKey: string; serviceRoleKey: string } {
+export function classifySupabaseKeyRole(key: string): SupabaseKeyRole {
+  const trimmed = key.trim();
+  if (!trimmed) return 'missing';
+  if (trimmed.startsWith('sb_publishable_')) return 'anon';
+  if (trimmed.startsWith('sb_secret_')) return 'service_role';
+
+  const parts = trimmed.split('.');
+  if (parts.length === 3 && parts[1]) {
+    try {
+      const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
+      const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8')) as {
+        role?: unknown;
+      };
+      if (payload.role === 'anon') return 'anon';
+      if (payload.role === 'service_role') return 'service_role';
+    } catch {
+      return 'unknown';
+    }
+  }
+  return 'unknown';
+}
+
+function getSupabaseServerConfig(): {
+  url: string;
+  verificationKey: string;
+  serviceRoleKey: string;
+  anonKey: string;
+} {
   const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
   const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
@@ -39,7 +79,73 @@ function getSupabaseServerConfig(): { url: string; verificationKey: string; serv
     url,
     verificationKey: serviceRoleKey || anonKey,
     serviceRoleKey,
+    anonKey,
   };
+}
+
+export function getSupabaseAuthConfigStatus(): SupabaseAuthConfigStatus {
+  const { url, verificationKey, serviceRoleKey, anonKey } = getSupabaseServerConfig();
+  const srRole = classifySupabaseKeyRole(serviceRoleKey);
+  const anonRole = classifySupabaseKeyRole(anonKey);
+  const warnings: string[] = [];
+
+  let serviceRoleKeyStatus: SupabaseAuthConfigStatus['serviceRoleKeyStatus'] = 'missing';
+  if (srRole === 'service_role') {
+    serviceRoleKeyStatus = 'service_role';
+  } else if (srRole === 'anon') {
+    serviceRoleKeyStatus = 'anon_misplaced';
+    warnings.push(
+      'SUPABASE_SERVICE_ROLE_KEY appears to contain a Supabase anon/publishable key instead of the service_role/secret key. Admin operations (account deletion, privacy sync, AI usage logging) are disabled until corrected in AWS Secrets Manager (heimdal/prod/env).'
+    );
+  } else if (srRole === 'unknown') {
+    serviceRoleKeyStatus = 'unknown';
+  }
+
+  let anonKeyStatus: SupabaseAuthConfigStatus['anonKeyStatus'] = 'missing';
+  if (anonRole === 'anon') {
+    anonKeyStatus = 'anon';
+  } else if (anonRole === 'service_role') {
+    anonKeyStatus = 'service_role_misplaced';
+    warnings.push(
+      'SUPABASE_ANON_KEY / VITE_SUPABASE_ANON_KEY appears to contain a Supabase service_role/secret key. Rotate the service_role key immediately if it was ever placed in a browser/frontend variable.'
+    );
+  } else if (anonRole === 'unknown') {
+    anonKeyStatus = 'unknown';
+  }
+
+  const adminClientReady = Boolean(
+    url && serviceRoleKey && serviceRoleKeyStatus !== 'anon_misplaced'
+  );
+
+  return {
+    configured: Boolean(url && verificationKey),
+    hasUrl: Boolean(url),
+    adminClientReady,
+    serviceRoleKeyStatus,
+    anonKeyStatus,
+    warnings,
+  };
+}
+
+export function logSupabaseConfigCheck(): void {
+  if (loggedSupabaseConfigWarnings) return;
+  loggedSupabaseConfigWarnings = true;
+  const status = getSupabaseAuthConfigStatus();
+  if (!status.configured) {
+    console.warn(
+      '[heimdal] Supabase server auth is not configured (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY).'
+    );
+    return;
+  }
+  for (const warning of status.warnings) {
+    console.warn(`[heimdal] ${warning}`);
+  }
+}
+
+export function resetSupabaseAuthClientsForTests(): void {
+  cachedSupabaseVerifierClient = undefined;
+  cachedSupabaseAdminClient = undefined;
+  loggedSupabaseConfigWarnings = false;
 }
 
 export function isSupabaseAuthConfigured(): boolean {
@@ -53,6 +159,11 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
   }
   const { url, serviceRoleKey } = getSupabaseServerConfig();
   if (!url || !serviceRoleKey) {
+    cachedSupabaseAdminClient = null;
+    return null;
+  }
+  if (classifySupabaseKeyRole(serviceRoleKey) === 'anon') {
+    logSupabaseConfigCheck();
     cachedSupabaseAdminClient = null;
     return null;
   }
@@ -74,6 +185,7 @@ function getSupabaseVerifierClient(): SupabaseClient | null {
     cachedSupabaseVerifierClient = null;
     return null;
   }
+  logSupabaseConfigCheck();
   cachedSupabaseVerifierClient = createClient(url, verificationKey, {
     auth: {
       persistSession: false,

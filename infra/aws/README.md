@@ -54,6 +54,8 @@ Open **AWS Secrets Manager** in `eu-north-1` → select **`heimdal/prod/env`** �
 }
 ```
 
+> **Supabase key check:** Use the **`service_role` / `sb_secret_...`** key for `SUPABASE_SERVICE_ROLE_KEY` here in AWS Secrets Manager **only**. Use the **`anon` / `sb_publishable_...`** key for `VITE_SUPABASE_ANON_KEY` in GitHub Pages / Android builds. Never put `service_role` in a `VITE_` variable; if you ever did, rotate it in Supabase **Project Settings → API** immediately.
+
 Then force a zero-downtime task restart:
 ```bash
 aws ecs update-service --profile heimdal --region eu-north-1 \

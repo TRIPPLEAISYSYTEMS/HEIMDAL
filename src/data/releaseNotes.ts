@@ -19,9 +19,32 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.10.2';
+export const APP_RELEASE_VERSION = '2.10.3';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.10.3',
+    date: '2027-01-01',
+    title: 'Security: Supabase Key-Role Swap Safeguards',
+    summary:
+      'Added automatic checks on both the server and browser to detect if Supabase anon/publishable keys and service_role/secret keys are accidentally swapped during AWS or frontend setup.',
+    noticeBanner:
+      'Update v2.10.3: Added Supabase anon vs service_role key swap detection and fail-safe guards.',
+    highlights: [
+      {
+        category: 'security',
+        title: 'Server Admin Client Guard',
+        detail:
+          'Refuses to initialize the server admin client if SUPABASE_SERVICE_ROLE_KEY holds an anon/publishable key and logs a clear startup warning without printing secret values.',
+      },
+      {
+        category: 'security',
+        title: 'Browser Secret Key Protection',
+        detail:
+          'Prevents the browser app from initializing Supabase if a service_role/secret key is mistakenly placed in VITE_SUPABASE_ANON_KEY.',
+      },
+    ],
+  },
   {
     version: '2.10.2',
     date: '2027-01-01',
