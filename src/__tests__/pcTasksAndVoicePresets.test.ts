@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import { classifyPilotAction } from '../../server/pilot/riskEngine.ts';
 import { PilotHub } from '../../server/pilot/pilotHub.ts';
+import { runByokTurnStream } from '../../server/agentService.ts';
+import { DEFAULT_AGENT_SETTINGS } from '../lib/agentProviders.ts';
 import { PC_ACTIONS_CATALOG, PC_ACTION_CATEGORIES } from '../lib/pilot/pcActions.ts';
 import {
   buildVoicePresetInstruction,
@@ -10,6 +12,10 @@ import {
 } from '../lib/voice/voicePresets.ts';
 
 describe('PC Tasks Catalogue, Risk Engine & Pilot Hub', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('exposes typed PC actions across all five OpenUltron-style categories', () => {
     const categories = new Set(PC_ACTIONS_CATALOG.map((a) => a.category));
     for (const cat of PC_ACTION_CATEGORIES) {
@@ -96,6 +102,55 @@ describe('PC Tasks Catalogue, Risk Engine & Pilot Hub', () => {
     expect(updated).not.toBeNull();
     expect(updated?.resultMessage?.length).toBe(1600);
     expect(updated?.screenshotThumbRef).toBe(fakeThumb);
+  });
+
+  it('enables tool calling on actionable BYOK turns and returns parsed create_task toolCalls', async () => {
+    let sentBody: Record<string, unknown> = {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      sentBody = JSON.parse(String(init?.body ?? '{}'));
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'Logging your task now.',
+                tool_calls: [
+                  {
+                    id: 'call_1',
+                    function: {
+                      name: 'create_task',
+                      arguments: JSON.stringify({ title: 'Call client', tag: 'Admin', duration: '15m' }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 120, completion_tokens: 24 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const res = await runByokTurnStream(
+      {
+        provider: 'nvidia',
+        model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+        routingMode: 'auto_free',
+        taskProfile: 'fast',
+        agentId: 'executive',
+        agentConfig: DEFAULT_AGENT_SETTINGS,
+        workspaceContext: { tasks: [] },
+        messages: [{ id: 'm1', role: 'user', text: 'Log a task to call client' }],
+      },
+      { apiKey: 'nvapi-test-tool-key' }
+    );
+
+    expect(Array.isArray(sentBody.tools)).toBe(true);
+    expect((sentBody.tools as unknown[]).length).toBeGreaterThan(5);
+    expect(res.toolCalls).toHaveLength(1);
+    expect(res.toolCalls[0].name).toBe('create_task');
+    expect(res.toolCalls[0].args.title).toBe('Call client');
   });
 });
 

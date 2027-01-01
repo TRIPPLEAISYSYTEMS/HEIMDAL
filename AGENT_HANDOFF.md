@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.10.0` (2027-01-01)
+- **Latest Version:** `v2.10.1` (2027-01-01)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,20 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.10.1 — 2027-01-01 — Fix Live Workspace & PC Tool Execution in Heimdal AI Chat
+- **Author:** AI Coding Agent
+- **User Request:** Heimdal AI claimed it logged tasks, but nothing appeared on the Dashboard.
+- **Root Cause:** Three disconnected links prevented workspace/PC mutations: `executeWithRouting` and `runByokTurnStream` in `server/agentService.ts` had `supportsTools = false` (and `toolCalls: []`), `streamByokAgentTurn` in `src/lib/ai/aiApiClient.ts` omitted `toolCalls` from its return contract, and `IntelligenceView.tsx` never executed returned `toolCalls` via `processOrchestratedToolCalls` / `PilotContext`.
+- **Changes Made:**
+  - Enabled `supportsTools = !isConversationalPrompt(lastUserMsg)` in both `executeWithRouting` and `runByokTurnStream` (`server/agentService.ts`), returning parsed `result.toolCalls` while keeping simple greetings compact.
+  - Expanded action verbs in `WORKSPACE_QUERY_REGEX` and added strict anti-hallucination guidance in `server/agentTools.ts`.
+  - Returned `toolCalls` from `streamByokAgentTurn` (`src/lib/ai/aiApiClient.ts`).
+  - Wired `processOrchestratedToolCalls` for workspace mutations and `dispatchAction`/`emergencyStop` for `manage_pilot_device` inside `src/views/IntelligenceView.tsx`, appending live `✓` / `⏳` / `⚠` execution receipts to replies.
+  - Added regression test in `src/__tests__/pcTasksAndVoicePresets.test.ts` and synced `src/data/releaseNotes.ts` to `2.10.1`.
+- **Verification:** `npx vitest run` passed (18 test files, 104/104 tests); `compile_applet` (`vite build`) succeeded; `lint_applet` (`tsc --noEmit`) passed with 0 errors.
+
+---
 
 ### v2.10.0 — 2027-01-01 — OpenUltron-Style PC Task Execution & Heimdal Voice Presets
 - **Author:** AI Coding Agent

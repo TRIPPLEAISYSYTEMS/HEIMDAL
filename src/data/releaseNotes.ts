@@ -19,9 +19,32 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.10.0';
+export const APP_RELEASE_VERSION = '2.10.1';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.10.1',
+    date: '2027-01-01',
+    title: 'Fix: Live Dashboard Task Logging & PC Tool Execution in Chat',
+    summary:
+      'Reconnected Heimdal AI chat turns to live workspace and PC tool execution so tasks, projects, finance entries, notes, and PC actions actually run on your dashboard with confirmation receipts.',
+    noticeBanner:
+      'Update v2.10.1: Heimdal AI now executes workspace edits and PC commands live in chat with ✓/⏳ action receipts.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Real Workspace Edits From AI Chat',
+        detail:
+          'Enabled tool calling across NVIDIA NIM and OmniRoute chat turns for actionable requests, wired execution directly into your Dashboard state, and kept simple greetings fast.',
+      },
+      {
+        category: 'improvement',
+        title: 'Clear Action Receipts',
+        detail:
+          'Replies now show exactly which tasks, records, or PC commands actually ran (✓), paused for approval (⏳), or failed (⚠), eliminating phantom claims.',
+      },
+    ],
+  },
   {
     version: '2.10.0',
     date: '2027-01-01',

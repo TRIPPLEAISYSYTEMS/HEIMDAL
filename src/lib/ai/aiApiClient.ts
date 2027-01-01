@@ -391,6 +391,7 @@ export async function streamByokAgentTurn(params: {
   onRoute?: (routing: RouteSelectionExplanation) => void;
 }): Promise<{
   replyText: string;
+  toolCalls?: { id: string; name: string; args: Record<string, unknown> }[];
   providerUsed: AgentProviderId;
   modelUsed: string;
   usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };
@@ -437,6 +438,7 @@ export async function streamByokAgentTurn(params: {
   let currentEvent = 'message';
   let finalResult: {
     replyText: string;
+    toolCalls?: { id: string; name: string; args: Record<string, unknown> }[];
     providerUsed: AgentProviderId;
     modelUsed: string;
     usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number };

@@ -18,7 +18,7 @@ import type {
   TaskProfile,
 } from '../src/lib/ai/aiTypes.ts';
 import type { AgentId } from '../src/types/heimdalV2.ts';
-import { buildAgentSystemInstruction } from './agentTools.ts';
+import { buildAgentSystemInstruction, isConversationalPrompt } from './agentTools.ts';
 import type { AgentToolCall } from './agentTools.ts';
 import { selectOrchestratedAgent, SPECIALIZED_AGENTS } from './orchestrator.ts';
 import {
@@ -384,7 +384,7 @@ async function executeWithRouting(
   }
 
   const requiresVision = messageHasImageAttachment(trimmedMessages);
-  const supportsTools = false;
+  const supportsTools = !isConversationalPrompt(lastUserMsg);
   // Build compact system prompt ONCE per turn outside the failover loop.
   const systemInstruction = buildAgentSystemInstruction(
     req.agentConfig,
@@ -882,12 +882,15 @@ export async function runByokTurnStream(
 
   const trimmedMessages = req.messages.slice(-16);
   const lastUserMsg = [...trimmedMessages].reverse().find((m) => m.role === 'user')?.text ?? '';
+  const supportsTools = !isConversationalPrompt(lastUserMsg);
   const systemInstruction = buildAgentSystemInstruction(
     req.agentConfig,
     req.workspaceContext,
     false,
-    'Respond directly using the user-provided context and AI Agent Memories.',
-    { supportsTools: false, userQuery: lastUserMsg }
+    supportsTools
+      ? 'Execute workspace mutations and PC commands through tool calls whenever the user asks to log, create, update, complete, delete, or run actions.'
+      : 'Respond directly using the user-provided context and AI Agent Memories.',
+    { supportsTools, userQuery: lastUserMsg }
   );
 
   // Fast OpenUltron-style combo routing for NVIDIA NIM keys and/or OmniRoute gateway.
@@ -922,7 +925,7 @@ export async function runByokTurnStream(
       systemInstruction,
       messages: trimmedMessages,
       agentConfig: req.agentConfig,
-      supportsTools: false,
+      supportsTools,
       supportsVision: messageHasImageAttachment(trimmedMessages),
       streamMode: true,
       abortSignal: callbacks.abortSignal,
@@ -933,7 +936,7 @@ export async function runByokTurnStream(
 
     return {
       replyText: result.replyText,
-      toolCalls: [],
+      toolCalls: result.toolCalls,
       providerUsed: result.providerUsed,
       modelUsed: result.modelUsed,
       agentUsed: req.agentId ?? 'executive',

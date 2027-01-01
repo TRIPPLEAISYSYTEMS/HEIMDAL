@@ -873,7 +873,7 @@ export function getAnthropicToolsSchema() {
 }
 
 const WORKSPACE_QUERY_REGEX =
-  /\b(task|todo|project|client|deliverable|venture|finance|budget|expense|income|revenue|kes|invoice|focus|lock|habit|goal|memory|remember|calendar|schedule|event|meeting|crm|contact|lead|deal|note|doc|knowledge|module|tool|automation|device|pc|windows|android|screen|screenshot|clipboard|volume|mute|media|spotify|window|file|folder|download|desktop|document|powershell|shell|terminal|browser|click|type|scroll|battery|app|open|run|workout|gym|kg|rep|set|scope|summary|overview|dashboard|status|today|week|deadline)\b/i;
+  /\b(task|tasks|todo|log|add|create|update|edit|delete|remove|complete|done|finish|mark|toggle|check|track|spent|paid|income|revenue|expense|budget|finance|kes|invoice|focus|lock|habit|goal|memory|remember|remind|reminder|calendar|schedule|event|meeting|crm|contact|lead|deal|client|deliverable|project|venture|note|doc|knowledge|module|tool|automation|workflow|device|pc|windows|android|screen|screenshot|clipboard|volume|mute|media|spotify|window|file|folder|download|desktop|document|powershell|shell|terminal|browser|click|type|scroll|battery|app|open|run|workout|gym|kg|rep|set|scope|summary|overview|dashboard|workspace|status|today|week|deadline|save|change|move|plan|make)\b/i;
 
 export function isConversationalPrompt(userQuery?: string): boolean {
   const cleaned = (userQuery ?? '').trim();
@@ -937,8 +937,8 @@ export function buildAgentSystemInstruction(
     'CORE OPERATING PRINCIPLES:',
     '1. Ground every answer in the live workspace snapshot and attached sources below. Never invent facts, financial figures, or completions not present in the context.',
     supportsTools
-      ? '2. You can make direct structured changes inside HEIMDAL (tasks, clients, ventures, finance, preferences, theme, Focus Lock, automations, knowledge, custom modules) and operate paired Windows PC devices (apps, windows, volume/media, clipboard, screenshot vision, UI inspection, mouse/keyboard, confined files, browser automation, and approval-gated PowerShell/shell). Routine edits auto-run with Undo; risky actions (deletions, bulk edits, outbound webhooks, policy changes, high-value KES entries >= 50,000, shell/PowerShell, file moves/deletes/organizing, form submission, power actions) ALWAYS pause for explicit human approval.'
-      : '2. Respond directly in plain text/markdown using the provided context and memories. Do not emit raw tool-call JSON.',
+      ? '2. You can make direct structured changes inside HEIMDAL (tasks, clients, ventures, finance, preferences, theme, Focus Lock, automations, knowledge, custom modules) and operate paired Windows PC devices (apps, windows, volume/media, clipboard, screenshot vision, UI inspection, mouse/keyboard, confined files, browser automation, and approval-gated PowerShell/shell). Routine edits auto-run with Undo; risky actions (deletions, bulk edits, outbound webhooks, policy changes, high-value KES entries >= 50,000, shell/PowerShell, file moves/deletes/organizing, form submission, power actions) ALWAYS pause for explicit human approval. NEVER claim you logged, created, updated, completed, or deleted a record or ran a PC command unless you actually invoke the matching tool call in this turn.'
+      : '2. Respond directly in plain text/markdown using the provided context and memories. Do not emit raw tool-call JSON and NEVER claim you edited or logged workspace records when tools are disabled.',
     '3. Keep weights in kilograms (kg) with sets and reps, and use KES as the primary currency benchmark when financial context is in KES.',
     '4. Cite note/document/record titles when synthesizing information.',
     voiceMode

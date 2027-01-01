@@ -51,7 +51,11 @@ import {
   buildModelLibraryCatalog,
   type ProviderKeyConfig,
 } from '../lib/ai/intelligenceHubLogic';
-import { buildUnifiedContextSnapshot, streamAgentTurn } from '../lib/aiOrchestratorClient';
+import {
+  buildUnifiedContextSnapshot,
+  processOrchestratedToolCalls,
+  streamAgentTurn,
+} from '../lib/aiOrchestratorClient';
 import { HeimdalWorkspaceBar } from '../components/intelligence/HeimdalWorkspaceBar';
 import { HubAgentMemory } from '../components/intelligence/HubAgentMemory';
 import { HubChatMenu, type AttachedChatFile } from '../components/intelligence/HubChatMenu';
@@ -179,6 +183,8 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
     undoAction,
     syncRoutingKeysToDevices,
     requestRoutingKeysFromDevices,
+    dispatchAction,
+    emergencyStop,
   } = usePilot();
   const { data } = v2;
   const agentConfig = workspace.state.settings.agent ?? DEFAULT_AGENT_SETTINGS;
@@ -976,10 +982,63 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               { abortSignal: controller.signal }
             );
 
+        const rawToolCalls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
+        const receiptLines: string[] = [];
+
+        if (rawToolCalls.length > 0) {
+          const workspaceCalls = rawToolCalls.filter((c) => c.name !== 'manage_pilot_device');
+          const pilotCalls = rawToolCalls.filter((c) => c.name === 'manage_pilot_device');
+
+          if (workspaceCalls.length > 0) {
+            const { executed, pendingApprovals: pending } = await processOrchestratedToolCalls(
+              workspaceCalls,
+              workspace,
+              v2
+            );
+            for (const item of executed) {
+              receiptLines.push(item.ok ? `✓ ${item.summary}` : `⚠ ${item.summary}`);
+            }
+            for (const item of pending) {
+              receiptLines.push(`⏳ Approval required: ${item.toolName} (${item.reason})`);
+            }
+          }
+
+          for (const pcCall of pilotCalls) {
+            const args = (pcCall.args ?? {}) as Record<string, unknown>;
+            const act = String(args.action ?? 'send_command').toLowerCase();
+            if (act === 'stop_pilot') {
+              await emergencyStop();
+              receiptLines.push('✓ Emergency Stop Pilot triggered.');
+            } else if (act === 'send_command' && typeof args.toolName === 'string' && args.toolName.trim()) {
+              const outcome = await dispatchAction({
+                domain: 'desktop',
+                toolName: args.toolName.trim(),
+                summary:
+                  typeof args.summary === 'string' && args.summary.trim()
+                    ? args.summary.trim()
+                    : `PC task: ${args.toolName.trim()}`,
+                args:
+                  args.commandArgs && typeof args.commandArgs === 'object'
+                    ? (args.commandArgs as Record<string, unknown>)
+                    : {},
+                deviceId: typeof args.deviceId === 'string' ? args.deviceId : undefined,
+                source: 'agent',
+              });
+              receiptLines.push(outcome.ok ? `✓ PC: ${outcome.message}` : `⚠ PC: ${outcome.message}`);
+            }
+          }
+        }
+
+        const baseReply = result.replyText?.trim() || '';
+        const finalContent =
+          receiptLines.length > 0
+            ? [baseReply, '', receiptLines.join('\n')].filter(Boolean).join('\n')
+            : baseReply || 'Done.';
+
         v2.appendMessageToConversation(conv.id, {
           role: 'assistant',
           agentId: 'executive',
-          content: result.replyText || 'Done.',
+          content: finalContent,
           providerId: result.providerUsed,
           modelId: result.modelUsed,
           tokenEstimate: result.usage.inputTokens + result.usage.outputTokens,
@@ -1035,6 +1094,9 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       data.memories,
       agentConfig,
       workspace,
+      routingBundle,
+      dispatchAction,
+      emergencyStop,
     ]
   );
 
