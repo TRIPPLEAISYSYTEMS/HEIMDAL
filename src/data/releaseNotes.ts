@@ -19,9 +19,32 @@ export const RELEASE_NOTES_STORAGE_KEY = 'heimdal_last_seen_release_v1';
  * Update APP_RELEASE_VERSION and prepend a new entry to RELEASE_NOTES
  * whenever shipping changes so users automatically see a What's New notice.
  */
-export const APP_RELEASE_VERSION = '2.10.1';
+export const APP_RELEASE_VERSION = '2.10.2';
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '2.10.2',
+    date: '2027-01-01',
+    title: 'Fix: Windows Desktop App Launch Crash',
+    summary:
+      'Fixed the Windows Heimdal.exe startup crash caused by relative package imports when launched as a bundled desktop script, hardened flat-layout package installation, and added automated launch checks before Windows builds.',
+    noticeBanner:
+      'Update v2.10.2: Fixed the Windows Heimdal Desktop startup crash and added pre-build install/launch tests.',
+    highlights: [
+      {
+        category: 'improvement',
+        title: 'Clean Windows EXE & Script Startup',
+        detail:
+          'Switched PyInstaller to a dedicated launcher wrapper, replaced relative imports with absolute heimdal_pilot package imports, and included all PC executor modules inside Heimdal.exe.',
+      },
+      {
+        category: 'improvement',
+        title: 'Reliable Install & CI Verification',
+        detail:
+          'Configured explicit package discovery in pyproject.toml for pip/uv editable installs and added automated import, safety, and entrypoint tests to the Windows build workflow.',
+      },
+    ],
+  },
   {
     version: '2.10.1',
     date: '2027-01-01',

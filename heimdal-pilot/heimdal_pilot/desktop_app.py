@@ -11,13 +11,20 @@ import argparse
 import asyncio
 import os
 import platform
+import sys
 import threading
 import webbrowser
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from .config import APP_NAME, APP_VERSION, HeimdalPilotConfig
-from .daemon import claim_pairing_code, load_saved_token, run_daemon
+if __package__ in (None, ""):
+    _pkg_root = str(Path(__file__).resolve().parent.parent)
+    if _pkg_root not in sys.path:
+        sys.path.insert(0, _pkg_root)
+
+from heimdal_pilot.config import APP_NAME, APP_VERSION, HeimdalPilotConfig
+from heimdal_pilot.daemon import claim_pairing_code, load_saved_token, run_daemon
 
 DEFAULT_DESKTOP_URL = os.getenv(
     "HEIMDAL_APP_URL",

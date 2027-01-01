@@ -37,6 +37,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[native]" pyinstaller
 
+      - name: Verify package install and entrypoints
+        working-directory: heimdal-pilot
+        run: |
+          python -m py_compile launch_desktop.py heimdal_pilot/*.py
+          python -m unittest discover -s tests -v
+
       - name: Build Heimdal.exe
         working-directory: heimdal-pilot
         run: |

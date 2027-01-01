@@ -12,7 +12,7 @@
 
 ## Current Repository State Summary
 
-- **Latest Version:** `v2.10.1` (2027-01-01)
+- **Latest Version:** `v2.10.2` (2027-01-01)
 - **Runtime:** React + Vite SPA served by Express + WebSocket (`server.ts` on port `3000`, `0.0.0.0`).
 - **Companions:**
   - Android APK wrapper in `android/` (GitHub Actions: `.github/workflows/build-android-apk.yml`).
@@ -23,6 +23,23 @@
 ---
 
 ## Versioned History (Append New Versions at Top of This Section — Never Delete Below)
+
+### v2.10.2 — 2027-01-01 — Fix Windows Desktop PyInstaller Crash (`attempted relative import`) & Add Install/Launch Tests
+- **Author:** AI Coding Agent
+- **User Request:** Fix Windows crash dialog `Failed to execute script 'desktop_app' due to unhandled exception: attempted relative import with no known parent package` and run tests to ensure clean install/launch.
+- **Root Cause:** `HeimdalDesktop.spec` bundled `heimdal_pilot/desktop_app.py` directly as a top-level script, leaving `__package__` unset so `from .config import ...` failed on launch. Additionally, `HeimdalDesktop.spec` omitted `heimdal_pilot.desktop_app`, `heimdal_pilot.pc_executor`, and `heimdal_pilot.remote_host` from `hiddenimports`, and `pyproject.toml` lacked explicit `[build-system]` / `[tool.setuptools.packages.find]` rules for flat-layout installs once `tests/` and `launch_desktop.py` sit beside `heimdal_pilot/`.
+- **Changes Made:**
+  - Created `heimdal-pilot/launch_desktop.py` top-level PyInstaller wrapper importing `heimdal_pilot.desktop_app:main`.
+  - Replaced relative `from .` imports with absolute `from heimdal_pilot.*` imports across `desktop_app.py`, `daemon.py`, and `pc_executor.py`, and added package-root `sys.path` guards in `desktop_app.py` and `daemon.py` (also moved `import sys` into the stdlib import block in `daemon.py`).
+  - Updated `heimdal-pilot/HeimdalDesktop.spec` to target `launch_desktop.py` and include all `heimdal_pilot.*` submodules in `hiddenimports`.
+  - Added `[build-system]` and `[tool.setuptools.packages.find]` (`include = ["heimdal_pilot*"]`, `exclude = ["tests*"]`) to `heimdal-pilot/pyproject.toml` so `pip install -e ".[native]"` and `uv` installs succeed cleanly in flat layout.
+  - Added `heimdal-pilot/tests/test_install_and_launch.py` and wired a pre-build `Verify package install and entrypoints` step (`py_compile` + `unittest discover -s tests -v`) into `.github/workflows/build-windows-app.yml`.
+  - Synced `src/data/releaseNotes.ts` to `2.10.2`.
+- **Manual Follow-Ups Required:**
+  - Push `v2.10.2` to `main` and re-run **Build Heimdal Windows Desktop App** in GitHub Actions to generate and download the fixed `Heimdal-v1.0.0-windows.zip` (`Heimdal.exe`).
+- **Verification:** `python3 -m py_compile` passed; zero `from .` relative imports remain in `heimdal_pilot/`; `python3 -m unittest discover -s tests -v` passed (6/6 tests, 7 runtime-dependency subTests skipped in headless Linux sandbox without `httpx`/`websockets`, strictly enforced on Windows CI); stubbed-dependency subprocess checks passed 8/8 across `launch_desktop.py`, `desktop_app.py`, `-m heimdal_pilot.desktop_app`, `daemon.py`, `-m heimdal_pilot.daemon`, and isolated `/tmp` cwd invocations; `npx vitest run` passed (18 test files, 104/104 tests); `compile_applet` (`vite build`) succeeded; `lint_applet` (`tsc --noEmit`) passed with 0 errors.
+
+---
 
 ### v2.10.1 — 2027-01-01 — Fix Live Workspace & PC Tool Execution in Heimdal AI Chat
 - **Author:** AI Coding Agent

@@ -4,7 +4,7 @@
 block_cipher = None
 
 a = Analysis(
-    ['heimdal_pilot/desktop_app.py'],
+    ['launch_desktop.py'],
     pathex=['.'],
     binaries=[],
     datas=[],
@@ -12,9 +12,13 @@ a = Analysis(
         'webview',
         'websockets',
         'httpx',
+        'heimdal_pilot',
+        'heimdal_pilot.desktop_app',
         'heimdal_pilot.daemon',
         'heimdal_pilot.config',
         'heimdal_pilot.risk_gate',
+        'heimdal_pilot.remote_host',
+        'heimdal_pilot.pc_executor',
     ],
     hookspath=[],
     hooksconfig={},

@@ -15,14 +15,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from .remote_host import (
+from heimdal_pilot.remote_host import (
     ALLOWED_KEY_COMBOS,
     capture_screen_frame_sync,
     execute_remote_input_sync,
     has_input_control_deps,
     has_screen_capture_deps,
 )
-from .risk_gate import classify_desktop_action
+from heimdal_pilot.risk_gate import classify_desktop_action
 
 MAX_OUTPUT_CHARS = 2400
 MAX_READ_FILE_BYTES = 128_000

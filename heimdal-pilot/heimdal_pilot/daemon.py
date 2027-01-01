@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import subprocess
+import sys
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -14,13 +15,18 @@ from urllib.parse import urlparse
 import httpx
 import websockets
 
-from .config import APP_NAME, APP_VERSION, WAKE_PHRASE, HeimdalPilotConfig
-from .pc_executor import abort_active_tasks, detect_pc_capabilities, execute_pc_task
-from .remote_host import (
+if __package__ in (None, ""):
+    _pkg_root = str(Path(__file__).resolve().parent.parent)
+    if _pkg_root not in sys.path:
+        sys.path.insert(0, _pkg_root)
+
+from heimdal_pilot.config import APP_NAME, APP_VERSION, WAKE_PHRASE, HeimdalPilotConfig
+from heimdal_pilot.pc_executor import abort_active_tasks, detect_pc_capabilities, execute_pc_task
+from heimdal_pilot.remote_host import (
     RemoteDesktopStreamer,
     execute_remote_input_sync,
 )
-from .risk_gate import classify_desktop_action
+from heimdal_pilot.risk_gate import classify_desktop_action
 
 
 def load_saved_token(path: str) -> str:
